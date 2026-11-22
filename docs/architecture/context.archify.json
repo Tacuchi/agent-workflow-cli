@@ -2,6 +2,7 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
+    "feedback_links": false,
     "title": "Context: agent-workflow-cli",
     "locale": "en",
     "output": "docs/architecture/context.html",
@@ -47,6 +48,7 @@
     },
     {
       "id": "aw",
+      "href": "containers.html",
       "type": "backend",
       "label": "agent-workflow-cli",
       "sublabel": "aw · agent-workflow",

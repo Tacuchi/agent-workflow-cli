@@ -2,6 +2,8 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
+    "parentHref": "context.html",
+    "feedback_links": false,
     "title": "Containers: agent-workflow-cli",
     "locale": "en",
     "output": "docs/architecture/containers.html",
