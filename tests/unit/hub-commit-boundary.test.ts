@@ -127,6 +127,18 @@ describe("frontera del commit del hub", () => {
     expect(refusal("docs/guias/suelto.md")).toContain("docs/guias/NNN-manual-<slug>.md");
   });
 
+  it("el registro de publicaciones viaja con el acto; ningún otro archivo de .workflow", () => {
+    const ledger = ".workflow/publications.jsonl";
+    write(ledger, '{"document":"docs/research/002-research-y.md"}\n');
+    write("docs/research/002-research-y.md", "# Research 002 — y\n");
+    accepted(ledger, "docs/research/002-research-y.md");
+    write(".workflow/otro.json", "{}\n");
+    expect(refusal(".workflow/otro.json")).toContain("fuera de");
+    hub.checkpoint("con registro");
+    rmSync(join(hub.root, ledger));
+    expect(refusal(ledger)).toContain(ledger);
+  });
+
   it("un commit de spec o plan se acepta igual que antes", () => {
     write("docs/specs/002-spec-y.md", "# Spec 002 — y\n");
     write("docs/plans/001-plan-y.md", "# Plan 001 — y\n");

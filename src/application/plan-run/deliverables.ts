@@ -13,6 +13,7 @@ import {
  * editable whatever its name, and putting it in order is `aw hub-tidy`'s job.
  * A removal passes when it takes away what the order displaces — a draft, a
  * legacy SQL, an archived bundle, an unsorted document — never a spec or a plan.
+ * The hub's records (`records`) ride along with the act that appended to them.
  */
 
 /** What a commit does to a path, as git sees it against HEAD. */
@@ -32,10 +33,14 @@ const EDITABLE_HUB_FILES: ReadonlySet<string> = new Set(["README.md", "AGENTS.md
 export function deliverableViolations(
   changes: readonly { path: string; change: PathChange }[],
   layout: DocsLayout = DEFAULT_DOCS_LAYOUT,
+  records: ReadonlySet<string> = new Set(),
 ): DeliverableViolation[] {
   const folders = writableFolders(layout);
   const out: DeliverableViolation[] = [];
   for (const { path, change } of changes) {
+    // The hub's own records (the publications ledger) travel with the act that
+    // appended to them; they are added to, never taken away.
+    if (records.has(path) && change !== "removed") continue;
     const reason = violation(path, change, layout, folders);
     if (reason !== null) out.push({ path, reason });
   }

@@ -505,12 +505,17 @@ async function rewriteLinks(
     };
     const inline = await replaceAsync(text, LINK, rewrite);
     const rewritten = await replaceAsync(inline, REFERENCE, rewrite);
-    const spans = rewritten.replace(CODE_PATH, (whole, target: string) => {
+    // A hub path named outside a link — in a code span or bare between `<…>` —
+    // reads from the hub root, so it moves with its document.
+    const hubPath = (open: string, close: string) => (whole: string, target: string) => {
       const next = mapPath(target);
       if (next === null) return whole;
       found.push({ file: path, from: target, to: next });
-      return `\`${next}\``;
-    });
+      return `${open}${next}${close}`;
+    };
+    const spans = rewritten
+      .replace(CODE_PATH, hubPath("`", "`"))
+      .replace(ANGLE_PATH, hubPath("<", ">"));
     if (found.length === 0) continue;
     if (live) {
       updated.push(...found);
@@ -527,6 +532,12 @@ const LINK = /(\[[^\]]*\]\()(<[^>\n]+>|[^)\s]+)((?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\
 /** A reference definition: `[x]: target` or `[x]: <target> "title"`. */
 const REFERENCE = /^( {0,3}\[[^\]\n]+\]:[ \t]*)(<[^>\n]+>|\S+)()/gm;
 const CODE_PATH = /`((?:docs\/)?[^`\s]+\.[a-z0-9]+)`/g;
+/**
+ * A bare `<path>`: not a CommonMark link (it has no scheme), yet a reader
+ * follows it. The `<…>` destination of a link or a reference is not bare: its
+ * target resolves from the document, and LINK/REFERENCE already handled it.
+ */
+const ANGLE_PATH = /(?<!\]\(|\]:[ \t]*)<([^<>\s:`]+\.[a-z0-9]+)>/g;
 
 async function relink(
   docOld: string,

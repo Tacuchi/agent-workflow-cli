@@ -123,6 +123,33 @@ describe("aw hub-tidy sobre un hub real", () => {
     );
   });
 
+  it("el commit sugerido lleva el registro de publicaciones y deja el hub limpio", () => {
+    write("docs/notas.md", "# Notas\n");
+    hub.checkpoint("material");
+    const request = prepare();
+    const raw = answer(request.input_digest, [
+      { path: "docs/notas.md", category: "docs/research", slug: "notas" },
+    ]);
+    const validated = ok(hub.aw(["hub-tidy", "validate"], raw));
+    const applied = ok(
+      hub.aw(["hub-tidy", "apply", "--approval", validated.approval_digest as string], raw),
+    );
+    const paths = [...String(applied.next_commit).matchAll(/--path (\S+)/g)].map(
+      (match) => match[1] as string,
+    );
+    expect(paths).toContain(".workflow/publications.jsonl");
+    const args = [
+      "--source",
+      "hub",
+      "--message",
+      "docs: orden",
+      ...paths.flatMap((path) => ["--path", path]),
+    ];
+    const proposed = ok(hub.aw(["flow", "propose-commit", ...args]));
+    ok(hub.aw(["flow", "commit", ...args, "--approval", proposed.approval as string]));
+    expect(hub.changed()).toEqual([]);
+  });
+
   it("numera en el orden del primer commit, después de lo publicado", () => {
     write("docs/reports/001-report-previo.md");
     const commitAt = (message: string, date: string) => {
@@ -355,6 +382,39 @@ describe("hub-tidy · regresiones de la revisión", () => {
         (link) => link.file === "docs/reports/001-report-r.md",
       ),
     ).toHaveLength(3);
+  });
+
+  it("una ruta suelta entre <…> se reescribe en un documento vivo y se lista en uno que no", async () => {
+    const fs = new MemFs();
+    fs.file("/cwd/notas.md", "# Notas\n");
+    fs.file("/cwd/README.md", "# hub\n\n- <notas.md>\n");
+    fs.file("/cwd/docs/plans/001-plan-p.md", "# p\n\nVer <notas.md>.\n");
+    fs.file("/cwd/docs/reports/001-report-r.md", "[y](<notas.md>)\n\n[n]: <notas.md>\n");
+    fs.file("/cwd/docs/reports/notas.md", "# otra\n");
+    const { prepared, raw, validated } = await plan(fs, [
+      { path: "notas.md", category: "docs/research", slug: "notas" },
+      { path: "docs/reports/notas.md", category: "docs/reports", slug: "otra" },
+    ]);
+    expect(validated.preview.links_stale).toEqual([
+      {
+        file: "docs/plans/001-plan-p.md",
+        from: "notas.md",
+        to: "docs/research/001-research-notas.md",
+      },
+    ]);
+    const applied = await applyHubTidy(fs, paths(), {
+      raw,
+      prepared,
+      approval: validated.approval_digest,
+    });
+    expect(applied.ok).toBe(true);
+    expect(await fs.readText("/cwd/README.md")).toBe(
+      "# hub\n\n- <docs/research/001-research-notas.md>\n",
+    );
+    // A link's `<…>` destination resolves from its document, never from the hub root.
+    expect(await fs.readText("/cwd/docs/reports/001-report-r.md")).toBe(
+      "[y](<002-report-otra.md>)\n\n[n]: <002-report-otra.md>\n",
+    );
   });
 
   it("un documento con número en su categoría lo conserva", async () => {

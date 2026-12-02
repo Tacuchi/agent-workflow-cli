@@ -23,6 +23,7 @@ import {
   planUnit,
   quickUnit,
 } from "../../application/plan-run/units.js";
+import { publicationsLedgerHubPath } from "../../application/publications-ledger.js";
 import { DEFAULT_DOCS_LAYOUT, type DocsLayout } from "../../domain/docs-order.js";
 import { hubKey, unitsRoot } from "../../domain/isolation-unit.js";
 import type { CommandResult } from "../../domain/types.js";
@@ -158,7 +159,9 @@ async function commitVerb(
   }
   const where =
     alias === "hub"
-      ? await hubWhere(ctx.git, root, paths, await hubLayout(ctx))
+      ? await hubWhere(ctx.git, root, paths, await hubLayout(ctx), [
+          publicationsLedgerHubPath(ctx.paths),
+        ])
       : await sourceWhere(ctx, alias, repo, chosen);
   if (!where.ok) return fail(where.failure.code, where.failure.message, where.failure.action);
   const { checkout, prefix } = where.value;
@@ -203,6 +206,7 @@ async function hubWhere(
   root: string,
   paths: readonly string[],
   layout: DocsLayout,
+  records: readonly string[],
 ): Promise<Where> {
   const prefix = (await git.repoPrefix(root)) ?? "";
   const prefixed = prefix === "" ? [] : paths.filter((path) => path.startsWith(prefix));
@@ -218,7 +222,11 @@ async function hubWhere(
       `nombrá las rutas relativas al hub: ${prefixed.map((path) => `'${path.slice(prefix.length)}'`).join(", ")}`,
     );
   }
-  const outside = deliverableViolations(await hubChanges(git, root, prefix, paths), layout);
+  const outside = deliverableViolations(
+    await hubChanges(git, root, prefix, paths),
+    layout,
+    new Set(records),
+  );
   if (outside.length > 0) {
     return refused(
       "DELIVERABLE_OUTSIDE_DOCS",

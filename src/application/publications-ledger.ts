@@ -11,7 +11,7 @@
  * was published on a day — a fact a later publication does not undo.
  */
 
-import { basename, join } from "node:path";
+import { basename, join, posix } from "node:path";
 import { leadingCorrelative } from "../domain/correlative.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import { localDateIso } from "./dates.js";
@@ -23,6 +23,14 @@ const LEDGER_VERSION = 1;
 /** The hub's publications ledger. */
 export function publicationsLedgerFile(paths: PathsService): string {
   return join(paths.cwdRoot(), LEDGER_FILE);
+}
+
+/** The ledger as the hub's commits name it: relative to the hub, with `/`. */
+export function publicationsLedgerHubPath(paths: PathsService): string {
+  return posix.relative(
+    paths.hubDir().split("\\").join("/"),
+    publicationsLedgerFile(paths).split("\\").join("/"),
+  );
 }
 
 export interface PublicationRow {

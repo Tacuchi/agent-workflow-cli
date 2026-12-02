@@ -12,6 +12,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `### Migration` sigue como notas libres.
 - Las versiones hasta la 25.6.1 sólo traen la sección donde se registró una ruptura conocida, y ahí no pretende ser completa.
 
+## [34.0.1] — 2026-12-02
+
+**`hub-tidy` y `export-scripts` dejan el hub limpio tras su commit, y `hub-tidy` sigue también las rutas escritas entre `<…>`.**
+
+### Contrato
+
+Ninguno.
+
+### Fixed
+
+- `aw hub-tidy` y `aw export-scripts`: el `next_commit` de `apply` lleva `.<ns>/publications.jsonl` cuando el acto lo cambió, y el commit del hub lo acepta (nuevo o editado, nunca retirado). Antes el libro quedaba sin commitear y el hub, sucio.
+- `aw hub-tidy`: una ruta del hub escrita sola entre `<…>` (por ejemplo `<docs/notas.md>` en el README) se reescribe como las rutas entre backticks, o se lista en `links_stale` si el documento no se edita. Antes quedaba rota sin aviso. El `<…>` de un enlace o una referencia sigue resolviéndose desde su documento.
+
 ## [34.0.0] — 2026-12-02
 
 **`docs/` queda ordenado: los entregables nacen numerados, el SQL de los flujos va a `pendientes/` y `export-scripts` archiva lo que consume. `persist` y `export-scripts` dejan de bloquear el hub. Nuevo comando `aw hub-tidy`.**

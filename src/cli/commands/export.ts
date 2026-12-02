@@ -17,6 +17,7 @@ import type { SemanticFailure } from "../../application/semantic-operation/proto
 import type { CommandResult } from "../../domain/types.js";
 import { readRequiredStdin } from "../context-id.js";
 import { usageLine } from "../help-groups.js";
+import { hubCommitPaths } from "../hub-commit-paths.js";
 import { type ParsedArgs, flagValue } from "../parser.js";
 import type { CliCommand, CommandFlags, CommandHelp, HumanRenderContext } from "../registry.js";
 import { failSemantic } from "../render.js";
@@ -362,7 +363,9 @@ async function runApply(
   if (!result.ok) return failSemantic(result.failure);
   // The bundle travels in the hub's commit with every move of the act: the
   // destination, and the origin when git was tracking it.
-  const paths = (await commitPaths(ctx, result.value)).map((path) => `--path ${path}`).join(" ");
+  const paths = (await hubCommitPaths(ctx, result.value.written, result.value.moved ?? []))
+    .map((path) => `--path ${path}`)
+    .join(" ");
   return {
     ok: true,
     data: {
@@ -372,23 +375,6 @@ async function runApply(
     },
     exitCode: 0,
   };
-}
-
-async function commitPaths(ctx: CliContext, applied: ExportApplied): Promise<string[]> {
-  const moved = applied.moved ?? [];
-  const destinations = [...applied.written, ...moved.map((move) => move.to)];
-  if (moved.length === 0) return destinations;
-  const root = ctx.paths.hubDir();
-  try {
-    const prefix = (await ctx.git.repoPrefix(root)) ?? "";
-    const dirty = new Set((await ctx.git.dirtyPaths(root)).map((entry) => entry.path));
-    return [
-      ...destinations,
-      ...moved.map((move) => move.from).filter((p) => dirty.has(`${prefix}${p}`)),
-    ];
-  } catch {
-    return destinations;
-  }
 }
 
 function selection(args: ParsedArgs): ExportSelection {

@@ -8,6 +8,7 @@ import {
 import type { SemanticRequest } from "../../application/semantic-operation/protocol.js";
 import type { CommandResult } from "../../domain/types.js";
 import { readRequiredStdin } from "../context-id.js";
+import { hubCommitPaths } from "../hub-commit-paths.js";
 import type { ParsedArgs } from "../parser.js";
 import type { CliCommand, HumanRenderContext } from "../registry.js";
 import { fail, failSemantic } from "../render.js";
@@ -89,7 +90,7 @@ export const hubTidyCommand: CliCommand<HubTidyData> = {
       approval,
     });
     if (!applied.ok) return failSemantic(applied.failure);
-    const paths = await commitPaths(ctx, applied.value);
+    const paths = await hubCommitPaths(ctx, applied.value.edited, applied.value.moved);
     return {
       ok: true,
       data: {
@@ -141,20 +142,3 @@ export const hubTidyCommand: CliCommand<HubTidyData> = {
     return `${lines.join("\n")}\n`;
   },
 };
-
-/** What the hub commit carries: destinations, edited documents and the sources git tracked. */
-async function commitPaths(ctx: CliContext, applied: TidyApplied): Promise<string[]> {
-  const written = [...applied.moved.map((move) => move.to), ...applied.edited];
-  if (applied.moved.length === 0) return written;
-  try {
-    const root = ctx.paths.hubDir();
-    const prefix = (await ctx.git.repoPrefix(root)) ?? "";
-    const dirty = new Set((await ctx.git.dirtyPaths(root)).map((entry) => entry.path));
-    return [
-      ...written,
-      ...applied.moved.map((move) => move.from).filter((path) => dirty.has(`${prefix}${path}`)),
-    ];
-  } catch {
-    return written;
-  }
-}
