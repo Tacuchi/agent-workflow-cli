@@ -46,9 +46,45 @@ export const NUMBERED_CATEGORIES: readonly NumberedCategory[] = [
 
 export const SCRIPTS_FOLDER = "docs/scripts";
 export const PENDING_FOLDER = `${SCRIPTS_FOLDER}/pendientes`;
-export const BUNDLE_NAME = /^\d{3,}-export-scripts-\d{4}-\d{2}-\d{2}$/;
+const PENDING_NAME = "pendientes";
+/** A bundle folder of `docs/scripts/`: modern, legacy per-session or named. */
+const BUNDLE_DIR = /^\d{3,}-[a-z0-9]/;
 const SLUG = "[a-z0-9][a-z0-9-]*";
 const WORK = new RegExp(`^${SLUG}$`);
+
+/**
+ * Where the categories live in one hub: the tool's defaults, moved where the
+ * hub's `[docs]` canon says, plus the folders it declared free.
+ */
+export interface DocsLayout {
+  categories: readonly NumberedCategory[];
+  scripts: string;
+  free: readonly string[];
+}
+
+export const DEFAULT_DOCS_LAYOUT: DocsLayout = {
+  categories: NUMBERED_CATEGORIES,
+  scripts: SCRIPTS_FOLDER,
+  free: [],
+};
+
+/**
+ * The layout of a hub whose canon moved some categories: `moved` maps a
+ * default folder (`docs/manuals`) to where this hub keeps it.
+ */
+export function docsLayout(
+  moved: Readonly<Record<string, string>>,
+  free: readonly string[] = [],
+): DocsLayout {
+  return {
+    categories: NUMBERED_CATEGORIES.map((category) => ({
+      ...category,
+      folder: moved[category.folder] ?? category.folder,
+    })),
+    scripts: moved[SCRIPTS_FOLDER] ?? SCRIPTS_FOLDER,
+    free,
+  };
+}
 
 export type DocPathOrder =
   | { kind: "ordered" }
@@ -59,14 +95,10 @@ export type DocPathOrder =
   /** Not a document of the hub at all (runtime, code, a non-Markdown root file). */
   | { kind: "outside" };
 
-/**
- * How a hub-relative path stands against the order of `docs/`.
- *
- * `free` are folders the hub declared as free: their content is exempt.
- */
+/** How a hub-relative path stands against the order of `docs/` in this layout. */
 export function classifyHubPath(
   path: string,
-  options: { free?: readonly string[] } = {},
+  layout: DocsLayout = DEFAULT_DOCS_LAYOUT,
 ): DocPathOrder {
   const clean = path.replace(/\\/g, "/").replace(/^\.\//, "");
   if (!clean.includes("/")) {
@@ -75,24 +107,36 @@ export function classifyHubPath(
       ? { kind: "unsorted", expected: "una categoría de docs/" }
       : { kind: "outside" };
   }
-  if (!clean.startsWith("docs/")) return { kind: "outside" };
-  if ([...EXEMPT_FOLDERS, ...(options.free ?? [])].some((folder) => within(clean, folder))) {
+  if ([...EXEMPT_FOLDERS, ...layout.free].some((folder) => within(clean, folder))) {
     return { kind: "exempt" };
   }
-  const parts = clean.split("/");
-  if (parts.length === 2) return { kind: "unsorted", expected: "una categoría de docs/" };
-  const folder = `docs/${parts[1]}`;
-  const rest = parts.slice(2);
+  const inCanon = classifyInCanon(clean, layout);
+  if (inCanon !== null) return inCanon;
+  if (!clean.startsWith("docs/")) return { kind: "outside" };
+  if (clean.split("/").length === 2)
+    return { kind: "unsorted", expected: "una categoría de docs/" };
+  return {
+    kind: "unsorted",
+    expected: "una categoría del canon de docs/, o declarar la carpeta libre en [docs]",
+  };
+}
+
+/** A path inside a numbered category or the scripts folder; null for anything else. */
+function classifyInCanon(path: string, layout: DocsLayout): DocPathOrder | null {
+  const category = categoryOf(path, layout);
+  const folder = category?.folder ?? (within(path, layout.scripts) ? layout.scripts : null);
+  if (folder === null) return null;
+  const rest = path.slice(folder.length + 1).split("/");
   if (rest.length === 1 && CATEGORY_INDEX.has(rest[0] ?? "")) return { kind: "exempt" };
-  if (folder === SCRIPTS_FOLDER) return classifyScript(rest);
-  const category = NUMBERED_CATEGORIES.find((entry) => entry.folder === folder);
-  if (category === undefined) {
-    return {
-      kind: "unsorted",
-      expected: "una categoría del canon de docs/, o declarar la carpeta libre en [docs]",
-    };
-  }
+  if (category === undefined) return classifyScript(rest, layout.scripts);
   return isNumberedUnit(category, rest) ? { kind: "ordered" } : unsortedIn(category);
+}
+
+/** Whether a folder only groups others, so a walk must go inside it rather than judge it. */
+export function isContainerFolder(path: string, layout: DocsLayout = DEFAULT_DOCS_LAYOUT): boolean {
+  if (path === `${layout.scripts}/${PENDING_NAME}`) return true;
+  const roots = [...layout.categories.map((category) => category.folder), layout.scripts];
+  return roots.some((root) => root === path || root.startsWith(`${path}/`));
 }
 
 /** The shape a new document of this category must take. */
@@ -103,8 +147,17 @@ export function expectedShape(category: NumberedCategory): string {
     : file;
 }
 
-export function numberedCategoryOf(path: string): NumberedCategory | undefined {
-  return NUMBERED_CATEGORIES.find((entry) => within(path, entry.folder));
+export function numberedCategoryOf(
+  path: string,
+  layout: DocsLayout = DEFAULT_DOCS_LAYOUT,
+): NumberedCategory | undefined {
+  return categoryOf(path, layout);
+}
+
+function categoryOf(path: string, layout: DocsLayout): NumberedCategory | undefined {
+  return layout.categories
+    .filter((entry) => path.startsWith(`${entry.folder}/`))
+    .sort((left, right) => right.folder.length - left.folder.length)[0];
 }
 
 function isNumberedUnit(category: NumberedCategory, rest: readonly string[]): boolean {
@@ -121,14 +174,14 @@ function unsortedIn(category: NumberedCategory): DocPathOrder {
   return { kind: "unsorted", expected: expectedShape(category) };
 }
 
-function classifyScript(rest: readonly string[]): DocPathOrder {
+function classifyScript(rest: readonly string[], scripts: string): DocPathOrder {
   const [head = "", work, ...tail] = rest;
-  if (BUNDLE_NAME.test(head) && rest.length > 1) return { kind: "ordered" };
-  if (head === "pendientes" && work !== undefined && WORK.test(work) && tail.length > 0) {
+  if (BUNDLE_DIR.test(head) && rest.length > 1) return { kind: "ordered" };
+  if (head === PENDING_NAME && work !== undefined && WORK.test(work) && tail.length > 0) {
     const last = tail[tail.length - 1] ?? "";
     if (last.endsWith(".sql")) return { kind: "ordered" };
   }
-  return { kind: "unsorted", expected: `${PENDING_FOLDER}/<trabajo>/<archivo>.sql` };
+  return { kind: "unsorted", expected: `${scripts}/${PENDING_NAME}/<trabajo>/<archivo>.sql` };
 }
 
 function within(path: string, folder: string): boolean {

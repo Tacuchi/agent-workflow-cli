@@ -103,6 +103,7 @@ type StatusNoticeKind =
   | "source-unreadable"
   | "isolation-error"
   | "docs-canon"
+  | "unsorted-docs"
   | "orphan-unit"
   | "pending-retirement"
   | "unverified-closure";
@@ -117,6 +118,7 @@ const NOTICE_TITLES: Record<StatusNoticeKind, string> = {
   "source-unreadable": "Fuentes sin ruta",
   "isolation-error": "Unidades no verificables",
   "docs-canon": "Configuración [docs] inválida",
+  "unsorted-docs": "Documentos sin ordenar",
   "orphan-unit": "Unidades huérfanas",
   "pending-retirement": "Retiros a medias",
   "unverified-closure": "Planes cerrados sin verificación completa",
@@ -198,6 +200,15 @@ function hubNotices(data: StatusOutput): StatusNotice[] {
             "docs-canon",
             data.docs_canon_error,
             "corregí la sección [docs] de la configuración",
+          ),
+        ]),
+    ...(data.unsorted_docs === undefined
+      ? []
+      : [
+          notice(
+            "unsorted-docs",
+            `${data.unsorted_docs.count} documento(s) sin ordenar en el hub`,
+            data.unsorted_docs.next,
           ),
         ]),
     ...(data.reservations_error === undefined

@@ -26,6 +26,7 @@ import { hubCompactCommand } from "./hub-compact.js";
 import { hubInitCommand } from "./hub-init.js";
 import { hubMigrateCommand } from "./hub-migrate.js";
 import { hubMoveCommand } from "./hub-move.js";
+import { hubTidyCommand } from "./hub-tidy.js";
 import { hubsCommand } from "./hubs.js";
 import { mergeStateCommand } from "./merge-state.js";
 import { attachMultirootCommand, detachMultirootCommand } from "./multiroot.js";
@@ -56,6 +57,7 @@ export const ALL_COMMANDS: readonly CliCommand[] = [
   resumeCommand,
   hostMemoryCommand,
   persistCommand,
+  hubTidyCommand,
   exportScriptsCommand,
   stackCommand,
   hubInitCommand,

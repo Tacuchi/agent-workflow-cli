@@ -16,7 +16,7 @@ description: >-
 
 Explain the **complete model** of aw so an agent knows: what the user invokes, what the AI runs, where every deliverable lands, and which rules never break. This is the map; the fine detail lives in each loop/command/export/role.
 
-[`/w:hub-compact`](commands/hub-compact.md) synthesizes hub knowledge and archives recoverable originals with approval; conversation `Compactar` keeps its existing meaning.
+[`/w:hub-compact`](commands/hub-compact.md) synthesizes hub knowledge and archives recoverable originals with approval; conversation `Compactar` keeps its existing meaning. [`/w:hub-tidy`](commands/hub-tidy.md) puts loose documents in order with approval.
 
 ## Composed by
 

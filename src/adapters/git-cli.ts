@@ -678,6 +678,20 @@ export class GitCliAdapter implements GitPort {
     return result.code === 0 && tree.length > 0 ? tree : null;
   }
 
+  async firstCommitTime(repoPath: string, path: string): Promise<number | null> {
+    const result = await this.process.run(
+      "git",
+      ["log", "--diff-filter=A", "--format=%at", "--", path],
+      this.opts(repoPath),
+    );
+    if (result.code !== 0) return null;
+    const times = result.stdout
+      .split("\n")
+      .map((line) => Number.parseInt(line.trim(), 10))
+      .filter((time) => Number.isFinite(time));
+    return times.length === 0 ? null : Math.min(...times);
+  }
+
   async treePaths(repoPath: string, rev: string): Promise<string[]> {
     const result = await this.process.run(
       "git",

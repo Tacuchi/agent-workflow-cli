@@ -17,7 +17,7 @@ export const resumeCommand: CliCommand<ResumeOutcome> = {
     purpose: "Say what to resume next and the exact command that re-enters it.",
     args: `[<${DEFAULT_CORE_DOCS_CANON.spec}|${DEFAULT_CORE_DOCS_CANON.plan} path|number>]`,
     output:
-      "{status: proposal|candidates|idle, proposal? {kind, file, number, objective, progress, next, action, command, warning?, uncommitted[]?}, candidates[]?, action?, unreadable_sources[]?}.",
+      "{status: proposal|candidates|idle, proposal? {kind, file, number, objective, progress, next, action, command, warning?, uncommitted[]?}, candidates[]?, action?, unreadable_sources[]?, unsorted_docs? {count, next}}.",
     notes: [
       "Read-only: it proposes the route and never runs it. Without a target it derives the priority from the document pipeline: each plan's state field, its boxes and its next step. A plan in-progress also lists the uncommitted changes of its sources. An unresolvable target fails with RESUME_TARGET_INVALID.",
     ],
@@ -46,6 +46,10 @@ export const resumeCommand: CliCommand<ResumeOutcome> = {
       outcome.unreadable_sources?.length || outcome.isolation_error
         ? `\nFuentes sin ruta o unidades no verificables:\n${(outcome.unreadable_sources ?? []).map((item) => `  ${item.alias}: ${item.error}\n`).join("")}${outcome.isolation_error ? `  ${outcome.isolation_error}\n` : ""}`
         : ""
+    }${
+      outcome.unsorted_docs === undefined
+        ? ""
+        : `\nDocumentos sin ordenar: ${outcome.unsorted_docs.count} → ${outcome.unsorted_docs.next}\n`
     }`;
     switch (outcome.status) {
       case "idle":

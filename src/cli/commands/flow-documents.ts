@@ -7,6 +7,7 @@ import {
   readDocFlow,
   saveDocFlow,
 } from "../../application/doc-flow/doc-flow-service.js";
+import { unsortedNotice } from "../../application/unsorted-docs-service.js";
 import type { CommandResult } from "../../domain/types.js";
 import { readRequiredStdin } from "../context-id.js";
 import type { ParsedArgs } from "../parser.js";
@@ -74,9 +75,9 @@ async function readVerb(
     flow,
     ...(doc !== undefined ? { doc } : {}),
   });
-  return read.ok
-    ? { ok: true, data: read.value, exitCode: 0 }
-    : fail(read.failure.code, read.failure.message, read.failure.action);
+  if (!read.ok) return fail(read.failure.code, read.failure.message, read.failure.action);
+  const unsorted = await unsortedNotice(ctx.fs, ctx.paths);
+  return { ok: true, data: { ...read.value, ...unsorted }, exitCode: 0 };
 }
 
 function fail<T>(code: string, message: string, action: string): CommandResult<T> {
@@ -87,7 +88,12 @@ function fail<T>(code: string, message: string, action: string): CommandResult<T
 export function renderDocumentHuman(data: object): string | null {
   if ("read_digest" in data) {
     const read = data as DocFlowReading;
-    return `${read.flow} · ${read.doc ?? "documento nuevo"} · estado ${read.state ?? "—"}\nread_digest: ${read.read_digest}\n${read.next}\n`;
+    const unsorted = (data as { unsorted_docs?: { count: number; next: string } }).unsorted_docs;
+    const notice =
+      unsorted === undefined
+        ? ""
+        : `documentos sin ordenar: ${unsorted.count} → ${unsorted.next} (ofrecelo una vez en este flujo)\n`;
+    return `${read.flow} · ${read.doc ?? "documento nuevo"} · estado ${read.state ?? "—"}\nread_digest: ${read.read_digest}\n${read.next}\n${notice}`;
   }
   if ("content_digest" in data) {
     const preview = data as DocFlowSavePreview;

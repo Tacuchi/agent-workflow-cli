@@ -1,4 +1,5 @@
 import { runCheckBranch } from "../../application/check-branch-service.js";
+import { unsortedNotice } from "../../application/unsorted-docs-service.js";
 import type { CommandResult } from "../../domain/types.js";
 import { type ParsedArgs, flagValue } from "../parser.js";
 import type { CliCommand } from "../registry.js";
@@ -17,7 +18,7 @@ export const checkBranchCommand: CliCommand = {
       strict: { effect: "Exit 2 when the branch or unit does not match." },
     },
     output:
-      "{match, reason?, alias?, path?, current_branch?, expected_work_branch?, expected_origin?, main_branch?, session_code?, work_branch?, document?, dirty?, changed_files[]?, is_repo?, error?, actual_unit?, expected_unit?, remedy?, sources[]?}.",
+      "{match, reason?, alias?, path?, current_branch?, expected_work_branch?, expected_origin?, main_branch?, session_code?, work_branch?, document?, dirty?, changed_files[]?, is_repo?, error?, actual_unit?, expected_unit?, remedy?, sources[]?, unsorted_docs? {count, next}}.",
     exit_codes: { "2": "With --strict, match is false." },
     notes: [
       "Read-only.",
@@ -38,6 +39,11 @@ export const checkBranchCommand: CliCommand = {
 
     const data = await runCheckBranch(ctx.fs, ctx.env, ctx.git, ctx.paths, input);
     const exit: 0 | 1 | 2 = strict && data.match === false ? 2 : 0;
-    return { ok: true, data, exitCode: exit };
+    // A notice, never a verdict: it does not touch match nor the exit code.
+    return {
+      ok: true,
+      data: { ...data, ...(await unsortedNotice(ctx.fs, ctx.paths)) },
+      exitCode: exit,
+    };
   },
 };

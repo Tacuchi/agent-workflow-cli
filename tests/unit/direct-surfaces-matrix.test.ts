@@ -134,6 +134,8 @@ describe("C12/C13 · the output matrix is one rule for every command", () => {
     "hub-migrate",
     // La mudanza informa cada referencia reparada y cualquier archivo manual preservado.
     "hub-move",
+    // La vista previa de un ordenamiento: lo que la persona aprueba es este texto.
+    "hub-tidy",
     // La vista previa de un re-sello, y la razón es la misma que en `discard`
     // llevada un paso más lejos: re-sellar es una AFIRMACIÓN humana («revisé el
     // plan contra la spec vigente y sigue valiendo»), así que lo que una persona

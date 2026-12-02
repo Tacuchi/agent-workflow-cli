@@ -26,6 +26,12 @@
       "reason": "forma de uso: el valor es la entrada de quien invoca, no una acción del error"
     },
     {
+      "file": "src/cli/commands/hub-tidy.ts",
+      "text": "aw hub-tidy prepare | validate | apply --approval <digest>",
+      "class": "usage",
+      "reason": "forma de uso: el valor es la entrada de quien invoca, no una acción del error"
+    },
+    {
       "file": "src/cli/commands/persist.ts",
       "text": "aw persist prepare | validate | apply --approval <digest>",
       "class": "usage",

@@ -78,7 +78,7 @@ The common cycle — each heir instantiates it in its `## Sequence` with its own
 
 ## No run state — the document and git
 
-There is no run file, saved boundary or attempt counter. `aw flow read` returns where the document stands and the `read_digest` this instance read; every write of a spec or plan quotes it back and is refused with `DOC_CHANGED_SINCE_READ` if another instance wrote first. Human approvals (saving a document, a commit) travel in the conversation as digests the CLI returned. QUICK leaves its trace in git alone.
+There is no run file, saved boundary or attempt counter. `aw flow read` returns where the document stands and the `read_digest` this instance read; every write of a spec or plan quotes it back and is refused with `DOC_CHANGED_SINCE_READ` if another instance wrote first. Human approvals (saving a document, a commit) travel in the conversation as digests the CLI returned. QUICK leaves its trace in git alone. When `aw flow read` or `aw check-branch` carries `unsorted_docs`, offer `aw hub-tidy` once per flow; a refusal goes on without asking again.
 
 ## Ask-vs-research rule (the discriminator)
 

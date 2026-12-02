@@ -33,6 +33,11 @@ export const COMMAND_EXCLUSIONS: readonly CommandExclusion[] = [
       "comando transversal sin corrida propia: prepare sella mensaje y pathspec del hub y apply exige ese digest; el cierre del chasis también lo invoca sólo después del consentimiento humano",
   },
   {
+    command: "hub-tidy",
+    reason:
+      "ordenamiento transversal de docs/ sin AgentWorkflowFlow: prepare y validate leen; apply exige el digest exacto, mueve y reenlaza todo o nada bajo bloqueo",
+  },
+  {
     command: "hub-move",
     reason:
       "mudanza o reparación puntual de un hub; valida el destino y las referencias vivas antes de mover, sin abrir una corrida adicional",

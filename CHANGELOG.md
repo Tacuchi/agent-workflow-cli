@@ -12,6 +12,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `### Migration` sigue como notas libres.
 - Las versiones hasta la 25.6.1 sólo traen la sección donde se registró una ruptura conocida, y ahí no pretende ser completa.
 
+## [34.0.0] — 2026-12-02
+
+**`docs/` queda ordenado: los entregables nacen numerados, el SQL de los flujos va a `pendientes/` y `export-scripts` archiva lo que consume. `persist` y `export-scripts` dejan de bloquear el hub. Nuevo comando `aw hub-tidy`.**
+
+### Contrato
+
+- **Deja de valer:** que los flujos escriban SQL suelto en la raíz de `docs/scripts/` o en `SCRIPTS.sql` de sesión. **Lo reemplaza:** cada borrador va en `docs/scripts/pendientes/<trabajo>/` (`plan-PPP` o `quick-<slug>`). **Qué hacer:** nada para lo ya escrito; `aw hub-tidy` mueve el SQL suelto de la raíz.
+- **Deja de valer:** que el commit del hub acepte cualquier archivo nuevo dentro de `docs/reports`, `docs/manuals`, `docs/diagrams` o `docs/scripts`. **Lo reemplaza:** un documento nuevo lleva número (`NNN-<tipo>-<slug>`, archivo o carpeta) y un SQL nuevo va en `pendientes/<trabajo>/`; el rechazo nombra la forma esperada (`DELIVERABLE_OUTSIDE_DOCS`). Se acepta retirar borradores, SQL legado, bundles archivados y documentos sin ordenar, nunca una spec, un plan ni un archivo propio del hub. **Qué hacer:** numerar lo nuevo con `aw next-number`; los documentos ya versionados se siguen editando.
+- **Deja de valer:** el material de `export-scripts` como «SQL suelto y bundles», y que lo consumido quede en su sitio. **Lo reemplaza:** el material son los borradores de `pendientes/` y el SQL suelto de la raíz que ningún bundle registra con los mismos bytes; `apply` los mueve al `archivo/` del bundle nuevo en el mismo acto, y también un bundle superado que ningún pase registra. `--exclude` acepta el nombre de un trabajo. **Qué hacer:** leer `moves` en la vista previa de `validate` antes de aprobar; el `next_commit` ya lista lo escrito y lo retirado.
+- **Deja de valer:** que el README o RUNBOOK del bundle recomiende `*/*.sql`. **Lo reemplaza:** `validate` rechaza toda cita de `archivo/` y todo patrón que lo alcance; la guía aplica `0N-<categoría>/*.sql`. **Qué hacer:** ajustar las guías propias que copien el patrón viejo.
+- **Deja de valer:** `origin.sessions` en `bundle.json` y los campos de inventario `sessions` y `unbundled_sql` de `export-scripts prepare`. **Lo reemplaza:** `origin.pending` con ruta original, ruta archivada y digest, e inventario con `pending`, `unregistered_bundles` y `archive_moves`. Los manifiestos anteriores se siguen leyendo. **Qué hacer:** quien lea esos campos pasa a los nuevos.
+- **Deja de valer:** `.<ns>/HISTORY.md` y `.<ns>/claims.jsonl` como registro de publicaciones y reservas. **Lo reemplaza:** el libro `.<ns>/publications.jsonl`, una fila por documento publicado, que la numeración consulta; la reserva de número de `export-scripts` vive solo en su carpeta marcada. **Qué hacer:** un hub ya bloqueado con `HUB_MIGRATION_REQUIRED` corre una vez `aw hub-migrate --documents` (ver migración).
+- **Deja de valer:** que `aw status`, `aw resume`, `aw flow read` y `aw check-branch` callen los documentos fuera de orden. **Lo reemplaza:** el aviso `unsorted-docs` y el campo `unsorted_docs {count, next}`, solo cuando hay alguno y sin cambiar el exit code. La tabla `[docs]` acepta `libres = ["docs/<carpeta>"]`; una declaración inválida se rechaza como el resto del canon. **Qué hacer:** nada; declarar libre lo que deba quedar fuera del orden.
+
+### Added
+
+- `aw hub-tidy prepare|validate|apply` y la skill `/w:hub-tidy`: ordena los documentos sueltos con número por primer commit, actualiza los enlaces de los documentos vivos y lista los que no toca, todo o nada.
+
+### Migration
+
+1. Actualizar el CLI: `aw self update`, y reinstalar el bundle (`aw self install-skill --target <host>`) para tener `/w:hub-tidy` y la doctrina nueva.
+2. En un hub que responde `HUB_MIGRATION_REQUIRED` después de un `persist` o un `export-scripts` de la 33.x: `aw hub-migrate --documents` muestra la vista previa; `--apply --approval <digest>` la aplica y `--commit` hace su único commit. Traslada las filas de `## Publicaciones` de `HISTORY.md` al libro nuevo, retira `HISTORY.md` y `claims.jsonl`, y conserva `compactions/`.
+3. Opcional: `aw status` muestra cuántos documentos están fuera de orden; `/w:hub-tidy` los ordena con aprobación.
+
 ## [33.0.0] — 2026-11-18
 
 **Sale la superficie de base de datos: el guard SQL, `aw mcp`, `aw tool`, `aw self mcp`, los servidores MCP propios y las dependencias de la base. Cambio incompatible: reinstalar los hooks después de actualizar.**

@@ -63,7 +63,7 @@ export const flowCommand: CliCommand<FlowResult> = {
             effect: "Hub-relative spec or plan the flow reads; spec-new takes none.",
           },
         },
-        output: "{flow, doc, read_digest, state, next, destination}.",
+        output: "{flow, doc, read_digest, state, next, destination, unsorted_docs? {count, next}}.",
         notes: ["The read_digest lives in the conversation: quote it back on save or close-batch."],
       },
       save: {

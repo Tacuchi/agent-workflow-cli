@@ -168,9 +168,9 @@ describe("skills/w/commands/doctor.md · los techos del presupuesto", () => {
     const median = result.budget.find((line) => line.metric === "activation.median");
 
     const entries = new Map(result.activation.entries.map((e) => [e.command, e.bytes]));
-    expect(entries.size).toBe(15);
+    expect(entries.size).toBe(16);
     const sorted = [...entries.values()].sort((a, b) => a - b);
-    expect(median?.actual).toBe(sorted[7]);
+    expect(median?.actual).toBe(Math.floor(((sorted[7] ?? 0) + (sorted[8] ?? 0)) / 2));
     expect(median?.actual ?? 0).toBeLessThanOrEqual(DOC_CEILING);
     expect(entries.has("fix-git")).toBe(false);
     expect(entries.get("doctor")).toBe(bytes);

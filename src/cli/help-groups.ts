@@ -53,6 +53,7 @@ const GROUPS: readonly CommandGroup[] = [
       // the substrate `/w:recall` judges, as `status` is for `/w:status`.
       "host-memory",
       "persist",
+      "hub-tidy",
       "hub-compact",
       "stack",
       "skills",

@@ -67,6 +67,10 @@
       "core": ["commands/hub-compact.md"],
       "modules": []
     },
+    "hub-tidy": {
+      "core": ["commands/hub-tidy.md"],
+      "modules": []
+    },
     "doctor": {
       "core": ["commands/doctor.md"],
       "modules": [

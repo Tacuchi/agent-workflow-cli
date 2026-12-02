@@ -390,6 +390,7 @@ function commandCrashExit(
 
 const HUB_SEALED_COMMANDS = new Set([
   "persist",
+  "hub-tidy",
   "hub-compact",
   "export-scripts",
   "capability",

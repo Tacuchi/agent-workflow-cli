@@ -71,6 +71,7 @@ import {
   readReleasePasses,
 } from "./release-pass-ledger.js";
 import { sourceAliasesOfPlan } from "./source-boundary-policy.js";
+import { type UnsortedDocs, findUnsortedDocs } from "./unsorted-docs-service.js";
 
 /** How far along a session is — derived from its folder, never declared. */
 export type SessionPhase = "abierta" | "reanudada" | "cerrada" | "pausada" | "abandonada";
@@ -512,6 +513,8 @@ export interface AgentWorkflowIndex {
   reservations_error?: string;
   /** Present when `[docs]` is invalid; readers deliberately did not guess paths. */
   docs_canon_error?: string;
+  /** Documents out of order, present only when there is at least one. */
+  unsorted_docs?: UnsortedDocs;
 }
 
 export interface IndexedReservation {
@@ -595,6 +598,7 @@ export async function buildAgentWorkflowIndex(
   const cuts = await readCutIntents(fs, paths);
   const livePlans = new Set(plans.map((plan) => formatNodeId({ kind: "plan", key: plan.number })));
   attachProduction(specs, plans, passes);
+  const unsorted = canon.ok ? await findUnsortedDocs(fs, paths) : null;
   return {
     hub,
     model: "documents",
@@ -621,6 +625,7 @@ export async function buildAgentWorkflowIndex(
     })),
     ...(slotScan.error !== undefined ? { reservations_error: slotScan.error } : {}),
     ...(canon.ok ? {} : { docs_canon_error: canon.error }),
+    ...(unsorted === null ? {} : { unsorted_docs: unsorted }),
   };
 }
 

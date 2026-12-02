@@ -1,4 +1,5 @@
 import { type CoreDocsCanon, DEFAULT_CORE_DOCS_CANON } from "../domain/docs-canon.js";
+import { type DocsLayout, docsLayout } from "../domain/docs-order.js";
 import { checkSafeRelativePath } from "../domain/safe-path.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import { parseToml } from "./parsers/toml.js";
@@ -74,6 +75,12 @@ export type DocsCanonResult = { ok: true; canon: DocsCanon } | { ok: false; erro
 
 const TABLE = "docs";
 
+/**
+ * The key of `[docs]` that lists folders of `docs/` the hub keeps outside the
+ * order: never reported, never numbered. Not a category, so it never moves one.
+ */
+export const FREE_FOLDERS_KEY = "libres";
+
 export async function resolveDocsCanon(
   fs: FileSystemPort,
   paths: PathsService,
@@ -86,13 +93,30 @@ export async function resolveDocsCanon(
     if (!(await fs.exists(path))) continue;
     const level = await readDocsTable(fs, path);
     if (!level.ok) return level;
-    for (const [category, dir] of Object.entries(level.table)) {
-      const checked = checkDestination(path, category, dir);
-      if (!checked.ok) return checked;
-      if (categories.includes(category as DocsCategory)) canon[category] = checked.dir;
-    }
+    const failure = applyLevel(path, level.table, categories, canon);
+    if (failure !== null) return failure;
   }
   return { ok: true, canon };
+}
+
+/** One level of the cascade over `canon`; the first invalid entry stops it. */
+function applyLevel(
+  path: string,
+  table: Record<string, unknown>,
+  categories: readonly DocsCategory[],
+  canon: Record<string, string>,
+): { ok: false; error: string } | null {
+  for (const [category, dir] of Object.entries(table)) {
+    const checked =
+      category === FREE_FOLDERS_KEY
+        ? checkFreeFolders(path, dir)
+        : checkDestination(path, category, dir);
+    if (!checked.ok) return checked;
+    if ("dir" in checked && categories.includes(category as DocsCategory)) {
+      canon[category] = checked.dir;
+    }
+  }
+  return null;
 }
 
 /** Resolve research/spec/plan together so their writers and readers agree. */
@@ -111,6 +135,78 @@ export async function resolveCoreDocsCanon(
     return { ok: false, error: "el canon documental no resolvió research, spec y plan" };
   }
   return { ok: true, canon: { research, spec, plan } };
+}
+
+/**
+ * The whole layout the order of `docs/` is read against: every relocatable
+ * category where this hub keeps it, and the folders it declared free. A free
+ * folder may not be, contain or sit inside a category of the canon: freeing it
+ * would take the category itself out of the order.
+ */
+export async function resolveDocsLayout(
+  fs: FileSystemPort,
+  paths: PathsService,
+): Promise<{ ok: true; layout: DocsLayout } | { ok: false; error: string }> {
+  const resolved = await resolveDocsCanon(fs, paths, DOCS_CATEGORIES);
+  if (!resolved.ok) return resolved;
+  const free = new Set<string>();
+  for (const path of [paths.userSkillsToml(), paths.cwdSkillsToml()]) {
+    if (!(await fs.exists(path))) continue;
+    const level = await readDocsTable(fs, path);
+    if (!level.ok) return level;
+    const declared = checkFreeFolders(path, level.table[FREE_FOLDERS_KEY]);
+    if (!declared.ok) return declared;
+    for (const dir of declared.dirs) free.add(dir);
+  }
+  const clash = canonClash(resolved.canon, free);
+  if (clash !== null) return { ok: false, error: clash };
+  const moved: Record<string, string> = {};
+  for (const category of ["diagrams", "manuals", "reports", "scripts"] as const) {
+    const dir = resolved.canon[category];
+    if (dir !== undefined) moved[DEFAULT_DOCS_CANON[category]] = dir;
+  }
+  return { ok: true, layout: docsLayout(moved, [...free].sort()) };
+}
+
+/** A free folder that is, holds or sits inside a canon category; null when none does. */
+function canonClash(canon: DocsCanon, free: ReadonlySet<string>): string | null {
+  const folders = Object.values(canon).filter((dir): dir is string => dir !== undefined);
+  for (const dir of free) {
+    const clash = folders.find(
+      (folder) => folder === dir || folder.startsWith(`${dir}/`) || dir.startsWith(`${folder}/`),
+    );
+    if (clash !== undefined) {
+      return `[${TABLE}].${FREE_FOLDERS_KEY}: '${dir}' se cruza con la categoría '${clash}' del canon; solo se declara libre una carpeta fuera del canon`;
+    }
+  }
+  return null;
+}
+
+function checkFreeFolders(
+  path: string,
+  value: unknown,
+): { ok: true; dirs: string[] } | { ok: false; error: string } {
+  if (value === undefined) return { ok: true, dirs: [] };
+  const key = `[${TABLE}].${FREE_FOLDERS_KEY}`;
+  if (!Array.isArray(value) || !value.every((dir) => typeof dir === "string")) {
+    return { ok: false, error: `${path}: ${key} tiene que ser una lista de rutas de texto` };
+  }
+  const dirs: string[] = [];
+  for (const dir of value as string[]) {
+    const safe = checkSafeRelativePath(dir.replace(/\/+$/, ""));
+    if (!safe.ok) return { ok: false, error: `${path}: ${key} '${dir}' ${safe.why}` };
+    if (
+      !safe.path.startsWith("docs/") ||
+      safe.path.split("/").some((part) => part.startsWith("."))
+    ) {
+      return {
+        ok: false,
+        error: `${path}: ${key} '${dir}' no es una carpeta de docs/; solo se declara libre una carpeta dentro de docs/`,
+      };
+    }
+    dirs.push(safe.path);
+  }
+  return { ok: true, dirs };
 }
 
 async function readDocsTable(

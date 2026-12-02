@@ -72,7 +72,7 @@ quick-loop(prompt):
     adopt them — never re-derive/re-ask
   state the deliverable's check  # test(s) if code · short RATIFIED rubric if analysis/design
   work the task (minimal loop):
-    if it edits code → aw check-branch per source; mismatch → fix what it names
+    if it edits code → aw check-branch per source; mismatch → fix what it names; unsorted_docs → chassis tidy offer, once
     declare the fix preview (files · intent · expected diff), proportional to the task
       above the gate's threshold → ask for approval; below it, nothing stops
     produce the deliverable: edit code (minimal change) OR author the analysis/design

@@ -307,6 +307,11 @@ export interface GitPort {
    */
   treePaths(repoPath: string, rev: string): Promise<string[]>;
   treeEntries?(repoPath: string, rev: string): Promise<TreeEntry[]>;
+  /**
+   * Unix seconds (author date) of the first commit that added `path` (a file, or anything
+   * under a folder), following no renames; null when git never saw it.
+   */
+  firstCommitTime?(repoPath: string, path: string): Promise<number | null>;
   hashWorktreePath?(repoPath: string, path: string, symlink: boolean): Promise<string>;
   worktreeFileMode?(path: string): Promise<string>;
   ignoredOutsideIndex?(repoPath: string, treePath: string, relativePath: string): Promise<boolean>;

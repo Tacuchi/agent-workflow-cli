@@ -226,7 +226,7 @@ describe("Doctrine guards — G1 · context budget derived from a frozen baselin
   it("every command WITH a baseline is at least 20% under it, and the exempt set is named", async () => {
     const result = await measure();
     const perCommand = result.budget.filter((line) => line.metric.startsWith("activation."));
-    expect(perCommand.filter((l) => l.metric !== "activation.median")).toHaveLength(15);
+    expect(perCommand.filter((l) => l.metric !== "activation.median")).toHaveLength(16);
     // Y qué se juzga de verdad: `deriveBudget` no le pone `target` a un comando
     // que el baseline congelado no tiene, así que el filtro de `offenders` no lo
     // mira NUNCA. Enumerar los exentos es lo que hace visible esa exención en vez
@@ -240,6 +240,7 @@ describe("Doctrine guards — G1 · context budget derived from a frozen baselin
       "activation.discard",
       "activation.doctor",
       "activation.hub-compact",
+      "activation.hub-tidy",
       "activation.recall",
     ]);
     const offenders = perCommand
@@ -248,10 +249,10 @@ describe("Doctrine guards — G1 · context budget derived from a frozen baselin
     expect(offenders).toEqual([]);
   });
 
-  it("covers all 15 live commands, not the 6 flows the retired table listed", async () => {
+  it("covers all 16 live commands, not the 6 flows the retired table listed", async () => {
     const result = await measure();
-    expect(result.guaranteed).toHaveLength(15);
-    expect(result.budget.filter((l) => l.metric.startsWith("guaranteed."))).toHaveLength(15);
+    expect(result.guaranteed).toHaveLength(16);
+    expect(result.budget.filter((l) => l.metric.startsWith("guaranteed."))).toHaveLength(16);
   });
 
   it("every journey the manifest declares is actually measured", async () => {

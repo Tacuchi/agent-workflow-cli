@@ -120,6 +120,8 @@ export type ResumeOutcome = (
   ready_to_close?: Array<{ session: string; command: string }>;
   paused_sessions?: string[];
   abandoned_sessions?: string[];
+  /** How many documents are out of order and the command that orders them. */
+  unsorted_docs?: { count: number; next: string };
 };
 
 export async function runResume(
@@ -151,6 +153,9 @@ export async function runResume(
       ? { unreadable_sources: index.unreadable_sources }
       : {}),
     ...(index.isolation_error !== undefined ? { isolation_error: index.isolation_error } : {}),
+    ...(index.unsorted_docs !== undefined
+      ? { unsorted_docs: { count: index.unsorted_docs.count, next: index.unsorted_docs.next } }
+      : {}),
   };
 }
 

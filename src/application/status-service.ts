@@ -22,6 +22,7 @@ import { readHistoryRows } from "./history-table.js";
 import type { PathsService } from "./paths-service.js";
 import { type TerminalEvent, readEvents } from "./retirement/history-events.js";
 import { sessionNumericCode } from "./session-resolver.js";
+import type { UnsortedDocs } from "./unsorted-docs-service.js";
 
 /**
  * `status` projected out of the agent-workflow index.
@@ -117,6 +118,8 @@ export interface StatusOutput {
   isolation_error?: string;
   /** Invalid `[docs]` config: no documentary path was guessed. */
   docs_canon_error?: string;
+  /** Documents out of order, only when there is at least one. */
+  unsorted_docs?: UnsortedDocs;
   counts: {
     specs: number;
     specs_refined: number;
@@ -200,6 +203,7 @@ export async function statusOfIndex(
       : {}),
     ...(index.isolation_error !== undefined ? { isolation_error: index.isolation_error } : {}),
     ...(index.docs_canon_error !== undefined ? { docs_canon_error: index.docs_canon_error } : {}),
+    ...(index.unsorted_docs !== undefined ? { unsorted_docs: index.unsorted_docs } : {}),
     counts: {
       specs: index.specs.length,
       specs_refined: index.specs.filter((s) => s.status === "ready-for-plan").length,
