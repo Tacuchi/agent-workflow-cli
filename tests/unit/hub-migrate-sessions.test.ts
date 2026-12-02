@@ -47,7 +47,21 @@ describe("aw hub-migrate --documents", () => {
     mkdirSync(join(sessions, "200-viejo-quick"), { recursive: true });
     writeFileSync(join(sessions, "200-viejo-quick/SESSION.md"), "# SESSION\n");
     writeFileSync(join(sessions, "200-viejo-quick/.closed"), "");
-    writeFileSync(join(hub.root, ".workflow/HISTORY.md"), "| 200 | viejo |\n");
+    writeFileSync(
+      join(hub.root, ".workflow/HISTORY.md"),
+      [
+        "| 200 | viejo |",
+        "",
+        "## Publicaciones",
+        "",
+        "| Documento | Fecha | Comando |",
+        "|-----------|-------|---------|",
+        "| docs/research/007-research-borrado.md | 2026-05-02 | persist |",
+        "",
+      ].join("\n"),
+    );
+    mkdirSync(join(hub.root, ".workflow/compactions"), { recursive: true });
+    writeFileSync(join(hub.root, ".workflow/compactions/plan-013.md"), "# compactación\n");
     writeFileSync(join(hub.root, ".workflow/claims.jsonl"), "{}\n");
     hub.checkpoint("hub del modelo de sesiones");
   });
@@ -136,6 +150,10 @@ describe("aw hub-migrate --documents", () => {
       expect(existsSync(join(hub.root, gone)), gone).toBe(false);
     }
     expect(JSON.parse(read(".workflow/agent-workflow.json"))).toMatchObject({ model: "documents" });
+    expect(read(".workflow/publications.jsonl")).toContain(
+      '"document":"docs/research/007-research-borrado.md","date":"2026-05-02","command":"persist"',
+    );
+    expect(existsSync(join(hub.root, ".workflow/compactions/plan-013.md"))).toBe(true);
 
     // Un único commit, aprobado por su digest.
     const commit = dataOf(applied.json).commit as { approval: string; paths: { path: string }[] };

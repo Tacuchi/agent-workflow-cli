@@ -9,11 +9,20 @@ import { type PlanStateValue, isPlanStateValue, parsePlanStatus } from "../parse
 import { parseTasks } from "../parsers/tasks.js";
 import type { PathsService } from "../paths-service.js";
 import { type CommitProposal, commitApproved, proposeCommit } from "../plan-run/commit-proposal.js";
+import {
+  appendPublications,
+  publicationsFromHistory,
+  publicationsLedgerFile,
+} from "../publications-ledger.js";
 
-/** What the session model left in a hub; the migration removes all of it (spec 066, D10). */
+/**
+ * What the session model left in a hub; the migration removes all of it.
+ *
+ * `compactions/` is not here: the documents model writes it too.
+ */
 export function sessionModelResidue(paths: PathsService): string[] {
   const ns = `.${paths.namespace}`;
-  return [`${ns}/sessions`, `${ns}/HISTORY.md`, `${ns}/claims.jsonl`, `${ns}/compactions`];
+  return [`${ns}/sessions`, `${ns}/HISTORY.md`, `${ns}/claims.jsonl`];
 }
 
 export type PlanMappingKind = "unchanged" | "deduced" | "needs-answer";
@@ -220,6 +229,7 @@ export async function applySessionMigration(
     await fs.writeText(absolute, normalizePlan(await fs.readText(absolute), to));
     written.push({ file: plan.file, to });
   }
+  await carryPublications(fs, paths, preview.residue);
   for (const rel of preview.residue) await fs.remove(join(root, rel));
   await markMigrated(fs, paths);
   const paths_ =
@@ -289,6 +299,7 @@ function isMigrationPath(path: string, paths: PathsService): boolean {
   return (
     /^docs\/plans\/\d{3,}-plan-.+\.md$/.test(path) ||
     path === `${ns}agent-workflow.json` ||
+    path === `${ns}publications.jsonl` ||
     sessionModelResidue(paths).some((rel) => path === rel || path.startsWith(`${rel}/`))
   );
 }
@@ -307,6 +318,7 @@ async function changedUnder(
       (path) =>
         wanted.has(path) ||
         path === `.${paths.namespace}/agent-workflow.json` ||
+        path === `.${paths.namespace}/publications.jsonl` ||
         residue.some((rel) => path === rel || path.startsWith(`${rel}/`)),
     );
 }
@@ -334,6 +346,21 @@ function firstOpenTask(text: string): string {
     if (match?.[1]) return match[1].replace(/\s*_\([^)]*\)_\s*$/, "").trim();
   }
   return "validación final y cierre del plan";
+}
+
+/**
+ * The publications `HISTORY.md` recorded move to the ledger before the file goes,
+ * so a number published and deleted stays spent after the migration.
+ */
+async function carryPublications(
+  fs: FileSystemPort,
+  paths: PathsService,
+  residue: readonly string[],
+): Promise<void> {
+  const history = `.${paths.namespace}/HISTORY.md`;
+  if (!residue.includes(history)) return;
+  const rows = publicationsFromHistory(await fs.readText(join(paths.hubDir(), history)));
+  await appendPublications(fs, publicationsLedgerFile(paths), rows);
 }
 
 async function markMigrated(fs: FileSystemPort, paths: PathsService): Promise<void> {

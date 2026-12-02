@@ -188,9 +188,6 @@ async function buildUpsertPlan(
     render.pipeline ??= {};
     render.pipeline[alias] = { ...declaration, ...render.pipeline[alias] };
   }
-  const namespace = namespaceOfMarkers(markers);
-  const history = `.${namespace}/HISTORY.md`;
-  if (await fs.exists(join(cwd, history))) render.historicoPath = history;
 
   const dropped = [
     ...extras.dropped,

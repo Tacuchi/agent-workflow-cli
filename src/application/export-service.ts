@@ -5,14 +5,17 @@ import { baseDigest } from "../domain/proposal.js";
 import { FOLDER_RESERVATION_MARKER, reservationMarker } from "../domain/reservation.js";
 import type { EnvPort } from "../ports/env.js";
 import type { FileSystemPort } from "../ports/file-system.js";
-import { appendClaimEvent } from "./claims-ledger.js";
 import { localDateIso } from "./dates.js";
 import { runNextNumber } from "./dev-only-services.js";
 import { resolveDocsCanon } from "./docs-canon-service.js";
-import { appendPublications, publicationRows } from "./history-publications.js";
-import { publishedCorrelatives } from "./history-publications.js";
 import { withCwdLock } from "./lock-service.js";
 import type { PathsService } from "./paths-service.js";
+import {
+  appendPublications,
+  publicationRows,
+  publicationsLedgerFile,
+  publishedCorrelatives,
+} from "./publications-ledger.js";
 import { type ReleaseDataInput, runReleaseData } from "./release-data-service.js";
 import { readScriptsArtifacts } from "./release-data/artifacts.js";
 import type { GraduatedBundle, StandaloneSql } from "./release-data/bundles.js";
@@ -1481,8 +1484,6 @@ export async function applyExport(
         fs,
         paths,
         input.prepared,
-        policy,
-        number,
         folderMarker,
         published.value.written,
       );
@@ -1653,7 +1654,7 @@ async function exportUsedNumbers(
   paths: PathsService,
   dir: string,
 ): Promise<Set<string>> {
-  const usedNumbers = await publishedCorrelatives(fs, paths.cwdHistoryFile(), dir);
+  const usedNumbers = await publishedCorrelatives(fs, publicationsLedgerFile(paths), dir);
   for (const pass of (await readReleasePasses(fs, paths)).events) {
     if (pass.event !== "linked" || !pass.artifact.startsWith(`${dir}/`)) continue;
     const recorded = leadingCorrelative(pass.artifact.slice(dir.length + 1).split("/")[0] ?? "");
@@ -1732,28 +1733,14 @@ async function recordExportPublication(
   fs: FileSystemPort,
   paths: PathsService,
   prepared: ExportPrepared,
-  policy: ResolvedPolicy,
-  number: string,
   folderMarker: string | null,
   written: string[],
 ): Promise<void> {
-  if (folderMarker !== null && prepared.reservationOwner !== undefined) {
-    await appendClaimEvent(fs, paths, {
-      at: new Date().toISOString(),
-      event: "published",
-      claim: {
-        category: basename(policy.dir),
-        correlative: number,
-        name: basename(prepared.unit).slice(number.length + 1),
-        owner: prepared.reservationOwner,
-      },
-      cause: "aw export-scripts apply: dossier aprobado publicado",
-    });
-    await fs.remove(folderMarker);
-  }
+  // The record first: a failure leaves the marker, so a retry finds its slot.
   await appendPublications(
     fs,
-    paths.cwdHistoryFile(),
+    publicationsLedgerFile(paths),
     publicationRows(written, `export-${prepared.category}`),
   );
+  if (folderMarker !== null) await fs.remove(folderMarker);
 }

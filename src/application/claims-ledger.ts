@@ -28,14 +28,13 @@
  */
 
 import { join } from "node:path";
-import { compareCorrelatives, isCorrelative } from "../domain/correlative.js";
 import { reservationOwnerOf } from "../domain/reservation.js";
 import { checkSafeRelativePath } from "../domain/safe-path.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import { withCwdLock } from "./lock-service.js";
 import type { PathsService } from "./paths-service.js";
 
-/** Lives next to HISTORY.md: hub state, never hub corpus. */
+/** Read only by the migration of session-model hubs, which still hold it. */
 const LEDGER_FILE = "claims.jsonl";
 const LEDGER_VERSION = 1;
 const CLAIM_EVENTS = new Set<ClaimEventKind>([
@@ -106,28 +105,6 @@ export interface ClaimEvent {
 /** The identity as one comparable string. Order is fixed so it is stable. */
 export function claimKey(claim: ClaimIdentity): string {
   return `${claim.category}/${claim.correlative}-${claim.name}@${claim.owner}`;
-}
-
-/** Whether this claim's CURRENT life has a release (earlier lives do not count). */
-export function releaseAlreadyRecorded(
-  events: readonly ClaimEvent[],
-  claim: ClaimIdentity,
-): boolean {
-  let released = false;
-  const key = claimKey(claim);
-  for (const event of events) {
-    if (event.event === "claimed" && claimKey(event.claim) === key) released = false;
-    if (
-      event.event === "transfer-confirmed" &&
-      event.transfer?.to === claim.owner &&
-      event.claim.category === claim.category &&
-      event.claim.correlative === claim.correlative &&
-      event.claim.name === claim.name
-    )
-      released = false;
-    if (event.event === "released" && claimKey(event.claim) === key) released = true;
-  }
-  return released;
 }
 
 export function ledgerPath(paths: PathsService): string {
@@ -272,80 +249,6 @@ function parseEvent(line: string): ClaimEvent | null {
   return value as ClaimEvent;
 }
 
-/**
- * The claims this owner still holds: a `claimed` with no terminal record after it.
- *
- * Derived rather than stored, because the ledger is append-only and a "still
- * open" flag would be exactly the kind of mutable state that makes an
- * append-only log pointless. `published`, `released` and `revoked` are all
- * terminal — the first spends the number, the other two end the owner's hold on
- * it — so any of them closes the claim for this reading.
- */
-export function openClaimsOf(events: readonly ClaimEvent[], owner: string): ClaimIdentity[] {
-  const open = new Map<string, ClaimIdentity>();
-  for (const event of events) {
-    const key = claimKey(event.claim);
-    if (event.event === "claimed") open.set(key, event.claim);
-    else if (event.event === "transfer-confirmed" && event.transfer) {
-      open.delete(key);
-      const next = { ...event.claim, owner: event.transfer.to };
-      open.set(claimKey(next), next);
-    } else if (
-      event.event === "published" ||
-      event.event === "released" ||
-      event.event === "revoked"
-    ) {
-      open.delete(key);
-    }
-  }
-  return [...open.values()].filter((claim) => claim.owner === owner);
-}
-
-/**
- * The claim a hub-relative `docs/<category>/<NNN>-<name>` path would be.
- *
- * `null` for anything that is not a numbered document inside a category, which
- * is what keeps this from reading a claim out of an unrelated destination.
- *
- * Exported because it is the ONE place that decides how a path splits into a
- * claim identity: the publication reads it to credit a completion and the
- * retirement reads it to name what it is giving back, and two spellings of that
- * split would join to two different histories for the same slot.
- */
-export function claimOfDocsPath(path: string, owner: string): ClaimIdentity | null {
-  const parts = path.split("/").filter((segment) => segment.length > 0);
-  const docsAt = parts.indexOf("docs");
-  if (docsAt === -1 || parts.length - docsAt < 3) return null;
-  const category = parts[docsAt + 1];
-  const file = parts[docsAt + 2];
-  if (category === undefined || file === undefined) return null;
-  const match = /^(\d{3,})-(.+)$/.exec(file);
-  if (match?.[1] === undefined || match[2] === undefined) return null;
-  return { category, correlative: match[1], name: match[2], owner };
-}
-
-/**
- * Every claim this ledger has ever revoked.
- *
- * Membership is permanent by construction: one `revoked` record fences the claim
- * forever, and no later record lifts it. That is what "irrevocable" has to mean
- * to be worth anything — a fence somebody can reopen is not a fence, and the
- * whole reason a recovery may free a correlative is that no late publication can
- * still land on it.
- */
-function revokedKeys(events: readonly ClaimEvent[]): Set<string> {
-  const revoked = new Set<string>();
-  for (const event of events) {
-    if (event.event === "revoked") revoked.add(claimKey(event.claim));
-  }
-  return revoked;
-}
-
-/** Whether this exact claim is fenced. */
-export function isRevoked(events: readonly ClaimEvent[], claim: ClaimIdentity): boolean {
-  return revokedKeys(events).has(claimKey(claim));
-}
-
 /** A slot's identity without its owner: what a file on disk can be matched by. */
 interface SlotIdentity {
   category: string;
@@ -359,18 +262,6 @@ function sameSlot(claim: ClaimIdentity, slot: SlotIdentity): boolean {
     claim.correlative === slot.correlative &&
     claim.name === slot.name
   );
-}
-
-/**
- * Whether this slot was ever published, by anyone.
- *
- * Asked BEFORE the bytes are interpreted, because bytes lie in one direction that
- * matters: a published document whose content happens to be empty looks exactly
- * like the legacy placeholder a recovery is allowed to delete. The record knows
- * the difference and the file does not, so the record decides.
- */
-export function wasPublished(events: readonly ClaimEvent[], slot: SlotIdentity): boolean {
-  return events.some((event) => event.event === "published" && sameSlot(event.claim, slot));
 }
 
 /**
@@ -398,56 +289,6 @@ export function openOwnerOfSlot(
       open = null;
   }
   return open;
-}
-
-/**
- * Correlatives of this category that were released and never published, ascending.
- *
- * The second reason this ledger exists. Minting used to compute `max + 1` and
- * probe forward only, so a correlative given back in the middle of the range was
- * lost forever — this hub's own `docs/plans` has a permanent hole at `033`
- * from exactly that. Only the record can tell a number that came back from one
- * that never existed, because the disk looks identical either way.
- *
- * Judged per (category, correlative) and by the LAST terminal record, not by the
- * presence of any: a number can be released, re-claimed and then published, and
- * after that it is spent. `published` is the one state that never becomes eligible
- * again — a correlative holding a document is not a free number, whatever else
- * the history says about it.
- *
- * Ascending because the rule has to be deterministic and reproducible, and
- * lowest-first also fills the holes rather than growing the range. The caller is
- * still responsible for skipping anything taken on disk: this answers "did the
- * record give it back", never "is the name free right now".
- */
-export function eligibleCorrelatives(events: readonly ClaimEvent[], category: string): string[] {
-  const state = new Map<string, ClaimEventKind>();
-  const published = new Set<string>();
-  for (const event of events) {
-    if (event.claim.category !== category) continue;
-    if (event.event === "published") published.add(event.claim.correlative);
-    if (event.event !== "published" && event.event !== "released" && event.event !== "revoked")
-      continue;
-    state.set(event.claim.correlative, event.event);
-  }
-  const eligible: string[] = [];
-  for (const [correlative, last] of state) {
-    // Validated before it can be handed out. A single semi-valid ledger line
-    // would otherwise put a non-correlative into the mint, where it becomes an
-    // unrecognizable filename or a throw on the comparator.
-    const held = events.some(
-      (event) =>
-        event.claim.category === category &&
-        event.claim.correlative === correlative &&
-        openOwnerOfSlot(events, event.claim) !== null,
-    );
-    if (last === "released" && !published.has(correlative) && !held && isCorrelative(correlative))
-      eligible.push(correlative);
-  }
-  // `compareCorrelatives` and not a hand-rolled numeric sort: it is bigint-based,
-  // so it stays correct past the width where `parseInt` loses precision — and a
-  // second ordering rule for the same domain type is a second thing to keep true.
-  return eligible.sort(compareCorrelatives);
 }
 
 async function settleClaimTransfers(fs: FileSystemPort, paths: PathsService): Promise<LedgerRead> {

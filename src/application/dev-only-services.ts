@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import {
   compareCorrelatives,
   formatCorrelative,
@@ -23,21 +23,11 @@ import {
 } from "../domain/resource-policy.js";
 import type { EnvPort } from "../ports/env.js";
 import type { FileSystemPort } from "../ports/file-system.js";
-import {
-  type ClaimEvent,
-  appendClaimEvent,
-  eligibleCorrelatives,
-  isRevoked,
-  openClaimsOf,
-  readClaimEvents,
-  releaseAlreadyRecorded,
-  wasPublished,
-} from "./claims-ledger.js";
 import { stampDocumentTitle } from "./doc-flow/numbering.js";
-import { publishedCorrelatives } from "./history-publications.js";
 import { withCwdLock } from "./lock-service.js";
 import { parseMdSection, parseMdValue } from "./markdown.js";
 import type { PathsService } from "./paths-service.js";
+import { publicationsLedgerFile, publishedCorrelatives } from "./publications-ledger.js";
 import { readReleasePasses } from "./release-pass-ledger.js";
 
 // ─── harness ────────────────────────────────────────────────────────────────
@@ -460,50 +450,25 @@ async function mintUnderLock(
   // back for. A publication has no slot to re-enter — it never left one open.
   if (mint.kind === "claim") {
     state = await releaseChangedFolderReservations(fs, paths, target, mint, state);
-    const reused = await reuseReservation(fs, paths, target, mint, state);
+    const reused = await reuseReservation(fs, target, mint, state);
     if (reused !== null) return reused;
   }
-  return mintAvailableNumber(fs, paths, target, mint, state, published, minimum);
+  return mintAvailableNumber(fs, target, mint, state, published);
 }
 
 async function mintAvailableNumber(
   fs: FileSystemPort,
-  paths: PathsService,
   target: string,
   mint: Mint,
   state: NextNumberOutput,
   published: Set<string>,
-  minimum: string | undefined,
 ): Promise<NextNumberOutput> {
-  // Correlatives the ledger says came back, lowest first, BEFORE `max + 1`.
-  //
-  // The old mint computed `max + 1` and probed forward only, so a number released
-  // in the middle of the range was gone for good — this hub still carries a
-  // permanent hole from exactly that. The disk cannot tell a number that was given
-  // back from one that never existed; only the record can, which is why the
-  // eligible set is read here and not derived from the directory listing.
-  const ledger = await readClaimEvents(fs, paths, { lockHeld: true });
-  if (ledger.unreadable > 0)
-    throw new Error("claims.jsonl tiene una transferencia o línea sin resolver");
-  const reusable = eligibleCorrelatives(ledger.events, basename(target));
-  // Each reusable correlative gets ONE attempt — it is a specific number, not a
-  // starting point — and then `max + 1` gets the forward probe it always had.
-  for (const candidate of [
-    ...reusable.filter(
-      (number) =>
-        !published.has(number) &&
-        (minimum === undefined || compareCorrelatives(number, minimum) >= 0),
-    ),
-    null,
-  ]) {
-    let nnn = candidate ?? state.next;
-    const probes = candidate === null ? MAX_CLAIM_PROBES : 1;
-    for (let probe = 0; probe < probes; probe++, nnn = nextCorrelative(nnn)) {
-      const taken = published.has(nnn)
-        ? null
-        : await attemptAt(fs, paths, target, mint, state, nnn, ledger.events);
-      if (taken !== null) return taken;
-    }
+  // `max + 1` and a forward probe: a number another flow took in between, or one
+  // the publications ledger remembers, is skipped.
+  let nnn = state.next;
+  for (let probe = 0; probe < MAX_CLAIM_PROBES; probe++, nnn = nextCorrelative(nnn)) {
+    const taken = published.has(nnn) ? null : await attemptAt(fs, target, mint, state, nnn);
+    if (taken !== null) return taken;
   }
   throw new Error(
     `no se pudo ${mint.kind === "publish" ? "publicar" : "reclamar"} un correlativo en ${target}: ${MAX_CLAIM_PROBES} números consecutivos ya estaban tomados`,
@@ -519,38 +484,16 @@ async function mintAvailableNumber(
  */
 async function attemptAt(
   fs: FileSystemPort,
-  paths: PathsService,
   target: string,
   mint: Mint,
   state: NextNumberOutput,
   nnn: string,
-  events: readonly ClaimEvent[],
 ): Promise<NextNumberOutput | null> {
   // Taken by NUMBER: another document already holds this correlative under a
   // different slug, so the name is free while the number is not. A released
   // correlative can also have been taken again since, which is why the record
   // answers "was it given back" and the disk answers "is it free now".
   if (state.files.some((name) => hasCorrelative(name, nnn))) return null;
-  // Never hand out a claim key that is already FENCED.
-  //
-  // A revocation is permanent and keyed by category/correlative/name/owner, so a
-  // recovery followed by the same owner re-claiming the same document name used to
-  // mint the identical key — and the publication point then refused it forever.
-  // The run walked away holding a slot it could never complete, and the refusal's
-  // advice ("ask for a new one") looped straight back to the same key through the
-  // idempotent re-entry. Skipping it here is what keeps the eligible set from
-  // handing back a number that is only nominally free.
-  if (
-    mint.kind === "claim" &&
-    isRevoked(events, {
-      category: basename(target),
-      correlative: nnn,
-      name: mint.name,
-      owner: mint.owner,
-    })
-  ) {
-    return null;
-  }
   const path = join(target, `${nnn}-${mint.name}`);
   // Atomic AND exclusive. The marker goes through the same primitive as a
   // document on purpose: a half-written marker IS the anonymous zero-byte
@@ -583,17 +526,6 @@ async function attemptAt(
     const { published_path: _previous, ...rest } = state;
     return { published_path: normalize(path), ...rest, next: nnn };
   }
-  await appendClaimEvent(fs, paths, {
-    at: new Date().toISOString(),
-    event: "claimed",
-    claim: {
-      category: basename(target),
-      correlative: nnn,
-      name: mint.name,
-      owner: mint.owner,
-    },
-    cause: "aw next-number --claim",
-  });
   return {
     ...state,
     next: nnn,
@@ -762,7 +694,7 @@ async function publishedNumbers(
   const relative = target.startsWith(`${paths.hubDir()}/`)
     ? target.slice(paths.hubDir().length + 1).replace(/\\/g, "/")
     : target.replace(/\\/g, "/");
-  const numbers = await publishedCorrelatives(fs, paths.cwdHistoryFile(), relative);
+  const numbers = await publishedCorrelatives(fs, publicationsLedgerFile(paths), relative);
   const passes = await readReleasePasses(fs, paths);
   for (const event of passes.events) {
     if (event.event !== "linked") continue;
@@ -800,81 +732,21 @@ async function releaseChangedFolderReservations(
     if (!(await fs.exists(markerPath)) || (await fs.list(directory)).length !== 1) continue;
     const held = await fs.readText(markerPath);
     if (held === mint.bytes || reservationOwnerOf(held) !== mint.owner) continue;
-    await releaseFolderReservation(fs, paths, target, mint, number, directory);
+    await fs.remove(directory);
     state = await scan(fs, target, false, paths);
   }
 
   return state;
 }
 
-async function releaseFolderReservation(
-  fs: FileSystemPort,
-  paths: PathsService,
-  target: string,
-  mint: Extract<Mint, { kind: "claim" }>,
-  number: string,
-  directory: string,
-): Promise<void> {
-  const claim = {
-    category: basename(target),
-    correlative: number,
-    name: mint.name,
-    owner: mint.owner,
-  };
-  const ledger = await readClaimEvents(fs, paths, { lockHeld: true });
-  if (
-    ledger.unreadable > 0 ||
-    isRevoked(ledger.events, claim) ||
-    wasPublished(ledger.events, claim)
-  ) {
-    throw new Error(`la reserva ${number}-${mint.name} no puede liberarse con el ledger actual`);
-  }
-  if (!releaseAlreadyRecorded(ledger.events, claim)) {
-    await appendClaimEvent(fs, paths, {
-      at: new Date().toISOString(),
-      event: "released",
-      claim,
-      cause: "aw next-number: nuevo material de la misma sesión liberó la reserva anterior",
-    });
-  }
-  await fs.remove(directory);
-}
-
 async function reuseReservation(
   fs: FileSystemPort,
-  paths: PathsService,
   target: string,
   mint: Extract<Mint, { kind: "claim" }>,
   state: NextNumberOutput,
 ): Promise<NextNumberOutput | null> {
   const held = await heldReservation(fs, target, state.files, mint.name, mint.bytes, mint.folder);
   if (held !== null) {
-    const ledger = await readClaimEvents(fs, paths, { lockHeld: true });
-    if (ledger.unreadable > 0) throw new Error("claims.jsonl no permite confirmar esta reserva");
-    const claim = {
-      category: basename(target),
-      correlative: held.nnn,
-      name: mint.name,
-      owner: mint.owner,
-    };
-    if (isRevoked(ledger.events, claim) || wasPublished(ledger.events, claim)) {
-      throw new Error(`la reserva ${held.nnn}-${mint.name} ya fue revocada o publicada`);
-    }
-    if (
-      !openClaimsOf(ledger.events, mint.owner).some(
-        (item) =>
-          item.correlative === held.nnn &&
-          item.name === mint.name &&
-          item.category === claim.category,
-      )
-    ) {
-      await appendClaimEvent(fs, paths, {
-        at: new Date().toISOString(),
-        event: "claimed",
-        claim,
-        cause: "reintento recuperó un marcador intacto anterior al append de claimed",
-      });
-    }
     return {
       ...state,
       next: held.nnn,

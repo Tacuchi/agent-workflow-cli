@@ -18,14 +18,13 @@
  * conflict nobody can resolve.
  */
 
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { EffectClass } from "../domain/capability/effects.js";
 import type { CapabilityFailure } from "../domain/capability/protocol.js";
 import type { LocalProposal, ProposalArtifact } from "../domain/proposal.js";
 import { matchTextSeal } from "../domain/proposal.js";
-import { FOLDER_RESERVATION_MARKER, reservationOwnerOf } from "../domain/reservation.js";
+import { FOLDER_RESERVATION_MARKER } from "../domain/reservation.js";
 import type { FileSystemPort } from "../ports/file-system.js";
-import { appendClaimEvent, claimOfDocsPath } from "./claims-ledger.js";
 import { withCwdLock } from "./lock-service.js";
 import type { PathsService } from "./paths-service.js";
 import { publishArtifacts } from "./semantic-operation/publish.js";
@@ -123,7 +122,7 @@ export async function applyLocalProposal(
   // one critical section. Checking bases before taking the lock would leave a
   // M1 -> M2 window: a candidate derived from M1 could validate M1, wait for a
   // different publisher, then overwrite M2 once it obtained the lock.
-  const outcome = await withCwdLock(fs, paths, () => applyCritical(fs, paths, input));
+  const outcome = await withCwdLock(fs, paths, () => applyCritical(fs, input));
   if ("error" in outcome) {
     return {
       ok: false,
@@ -179,7 +178,6 @@ type CriticalProposalOutcome =
  */
 async function applyCritical(
   fs: FileSystemPort,
-  paths: PathsService,
   input: ApplyProposalInput,
 ): Promise<CriticalProposalOutcome> {
   // First, and ahead of the already-landed shortcut on purpose: a forbidden
@@ -191,7 +189,7 @@ async function applyCritical(
     if (refused !== null) return { kind: "refused", failure: refused };
   }
   if (await alreadyLanded(fs, input.root, input.proposal.artifacts)) {
-    await consumeFolderReservation(fs, paths, input);
+    await consumeFolderReservation(fs, input);
     return { kind: "already" };
   }
 
@@ -215,13 +213,12 @@ async function applyCritical(
       },
     };
   }
-  await consumeFolderReservation(fs, paths, input);
+  await consumeFolderReservation(fs, input);
   return { kind: "written", written: published.value.written, eol_only: bases.eol_only };
 }
 
 async function consumeFolderReservation(
   fs: FileSystemPort,
-  paths: PathsService,
   input: ApplyProposalInput,
 ): Promise<void> {
   const markerBase = input.proposal.bases.find((base) =>
@@ -233,16 +230,6 @@ async function consumeFolderReservation(
   const marker = await fs.readText(markerPath);
   if (matchTextSeal(markerBase.digest, marker) === null)
     throw new Error("la reserva del diseño cambió antes de consumirse");
-  const owner = reservationOwnerOf(marker);
-  const claim = owner === null ? null : claimOfDocsPath(dirname(markerBase.path), owner);
-  if (claim !== null) {
-    await appendClaimEvent(fs, paths, {
-      at: new Date().toISOString(),
-      event: "published",
-      claim,
-      cause: "carpeta reservada publicada",
-    });
-  }
   await fs.remove(markerPath);
 }
 

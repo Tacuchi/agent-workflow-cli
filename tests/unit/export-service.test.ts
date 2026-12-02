@@ -200,8 +200,8 @@ describe("applyExport — publishes the dossier as a unit, or nothing", () => {
       ]),
     );
     fs.file(
-      "/cwd/.workflow/HISTORY.md",
-      `## Publicaciones\n\n| Documento | Fecha | Comando |\n|-----------|-------|---------|\n| ${prepared.unit}/README.md | 2026-01-01 | export-scripts |\n`,
+      "/cwd/.workflow/publications.jsonl",
+      `${JSON.stringify({ version: 1, document: `${prepared.unit}/README.md`, date: "2026-01-01", command: "export-scripts" })}\n`,
     );
     const result = await applyExport(fs, env, paths(), {
       raw,
@@ -811,15 +811,14 @@ describe("export-scripts · reserva de carpeta desde prepare", () => {
     expect(await fs.exists(`/cwd/${prepared.unit}/README.md`)).toBe(false);
   });
 
-  it("reintenta una publicación escrita cuyo registro de claim falló sin duplicar archivos", async () => {
+  it("reintenta una publicación escrita cuyo registro falló sin duplicar archivos", async () => {
     const fs = hub();
     const prepared = await prepare(fs, "scripts", { date: DATE });
     const raw = answer(prepared, files(prepared));
     const approval = approvalOf(prepared, raw);
     const append = fs.appendText.bind(fs);
     fs.appendText = async (path, content) => {
-      if (path.endsWith("claims.jsonl") && content.includes('"event":"published"'))
-        throw new Error("ledger temporalmente inaccesible");
+      if (path.endsWith("publications.jsonl")) throw new Error("ledger temporalmente inaccesible");
       return append(path, content);
     };
     await expect(applyExport(fs, env, paths(), { raw, prepared, approval })).rejects.toThrow(

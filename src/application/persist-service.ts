@@ -9,11 +9,15 @@ import type { FileSystemPort } from "../ports/file-system.js";
 import { runNextNumber } from "./dev-only-services.js";
 import { stampDocumentTitle } from "./doc-flow/numbering.js";
 import { type CoreDocsCanon, resolveCoreDocsCanon } from "./docs-canon-service.js";
-import { appendPublications, publicationRows } from "./history-publications.js";
 import { withCwdLock } from "./lock-service.js";
 import { firstNonEmptyLine, parseMdSectionBilingual } from "./markdown.js";
 import type { PathsService } from "./paths-service.js";
 import { observePlanLineageSeal, readPlanLineage } from "./plan-lineage-seal.js";
+import {
+  appendPublications,
+  publicationRows,
+  publicationsLedgerFile,
+} from "./publications-ledger.js";
 import {
   type SemanticFailure,
   type SemanticParse,
@@ -652,7 +656,7 @@ async function publishPersistAttachments(
     );
     if (failure !== null) return failure;
   }
-  await appendPublications(fs, paths.cwdHistoryFile(), publicationRows(written, OPERATION));
+  await appendPublications(fs, publicationsLedgerFile(paths), publicationRows(written, OPERATION));
   return { ok: true as const, value: { written } };
 }
 

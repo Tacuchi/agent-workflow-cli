@@ -77,7 +77,7 @@ it("si falla la publicación de AGENTS.md, vuelve byte a byte a su contenido ant
   expect(human).toContain("fuente core:");
 });
 
-it("sin HISTORY dos escrituras con tiempo distinto son idénticas; con HISTORY usa el namespace real", async () => {
+it("dos escrituras con tiempo distinto son idénticas, y un HISTORY.md no agrega la línea del histórico", async () => {
   const first = await runHubBlockUpsertWrite(fs, env, paths, {
     op: "init",
     proyecto: "Mi proyecto",
@@ -100,6 +100,6 @@ it("sin HISTORY dos escrituras con tiempo distinto son idénticas; con HISTORY u
   await fs.writeText(paths.cwdHistoryFile(), "# HISTORY\n");
   await runHubBlockUpsertWrite(fs, env, paths, { op: "init" });
   const after = await readFile(agents, "utf8");
-  expect(after).toContain("- Histórico: `.agent-workflow/HISTORY.md`");
+  expect(after).not.toContain("Histórico:");
   expect(after).not.toContain("Última actividad:");
 });
