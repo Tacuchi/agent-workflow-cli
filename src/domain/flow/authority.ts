@@ -1537,7 +1537,7 @@ export const FLOW_DECISIONS: readonly FlowDecision[] = [
     document: DB_SCRIPTS_ONLY,
     attribution: PLAN_ATTRIBUTION,
     // A read-only quick has no mutation statement to derive and no
-    // `SCRIPTS.sql` to hand back, so the row below it used to demand an artifact
+    // draft to hand back, so the row below it used to demand an artifact
     // that should not exist. Declaring the signal is what lets the rule apply
     // exactly where it has something to govern.
     signals: ["quick.db-touched"],
@@ -1571,7 +1571,7 @@ export const FLOW_DECISIONS: readonly FlowDecision[] = [
       evidence: ["quick.scripts-derivados"],
       idempotent: true,
       recovery:
-        "escribí el DDL o DML en SCRIPTS.sql o scripts/*.sql de la sesión y corré aw flow advance; si sólo leíste la base, retirá la señal con aw flow retract --session <código> --signal quick.db-touched; el CLI no ejecuta SQL",
+        "escribí el DDL o DML en docs/scripts/pendientes/quick-<slug>/ y corré aw flow advance; si sólo leíste la base, retirá la señal con aw flow retract --session <código> --signal quick.db-touched; el CLI no ejecuta SQL",
     },
   },
   {

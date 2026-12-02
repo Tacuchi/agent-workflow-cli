@@ -27,7 +27,7 @@ Every invoked directory is a usable implicit hub. The closest ancestor with `.<n
 | [`persist`](persist.md) | Persists in-conversation work into `docs/` (classify → `research` · spec draft · plan adoption) | single-pass (transversal) |
 | [`resume`](resume.md) | Summary (composes `/status`) + proposes how to resume pending work | single-pass (transversal) |
 | [`recall`](recall.md) | What the other hosts learned about aw: contrasted, applied, offered for saving | single-pass (transversal) |
-| [`export-scripts`](export-scripts.md) | Consolidates the loose SQL of `docs/scripts/` into a bundle | single-pass |
+| [`export-scripts`](export-scripts.md) | Consolidates the SQL drafts of `docs/scripts/pendientes/` into a bundle | single-pass |
 
 > **Intentional asymmetry:** in SPEC, `spec-new` generates the draft single-pass (no loop) and the loop lives in `spec-refine`; in PLAN, all 3 commands start loops. Total: **6 flow commands / 5 loops**.
 >

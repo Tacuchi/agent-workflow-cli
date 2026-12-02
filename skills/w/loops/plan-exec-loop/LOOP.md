@@ -27,7 +27,7 @@ PLAN
 
 ## Writes
 - `docs/plans/PPP-plan-<slug>.md` (**read/update**, living doc: phase/task state, `Open questions`).
-- The deliverables the work produces, straight into `docs/diagrams`, `docs/manuals`, `docs/reports` and `docs/scripts` (see *Boundary*).
+- The deliverables the work produces, straight into `docs/diagrams`, `docs/manuals`, `docs/reports` and `docs/scripts/pendientes/plan-PPP/` (see *Boundary*).
 
 ## Boundary (hard rule)
 
@@ -199,7 +199,7 @@ Full policy in [`../CODE-POLICIES.md`](../CODE-POLICIES.md), and its gating is t
 - Run the plan's `## Validations` and `## Solution` Final behavior (legacy: `## Final behavior`). The PLAN's evidence, derived from spec criteria and scenarios, decides closure; a criterion without evidence is a plan gap.
 - A validation that **runs and fails** → back into the phase (gap): no advancing, no `validada`.
 
-- **SQL delivery**: validate the migration's behavior against a fixture or ephemeral database in the acquired checkout. The forward/rollback script is delivered as a file in `docs/scripts/` and `export-scripts`; a real application is an optional handoff and never keeps a phase or the plan open.
+- **SQL delivery**: validate the migration's behavior against a fixture or ephemeral database in the acquired checkout. The forward/rollback script is delivered as a file in `docs/scripts/pendientes/plan-PPP/` and `export-scripts`; a real application is an optional handoff and never keeps a phase or the plan open.
 
 > **Final validation** is the convergence gate: `Success criteria` green on local checkout proof before `done`. A script's real-world application is never a closing criterion.
 

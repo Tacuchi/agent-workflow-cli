@@ -452,3 +452,27 @@ export function foldProduction(standings: readonly ProductionStanding[]): Produc
   if (pending !== undefined) return pending;
   return standings[standings.length - 1] ?? { axis: "no-record" };
 }
+
+/**
+ * Which of these hub-relative folders any pass of the book registers: a pass
+ * linking the folder or a file inside it, whether or not it was applied.
+ *
+ * A book with an unreadable line answers every folder: in doubt, a bundle is
+ * treated as registered and stays where a pass may still point.
+ */
+export async function foldersInAnyPass(
+  fs: FileSystemPort,
+  paths: PathsService,
+  folders: readonly string[],
+): Promise<{ registered: string[]; unreadable: boolean }> {
+  const read = await readReleasePasses(fs, paths);
+  if (read.unreadable > 0) return { registered: [...folders], unreadable: true };
+  const linked = read.events.flatMap((event) =>
+    event.event === "linked" ? [event.artifact.replace(/\\/g, "/").replace(/\/+$/, "")] : [],
+  );
+  const registered = folders.filter((folder) => {
+    const clean = folder.replace(/\\/g, "/").replace(/\/+$/, "");
+    return linked.some((artifact) => artifact === clean || artifact.startsWith(`${clean}/`));
+  });
+  return { registered, unreadable: false };
+}

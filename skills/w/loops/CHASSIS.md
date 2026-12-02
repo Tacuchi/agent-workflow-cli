@@ -124,7 +124,7 @@ Resume **keys off the document**: the flow's command re-run over the same input 
 
 ## docs/ boundary (hard rule)
 
-A loop writes into `docs/` its own flow's document and, when the work produces them, the deliverables of `docs/diagrams`, `docs/manuals`, `docs/reports` and `docs/scripts`, each with its category's shape; the hub commit refuses anything else (`aw flow propose-commit --source hub`). SQL is consolidated later with `/w:export-scripts`. Reusable tooling follows the `docs/tools` contract.
+A loop writes into `docs/` its own flow's document and, when the work produces them, the deliverables of `docs/diagrams`, `docs/manuals` and `docs/reports`, numbered by `aw next-number` as `NNN-<tipo>-<slug>` (file or folder), and SQL in `docs/scripts/pendientes/<trabajo>/`; the hub commit refuses anything else (`aw flow propose-commit --source hub`). SQL is consolidated later with `/w:export-scripts`. Reusable tooling follows the `docs/tools` contract.
 
 ## Conditional modules
 

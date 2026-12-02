@@ -7,7 +7,7 @@ import {
   commitApproved,
   proposeCommit,
 } from "../../application/plan-run/commit-proposal.js";
-import { deliverableViolations } from "../../application/plan-run/deliverables.js";
+import { type PathChange, deliverableViolations } from "../../application/plan-run/deliverables.js";
 import {
   type BatchClosed,
   type BatchEvidenceInput,
@@ -205,12 +205,12 @@ async function hubWhere(git: GitPort, root: string, paths: readonly string[]): P
       `nombrá las rutas relativas al hub: ${prefixed.map((path) => `'${path.slice(prefix.length)}'`).join(", ")}`,
     );
   }
-  const outside = deliverableViolations(paths);
+  const outside = deliverableViolations(await hubChanges(git, root, prefix, paths));
   if (outside.length > 0) {
     return refused(
       "DELIVERABLE_OUTSIDE_DOCS",
       outside.map((item) => `${item.path}: ${item.reason}`).join(" · "),
-      "un flujo escribe en el hub sólo su spec o plan y los entregables de docs/diagrams, docs/manuals, docs/reports y docs/scripts",
+      "un commit del hub lleva specs, planes, research y los entregables numerados de docs/diagrams, docs/manuals y docs/reports, más bundles y docs/scripts/pendientes/<trabajo>/",
     );
   }
   return { ok: true, value: { checkout: root, prefix } };
@@ -225,6 +225,26 @@ async function sourceWhere(
 ): Promise<Where> {
   const resolved = await resolveCheckout(ctx.fs, ctx.git as GitPort, { alias, declared, chosen });
   return resolved.ok ? { ok: true, value: { checkout: resolved.value, prefix: "" } } : resolved;
+}
+
+/** Whether each hub path is new, edited or removed against HEAD; git spells them from its root. */
+async function hubChanges(
+  git: GitPort,
+  root: string,
+  prefix: string,
+  paths: readonly string[],
+): Promise<{ path: string; change: PathChange }[]> {
+  const changes = await git.localChanges(root);
+  return paths.map((path) => {
+    const spelled = `${prefix}${path}`;
+    const own = changes.find((entry) => entry.path === spelled);
+    if (own === undefined) {
+      const moved = changes.some((entry) => entry.from === spelled);
+      return { path, change: moved ? "removed" : "edited" };
+    }
+    if (own.from !== null || own.head_mode === null) return { path, change: "new" };
+    return { path, change: own.worktree_mode === null ? "removed" : "edited" };
+  });
 }
 
 function refused(code: string, message: string, action: string): Where {

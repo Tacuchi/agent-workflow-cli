@@ -120,7 +120,8 @@ describe("SKILL consistency — cross-skill contracts", () => {
     expect(chassis).toContain("CONCLUSIONS");
     expect(chassis).toContain("inconclusive");
     expect(research).toContain("read-only");
-    expect(research).toContain("SCRIPTS.sql");
+    expect(research).toContain("docs/scripts/pendientes/<trabajo>/");
+    expect(research).not.toContain("SCRIPTS.sql");
     expect(scripts).toContain("shell, MCP, driver or any other channel");
   });
 

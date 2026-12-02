@@ -25,6 +25,30 @@ export interface GraduatedBundle {
   requires?: string[];
   superseded_by?: string[];
   origin_standalone_sql?: string[];
+  /** Every consumed SQL the manifest records, by original path, with its byte digest. */
+  origin_registered?: RegisteredOrigin[];
+}
+
+/** One SQL a bundle consumed, as its manifest records it. */
+export interface RegisteredOrigin {
+  path: string;
+  digest: string;
+}
+
+/** Where a bundle keeps what it consumed; never part of what it applies. */
+export const BUNDLE_ARCHIVE_DIR = "archivo";
+
+/** The files of a bundle with this extension, leaving out its `archivo/`. */
+export async function bundleFiles(
+  fs: FileSystemPort,
+  bundlePath: string,
+  ext: string,
+): Promise<string[]> {
+  const archive = join(bundlePath, BUNDLE_ARCHIVE_DIR);
+  return (await collectFilesByExt(fs, bundlePath, ext)).filter(
+    (path) =>
+      path !== archive && !path.startsWith(`${archive}/`) && !path.startsWith(`${archive}\\`),
+  );
 }
 
 /** Modern export-scripts bundle naming (see exports/export-scripts SKILL). */
@@ -68,7 +92,12 @@ export async function listGraduatedBundles(
 async function readBundleManifest(
   fs: FileSystemPort,
   path: string,
-): Promise<{ supersedes: string[]; requires: string[]; standalone: string[] } | null> {
+): Promise<{
+  supersedes: string[];
+  requires: string[];
+  standalone: string[];
+  registered: RegisteredOrigin[];
+} | null> {
   if (!(await fs.exists(path))) return null;
   try {
     const value: unknown = JSON.parse(await fs.readText(path));
@@ -80,19 +109,28 @@ async function readBundleManifest(
       )
     )
       return null;
-    const origin = candidate.origin as { standalone_sql?: Array<{ path?: string }> } | undefined;
+    const origin = candidate.origin as { standalone_sql?: unknown; pending?: unknown } | undefined;
+    const standalone = originFiles(origin?.standalone_sql);
     return {
       supersedes: candidate.supersedes as string[],
       requires: candidate.requires as string[],
-      standalone: Array.isArray(origin?.standalone_sql)
-        ? origin.standalone_sql.flatMap((file) =>
-            typeof file.path === "string" ? [file.path] : [],
-          )
-        : [],
+      standalone: standalone.map((file) => file.path),
+      registered: [...standalone, ...originFiles(origin?.pending)].filter(
+        (file): file is RegisteredOrigin => file.digest !== undefined,
+      ),
     };
   } catch {
     return null;
   }
+}
+
+function originFiles(value: unknown): { path: string; digest?: string }[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((file: { path?: unknown; digest?: unknown }) =>
+    typeof file?.path === "string"
+      ? [{ path: file.path, ...(typeof file.digest === "string" ? { digest: file.digest } : {}) }]
+      : [],
+  );
 }
 
 function compareBundleEntries(
@@ -174,6 +212,39 @@ export async function listStandaloneSql(
   return items;
 }
 
+/** One work's drafts in `docs/scripts/pendientes/<work>/`. */
+export interface PendingWork {
+  /** The work folder's name: what names the piece and what `--exclude` takes. */
+  name: string;
+  path: string;
+  /** Its `.sql` files, sorted. */
+  files: string[];
+}
+
+/** The drafts waiting in `docs/scripts/pendientes/`, one piece per work folder. */
+export async function listPendingWork(
+  fs: FileSystemPort,
+  cwd: string,
+  paths: PathsService,
+  options: { sourceAlias?: string } = {},
+): Promise<PendingWork[]> {
+  let docsDir: string;
+  try {
+    docsDir = await getDocsDir(fs, cwd, paths, options.sourceAlias);
+  } catch {
+    return [];
+  }
+  const pending = join(docsDir, "scripts", "pendientes");
+  if (!(await fs.exists(pending))) return [];
+  const works: PendingWork[] = [];
+  for (const entry of (await fs.list(pending)).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (entry.type !== "dir") continue;
+    const files = (await collectFilesByExt(fs, entry.path, ".sql")).sort();
+    if (files.length > 0) works.push({ name: entry.name, path: entry.path, files });
+  }
+  return works;
+}
+
 function linkSupersededBundles(bundles: GraduatedBundle[]): void {
   for (const bundle of bundles) {
     for (const name of bundle.supersedes ?? []) {
@@ -198,7 +269,7 @@ async function readGraduatedBundle(
   ) {
     return null;
   }
-  const sqlFiles = await collectFilesByExt(fs, entry.path, ".sql");
+  const sqlFiles = await bundleFiles(fs, entry.path, ".sql");
   if (sqlFiles.length === 0) return null; // a reserved folder with just a marker is not a bundle
   const rollback = sqlFiles.filter(isRollbackSql);
   const forward = sqlFiles.filter((f) => !isRollbackSql(f));
@@ -215,6 +286,7 @@ async function readGraduatedBundle(
           supersedes: manifest.supersedes,
           requires: manifest.requires,
           origin_standalone_sql: manifest.standalone,
+          origin_registered: manifest.registered,
         }),
     superseded_by: [],
   };

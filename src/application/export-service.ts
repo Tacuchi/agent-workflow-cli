@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { basename, isAbsolute, join, relative, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { isCorrelative, leadingCorrelative, sameCorrelative } from "../domain/correlative.js";
 import { baseDigest } from "../domain/proposal.js";
 import { FOLDER_RESERVATION_MARKER, reservationMarker } from "../domain/reservation.js";
@@ -17,11 +17,15 @@ import {
   publishedCorrelatives,
 } from "./publications-ledger.js";
 import { type ReleaseDataInput, runReleaseData } from "./release-data-service.js";
-import { readScriptsArtifacts } from "./release-data/artifacts.js";
-import type { GraduatedBundle, StandaloneSql } from "./release-data/bundles.js";
-import { listGraduatedBundles, listStandaloneSql } from "./release-data/bundles.js";
+import type { GraduatedBundle, PendingWork, StandaloneSql } from "./release-data/bundles.js";
+import {
+  BUNDLE_ARCHIVE_DIR,
+  bundleFiles,
+  listGraduatedBundles,
+  listPendingWork,
+} from "./release-data/bundles.js";
 import { collectFilesByExt } from "./release-data/common.js";
-import { derivePasses, readReleasePasses } from "./release-pass-ledger.js";
+import { derivePasses, foldersInAnyPass, readReleasePasses } from "./release-pass-ledger.js";
 import {
   type SemanticArtifact,
   type SemanticFailure,
@@ -33,8 +37,7 @@ import {
   readEnvelopeScope,
   semanticDigest,
 } from "./semantic-operation/protocol.js";
-import { publishArtifacts } from "./semantic-operation/publish.js";
-import { resolveSessionTarget } from "./session-resolver.js";
+import { type PublishableArtifact, publishArtifacts } from "./semantic-operation/publish.js";
 
 /**
  * The four `export-*` commands, over one protocol.
@@ -82,7 +85,7 @@ interface ResolvedPolicy extends Omit<CategoryPolicy, "overwritable"> {
  * command guide; a parity test checks its semantic anchors on both surfaces.
  */
 export const SCRIPTS_FINAL_STATE_CONTRACT =
-  "Un dossier con README.md y rollback/00-global/00-ROLLBACK.sql obligatorios. Forwards NN-<nombre>.sql en 01-ddl-tablas/, 02-ddl-funciones/, 03-migracion/, 04-inserts/ o 05-grants/, numerados desde 01 dentro de cada carpeta; por cada forward, rollback/<categoría>/NN-<nombre>.rollback.sql. Ningún .sql en la raíz ni directamente en rollback/. El CLI NUNCA ejecuta SQL. El bundle publica el ESTADO FINAL NETO de la secuencia, no una réplica por sesión: lo que nace y muere dentro de la secuencia se omite; lo migrado va directo a su forma final; lo que el contexto declara retirado se omite aunque ningún script lo elimine. 00-ROLLBACK.sql invierte ese ESTADO FINAL en orden seguro para las dependencias, no el reverso literal de los forwards. Reconciliá contra el código además de las sesiones y la base. Excluí identidades concretas y semillas de prueba; conservá sólo objetos compartidos y necesarios para el estado final. Un bundle previo que entra al origen es MATERIAL A RECONCILIAR, no historia intocable: dos bundles que se contradicen publican el estado final neto resultante, nunca su suma cronológica.";
+  "Un dossier con README.md y rollback/00-global/00-ROLLBACK.sql obligatorios. Forwards NN-<nombre>.sql en 01-ddl-tablas/, 02-ddl-funciones/, 03-migracion/, 04-inserts/ o 05-grants/, numerados desde 01 dentro de cada carpeta; por cada forward, rollback/<categoría>/NN-<nombre>.rollback.sql. Ningún .sql en la raíz ni directamente en rollback/. El CLI NUNCA ejecuta SQL. El bundle publica el ESTADO FINAL NETO de la secuencia, no una réplica por borrador: lo que nace y muere dentro de la secuencia se omite; lo migrado va directo a su forma final; lo que el contexto declara retirado se omite aunque ningún script lo elimine. 00-ROLLBACK.sql invierte ese ESTADO FINAL en orden seguro para las dependencias, no el reverso literal de los forwards. Reconciliá contra el código además de los borradores y la base. Excluí identidades concretas y semillas de prueba; conservá sólo objetos compartidos y necesarios para el estado final. Un bundle previo que entra al origen es MATERIAL A RECONCILIAR, no historia intocable: dos bundles que se contradicen publican el estado final neto resultante, nunca su suma cronológica. archivo/ guarda lo que el bundle consumió: no se aplica, y el README no lo cita ni recomienda un patrón que lo alcance; la guía de aplicación usa 0N-<categoría>/*.sql.";
 
 const POLICIES: Record<ExportCategory, CategoryPolicy> = {
   diagrams: {
@@ -143,13 +146,10 @@ const FORWARD_RE = /^(\d{2})-(?!.*\.rollback\.sql$)[^/]+\.sql$/;
  * later stage renames the destination the answer was written against.
  */
 export interface ExportScope {
-  code?: string;
   reservationOwner?: string;
   reservationMaterialDigest?: string;
-  sessions?: string[];
-  since?: string;
   source?: string;
-  /** The base the material starts from. Absent = the session corpus, as always. */
+  /** The base the material starts from. Absent = `hub`. */
   from?: ExportBase;
   /** Pieces the invocation subtracted by name, as the inventory spells them. */
   exclude?: string[];
@@ -164,20 +164,16 @@ export interface ExportScope {
 }
 
 /**
- * Which base the material starts from.
- *
- * `sessions` is what the command always did and stays the default: an
- * invocation that names no base produces exactly the material it produced
- * before this existed. `bundles` re-consolidates what `docs/scripts` already
- * published, and `hub` sweeps everything the hub holds.
+ * Which base the material starts from: `hub` (the default) is the drafts of
+ * `docs/scripts/pendientes/`, the legacy loose SQL no bundle registers and the
+ * bundles already published; `bundles` is only those bundles.
  */
 export type ExportBase = "bundles" | "hub";
 
-/** Spec 066, ID06: SQL consolidates from `docs/scripts/` and published bundles only. */
 const EXPORT_BASES: readonly ExportBase[] = ["hub", "bundles"];
 
 /** Where one piece of the material actually came from — the base resolves into these. */
-export type MaterialOrigin = "sessions" | "standalone-sql" | "bundles";
+export type MaterialOrigin = "pending" | "standalone-sql" | "bundles";
 
 /**
  * A piece the composition left out, and WHY.
@@ -204,8 +200,7 @@ export interface ExcludedPiece {
  * would be handed to an operator a second time.
  *
  * `scanned` is the other half of that honesty. The filter can only look at
- * bundles — SQL still living in a session was never delivered, so it cannot have
- * run — and a zero here says the filter had nothing to look at rather than
+ * bundles — a draft was never delivered, so it cannot have run — and a zero here says the filter had nothing to look at rather than
  * letting an empty exclusion list read as "nothing was applied".
  */
 export interface EnvironmentFilter {
@@ -231,6 +226,10 @@ export interface ExportPrepared {
   /** CLI-derived origin for a scripts manifest; absent for other categories. */
   bundleOrigin?: BundleOrigin;
   availableBundles?: string[];
+  /** Bundles no pass of the book registers: superseding one archives it. */
+  unregisteredBundles?: string[];
+  /** What publishing archives into the bundle: the drafts and legacy SQL it consumes. */
+  moves?: ArchiveMove[];
   reservationOwner?: string;
   reservationMaterialDigest?: string;
   existingManuals?: string[];
@@ -240,10 +239,23 @@ interface OriginFile {
   path: string;
   digest: string;
 }
+/** A consumed SQL: where it was, where the bundle archives it and its byte digest. */
+interface ArchivedFile extends OriginFile {
+  archived: string;
+}
 interface BundleOrigin {
-  sessions: Array<{ session: string; files: OriginFile[] }>;
-  standalone_sql: OriginFile[];
+  pending: ArchivedFile[];
+  standalone_sql: ArchivedFile[];
   bundles: Array<{ bundle: string; files: OriginFile[] }>;
+}
+
+/** One move publishing makes into the bundle's `archivo/`. */
+export interface ArchiveMove {
+  from: string;
+  to: string;
+  kind: "draft" | "legacy-sql" | "bundle";
+  /** A superseded bundle that moves is always one no pass registers. */
+  registered?: false;
 }
 
 export interface ExportPreview {
@@ -254,6 +266,8 @@ export interface ExportPreview {
   overwrites: string | null;
   replacements?: string[];
   mode?: "complement" | "flat" | "regenerate";
+  /** What publishing archives, origin → destination. */
+  moves?: ArchiveMove[];
 }
 
 export interface ExportValidation {
@@ -264,6 +278,8 @@ export interface ExportValidation {
 export interface ExportApplied {
   category: ExportCategory;
   written: string[];
+  /** Every file the publication archived, from → to. */
+  moved?: Array<{ from: string; to: string }>;
 }
 
 // ── prepare ──────────────────────────────────────────────────────────────────
@@ -295,10 +311,6 @@ export async function prepareExport(
   const resolved = await resolveMaterial(fs, env, paths, category, selection);
   if (!resolved.ok) return resolved;
   const material = resolved.value;
-  if (category === "scripts") {
-    material.sessions = await sessionsWithSql(fs, paths, material.sessions);
-    if (materialCount(material) === 0) return { ok: false, failure: emptyOrigin(material) };
-  }
 
   // Pinned when the answer echoed them, derived only on a first preparation:
   // re-deriving either at `validate` renames the very unit the answer wrote to,
@@ -320,8 +332,6 @@ export async function prepareExport(
   }
   const scriptsMaterial = category === "scripts" ? await sqlMaterial(fs, paths, material) : null;
   const reservationOwner = await exportReservationOwner(
-    fs,
-    paths,
     category,
     policy.dir,
     date,
@@ -384,19 +394,17 @@ export async function prepareExport(
     Object.entries(scope).map(([key, value]) => [key, baseDigest(JSON.stringify(value))]),
   );
 
+  const moves = category === "scripts" ? archiveMoves(paths, material, unit) : [];
+
   async function buildInventory() {
     const bundleOrigin =
-      category === "scripts" ? await manifestOrigin(fs, paths, material) : undefined;
+      category === "scripts" ? await manifestOrigin(fs, paths, material, moves) : undefined;
     const allBundles =
       category === "scripts" ? await listGraduatedBundles(fs, paths.hubDir(), paths) : [];
     const availableBundles =
       category === "scripts" ? allBundles.map((bundle) => basename(bundle.path)) : undefined;
-    const looseSql =
-      category === "scripts" ? await listStandaloneSql(fs, paths.hubDir(), paths) : [];
-    const coveredSql = new Set(allBundles.flatMap((bundle) => bundle.origin_standalone_sql ?? []));
-    const unbundledSql = looseSql.filter(
-      (file) => !coveredSql.has(relative(paths.hubDir(), file.path).split(sep).join("/")),
-    );
+    const registry = await unregisteredOf(fs, paths, allBundles);
+    const unregisteredBundles = registry.unregistered;
     const bundleWarnings =
       category === "scripts" && selection.environment !== undefined
         ? await environmentWarnings(fs, paths, selection.environment, material.bundles)
@@ -413,7 +421,10 @@ export async function prepareExport(
       // declared BEFORE anything is composed, which is the only moment at which
       // the person can still disagree with the origin.
       origins: material.origins,
-      sessions: material.sessions,
+      pending: material.pending.map((work) => ({
+        name: work.name,
+        files: work.files.map((file) => hubRelative(paths, file)),
+      })),
       bundles: material.bundles,
       standalone_sql: material.standalone,
       excluded: material.excluded,
@@ -424,29 +435,35 @@ export async function prepareExport(
         : {
             bundle_origin: bundleOrigin,
             available_bundles: availableBundles,
-            unbundled_sql: unbundledSql,
+            unregistered_bundles: unregisteredBundles,
+            ...(registry.unreadable
+              ? {
+                  pass_book_unreadable:
+                    "el libro de pases tiene líneas ilegibles: ningún bundle superado se archiva",
+                }
+              : {}),
+            archive_moves: moves,
             bundle_warnings: bundleWarnings,
           }),
       date,
     };
 
-    return { inventory, bundleOrigin, availableBundles };
+    return { inventory, bundleOrigin, availableBundles, unregisteredBundles };
   }
-  const { inventory, bundleOrigin, availableBundles } = await buildInventory();
+  const { inventory, bundleOrigin, availableBundles, unregisteredBundles } = await buildInventory();
 
   function buildExportRequest() {
     const readSet = materialPaths(material);
     return buildSemanticRequest({
       operation: `export-${category}`,
       // What the seal defends is hub state: the MATERIAL the scope covers —
-      // sessions, loose SQL and previously published bundles alike, since any of
+      // drafts, loose SQL and previously published bundles alike, since any of
       // them appearing or changing changes what the dossier should have contained
       // — and the folder this hub publishes to. The scope rides along so an
       // altered echo cannot pass as the original one.
       inputs: {
         ...(scriptsMaterial === null
           ? {
-              corpus: material.sessions,
               bundles: material.bundles,
               standalone: material.standalone,
             }
@@ -491,6 +508,8 @@ export async function prepareExport(
           : {
               bundleOrigin,
               availableBundles: availableBundles ?? [],
+              unregisteredBundles,
+              moves,
               reservationOwner: owner ?? "",
               reservationMaterialDigest: materialDigest,
             }),
@@ -501,8 +520,6 @@ export async function prepareExport(
 }
 
 async function exportReservationOwner(
-  fs: FileSystemPort,
-  paths: PathsService,
   category: ExportCategory,
   dir: string,
   date: string,
@@ -510,21 +527,6 @@ async function exportReservationOwner(
   sql: unknown,
 ): Promise<{ owner: string | null } | { failure: SemanticFailure }> {
   if (category !== "scripts") return { owner: null };
-  if (selection.code !== undefined) {
-    const session = await resolveSessionTarget(fs, paths, {
-      code: selection.code,
-      intent: "write",
-    });
-    if (session.outcome !== "resolved")
-      return {
-        failure: {
-          code: "EXPORT_SCOPE_INVALID",
-          message: `--code ${selection.code} no resuelve una sesión activa`,
-          action: "seleccioná una sesión activa o quitá --code",
-        },
-      };
-    return { owner: session.session.folder };
-  }
   return {
     owner: `operation-${semanticDigest({
       category,
@@ -532,8 +534,6 @@ async function exportReservationOwner(
       date,
       sql,
       selection: {
-        sessions: selection.sessions,
-        since: selection.since,
         source: selection.source,
         from: selection.from,
         exclude: selection.exclude,
@@ -548,38 +548,23 @@ async function manifestOrigin(
   fs: FileSystemPort,
   paths: PathsService,
   material: ComposedMaterial,
+  moves: readonly ArchiveMove[],
 ): Promise<BundleOrigin> {
-  const digest = async (path: string): Promise<OriginFile> => ({
-    path,
-    digest: `sha256:${createHash("sha256")
-      .update(await fs.readBytes(path))
-      .digest("hex")}`,
-  });
-  const sessions: BundleOrigin["sessions"] = [];
-  for (const session of material.sessions) {
-    const relativeRoot = session.path ?? session.folder;
-    const root = isAbsolute(relativeRoot) ? relativeRoot : join(paths.hubDir(), relativeRoot);
-    const files: OriginFile[] = [];
-    for (const sql of await readScriptsArtifacts(fs, root)) {
-      files.push({ path: sql.name, digest: (await digest(sql.path)).digest });
-    }
-    sessions.push({
-      session: session.folder,
-      files: files.sort((a, b) => a.path.localeCompare(b.path)),
-    });
-  }
-  const standalone_sql = await Promise.all(
-    material.standalone.map(async (file) => ({
-      path: relative(paths.hubDir(), file.path).split(sep).join("/"),
-      digest: (await digest(file.path)).digest,
-    })),
+  const archived = new Map(moves.map((move) => [move.from, move.to]));
+  const consumed = async (absolute: string): Promise<ArchivedFile> => {
+    const path = hubRelative(paths, absolute);
+    return { path, archived: archived.get(path) ?? path, digest: await byteDigest(fs, absolute) };
+  };
+  const pending = await Promise.all(
+    material.pending.flatMap((work) => work.files).map((file) => consumed(file)),
   );
+  const standalone_sql = await Promise.all(material.standalone.map((file) => consumed(file.path)));
   const bundles: BundleOrigin["bundles"] = [];
   for (const bundle of material.bundles) {
     const files = await Promise.all(
-      (await collectFilesByExt(fs, bundle.path, "")).map(async (path) => ({
+      (await bundleFiles(fs, bundle.path, "")).map(async (path) => ({
         path: relative(bundle.path, path).split(sep).join("/"),
-        digest: (await digest(path)).digest,
+        digest: await byteDigest(fs, path),
       })),
     );
     bundles.push({
@@ -587,29 +572,49 @@ async function manifestOrigin(
       files: files.sort((a, b) => a.path.localeCompare(b.path)),
     });
   }
-  return {
-    sessions,
-    standalone_sql: standalone_sql.sort((a, b) => a.path.localeCompare(b.path)),
-    bundles,
-  };
+  const byPath = (a: OriginFile, b: OriginFile) => a.path.localeCompare(b.path);
+  return { pending: pending.sort(byPath), standalone_sql: standalone_sql.sort(byPath), bundles };
 }
 
-/** Script seals depend on SQL bytes and paths, never on session metadata. */
-async function sessionsWithSql(
-  fs: FileSystemPort,
+async function byteDigest(fs: FileSystemPort, path: string): Promise<string> {
+  return `sha256:${createHash("sha256")
+    .update(await fs.readBytes(path))
+    .digest("hex")}`;
+}
+
+function hubRelative(paths: PathsService, absolute: string): string {
+  return relative(paths.hubDir(), absolute).split(sep).join("/");
+}
+
+/**
+ * Where each consumed SQL goes when the bundle is published: a draft keeps its
+ * work folder under `<bundle>/archivo/`, a legacy loose SQL goes straight in.
+ */
+function archiveMoves(
   paths: PathsService,
-  sessions: MaterialSession[],
-): Promise<MaterialSession[]> {
-  const kept: MaterialSession[] = [];
-  for (const session of sessions) {
-    const root = session.path ?? session.folder;
-    if (
-      (await readScriptsArtifacts(fs, isAbsolute(root) ? root : join(paths.hubDir(), root)))
-        .length > 0
-    )
-      kept.push(session);
+  material: ComposedMaterial,
+  unit: string,
+): ArchiveMove[] {
+  const archive = `${unit}/${BUNDLE_ARCHIVE_DIR}`;
+  const moves: ArchiveMove[] = [];
+  for (const work of material.pending) {
+    for (const file of work.files) {
+      const inside = relative(work.path, file).split(sep).join("/");
+      moves.push({
+        from: hubRelative(paths, file),
+        to: `${archive}/${work.name}/${inside}`,
+        kind: "draft",
+      });
+    }
   }
-  return kept;
+  for (const file of material.standalone) {
+    moves.push({
+      from: hubRelative(paths, file.path),
+      to: `${archive}/${file.name}`,
+      kind: "legacy-sql",
+    });
+  }
+  return moves;
 }
 
 async function sqlMaterial(
@@ -618,14 +623,12 @@ async function sqlMaterial(
   material: ComposedMaterial,
 ): Promise<unknown[]> {
   const entries: Array<{ origin: string; path: string; digest: string }> = [];
-  for (const session of material.sessions) {
-    const path = session.path ?? session.folder;
-    const root = isAbsolute(path) ? path : join(paths.hubDir(), path);
-    for (const sql of await readScriptsArtifacts(fs, root)) {
+  for (const work of material.pending) {
+    for (const file of work.files) {
       entries.push({
-        origin: session.folder,
-        path: sql.name,
-        digest: baseDigest(await fs.readText(sql.path)),
+        origin: `pendientes/${work.name}`,
+        path: hubRelative(paths, file),
+        digest: baseDigest(await fs.readText(file)),
       });
     }
   }
@@ -637,13 +640,11 @@ async function sqlMaterial(
     });
   }
   for (const bundle of material.bundles) {
-    for (const file of await collectFilesByExt(fs, bundle.path, "")) {
+    for (const file of await bundleFiles(fs, bundle.path, "")) {
       entries.push({
         origin: basename(bundle.path),
         path: relative(bundle.path, file).split(sep).join("/"),
-        digest: `sha256:${createHash("sha256")
-          .update(await fs.readBytes(file))
-          .digest("hex")}`,
+        digest: await byteDigest(fs, file),
       });
     }
   }
@@ -663,12 +664,10 @@ function resolvePolicy(category: ExportCategory, dir: string | undefined): Resol
 
 // ── the material, composed ───────────────────────────────────────────────────
 
-type MaterialSession = { folder: string; path?: string };
-
 /** The material a preparation starts from, already composed and already subtracted. */
 interface ComposedMaterial {
   origins: MaterialOrigin[];
-  sessions: MaterialSession[];
+  pending: PendingWork[];
   bundles: GraduatedBundle[];
   standalone: StandaloneSql[];
   excluded: ExcludedPiece[];
@@ -682,7 +681,7 @@ interface ComposedMaterial {
 function emptyMaterial(): ComposedMaterial {
   return {
     origins: [],
-    sessions: [],
+    pending: [],
     bundles: [],
     standalone: [],
     excluded: [],
@@ -705,13 +704,13 @@ function checkComposableSelection(
   // Belonging comes FIRST: telling a category that does not compose its origin
   // which bases exist would send it to fix a value that was never going to be
   // read, and it would be rejected again on the next invocation.
-  const named = (["from", "exclude", "environment", "code"] as const).filter(
+  const named = (["from", "exclude", "environment"] as const).filter(
     (key) => selection[key] !== undefined,
   );
   if (category !== "scripts" && named.length > 0) {
     return {
       code: "EXPORT_SCOPE_INVALID",
-      message: `${named.map((k) => `--${k}`).join(", ")} es del bundle de SQL: export-${category} parte siempre del corpus de sesiones`,
+      message: `${named.map((k) => `--${k}`).join(", ")} es del bundle de SQL: export-${category} no compone material`,
       action: "quitá esos flags, o usá aw export-scripts si lo que querés componer es el bundle",
     };
   }
@@ -753,7 +752,7 @@ async function resolveMaterial(
       failure: {
         code: "EXPORT_CORPUS_UNAVAILABLE",
         message: material.error,
-        action: "revisá el hub y los filtros --sessions/--since/--source",
+        action: "revisá el hub y el filtro --source",
       },
     };
   }
@@ -782,7 +781,7 @@ function emptyOrigin(material: ComposedMaterial): SemanticFailure {
     code: "EXPORT_CORPUS_EMPTY",
     message: `ningún material del origen (${material.origins.join(", ")}) coincide con los filtros`,
     action:
-      "ampliá --since, quitá --sessions o --exclude, probá otro --from, o revisá que existan sesiones cerradas",
+      "quitá --exclude, probá otro --from, o revisá que haya borradores en docs/scripts/pendientes/<trabajo>/",
   };
 }
 
@@ -801,9 +800,9 @@ async function composeMaterial(
   selection: ExportSelection,
   category: ExportCategory,
 ): Promise<ComposedMaterial | { error: string }> {
-  // `hub` is the default — loose SQL of `docs/scripts/` plus the bundles already
-  // published — and no session is read (spec 066, ID06). The other categories
-  // only ever copied a session corpus: they left with 31.0.0 and compose nothing.
+  // `hub` is the default: the drafts of `pendientes/`, the legacy loose SQL no
+  // bundle registers with the same bytes, and the bundles already published.
+  // The other categories compose nothing.
   if (category !== "scripts") return emptyMaterial();
   const base = selection.from ?? "hub";
   const input: ReleaseDataInput = {
@@ -811,24 +810,32 @@ async function composeMaterial(
     skipSessions: true,
     includeGraduated: true,
     includeStandaloneSql: base === "hub",
-    ...(selection.sessions !== undefined ? { sessions: selection.sessions } : {}),
-    ...(selection.since !== undefined ? { since: selection.since } : {}),
     ...(selection.source !== undefined ? { sourceAlias: selection.source } : {}),
   };
   const data = await runReleaseData(fs, env, paths, input);
   if ("error" in data) return { error: data.error };
 
-  const sessions: MaterialSession[] = [];
-  const standalone = base === "hub" ? (data.standalone_sql ?? []) : [];
   const bundles = data.graduated_bundles ?? [];
+  const pendingWork =
+    base === "hub"
+      ? await listPendingWork(fs, paths.hubDir(), paths, {
+          ...(selection.source !== undefined ? { sourceAlias: selection.source } : {}),
+        })
+      : [];
+  const standalone =
+    base === "hub" ? await unregisteredSql(fs, paths, data.standalone_sql ?? [], bundles) : [];
   const origins: MaterialOrigin[] = [
-    ...(base === "hub" ? (["standalone-sql"] as const) : []),
+    ...(base === "hub" ? (["pending", "standalone-sql"] as const) : []),
     "bundles",
   ];
 
+  // A draft is named by its work folder; one of its files, by its path.
   const named = new Set(selection.exclude ?? []);
   const manual: ExcludedPiece[] = [
-    ...sessions.map((s) => piece("sessions", s.folder, s.path ?? s.folder)),
+    ...pendingWork.map((w) => piece("pending", w.name, w.path)),
+    ...pendingWork.flatMap((w) =>
+      w.files.map((file) => piece("pending", hubRelative(paths, file), file)),
+    ),
     ...standalone.map((f) => piece("standalone-sql", f.name, f.path)),
     ...bundles.map((b) => piece("bundles", bundleName(b), b.path)),
   ]
@@ -845,21 +852,45 @@ async function composeMaterial(
 
   // The environment subtracts from what the manual exclusions already left, and
   // by the SAME road: both are exclusions of pieces and differ only in the
-  // reason the inventory declares, which is the whole of D-05.
+  // reason the inventory declares.
   const kept = bundles.filter((b) => !named.has(bundleName(b)));
   const environment = await filterByEnvironment(fs, paths, selection.environment, kept);
   const excluded = [...manual, ...environment.excluded];
   const out = new Set(excluded.map((item) => item.name));
+  const pending = pendingWork
+    .filter((w) => !out.has(w.name))
+    .map((w) => ({ ...w, files: w.files.filter((file) => !out.has(hubRelative(paths, file))) }))
+    .filter((w) => w.files.length > 0);
 
   return {
     origins,
-    sessions: sessions.filter((s) => !out.has(s.folder)),
+    pending,
     bundles: bundles.filter((b) => !out.has(bundleName(b))),
     standalone: standalone.filter((f) => !out.has(f.name)),
     excluded,
     unmatched,
     environment: environment.filter,
   };
+}
+
+/** Loose SQL of the root that no published bundle records with these same bytes. */
+async function unregisteredSql(
+  fs: FileSystemPort,
+  paths: PathsService,
+  loose: readonly StandaloneSql[],
+  bundles: readonly GraduatedBundle[],
+): Promise<StandaloneSql[]> {
+  const registered = new Set(
+    bundles.flatMap((bundle) =>
+      (bundle.origin_registered ?? []).map((file) => `${file.path}\u0000${file.digest}`),
+    ),
+  );
+  const out: StandaloneSql[] = [];
+  for (const file of loose) {
+    const key = `${hubRelative(paths, file.path)}\u0000${await byteDigest(fs, file.path)}`;
+    if (!registered.has(key)) out.push(file);
+  }
+  return out;
 }
 
 /**
@@ -958,13 +989,13 @@ function piece(origin: MaterialOrigin, name: string, path: string): Omit<Exclude
 
 /** How many pieces stayed in. Zero is an empty origin, whatever the base was. */
 function materialCount(material: ComposedMaterial): number {
-  return material.sessions.length + material.bundles.length + material.standalone.length;
+  return material.pending.length + material.bundles.length + material.standalone.length;
 }
 
 /** Everything the composer has to read, across the three origins. */
 function materialPaths(material: ComposedMaterial): string[] {
   return [
-    ...material.sessions.map((s) => s.path ?? s.folder),
+    ...material.pending.flatMap((w) => w.files),
     ...material.standalone.map((f) => f.path),
     ...material.bundles.map((b) => b.path),
   ];
@@ -1000,11 +1031,8 @@ export function readExportScope(raw: string): SemanticParse<ExportScope | null> 
 /** Why this echo is not the scope `prepare` emitted, or `null` when it is. */
 function scopeShapeError(scope: Record<string, unknown>): string | null {
   const allowed = [
-    "code",
     "reservationOwner",
     "reservationMaterialDigest",
-    "sessions",
-    "since",
     "source",
     "from",
     "exclude",
@@ -1022,9 +1050,6 @@ function scopeShapeError(scope: Record<string, unknown>): string | null {
   }
   if (typeof scope.next !== "string" || !isCorrelative(scope.next)) {
     return "'next' tiene que ser el correlativo de 3 dígitos";
-  }
-  if (scope.sessions !== undefined && !isStringArray(scope.sessions)) {
-    return "'sessions' tiene que ser una lista de códigos de texto";
   }
   if (scope.exclude !== undefined && !isStringArray(scope.exclude)) {
     return "'exclude' tiene que ser una lista de nombres de texto";
@@ -1062,19 +1087,14 @@ export function conflictingScopeFlags(echoed: ExportScope, flags: ExportSelectio
   const same = (a: string[] | undefined, b: string[] | undefined): boolean =>
     (a ?? []).join(",") === (b ?? []).join(",");
   const conflicts: string[] = [];
-  if (flags.sessions !== undefined && !same(flags.sessions, echoed.sessions)) {
-    conflicts.push("--sessions");
-  }
   if (flags.exclude !== undefined && !same(flags.exclude, echoed.exclude)) {
     conflicts.push("--exclude");
   }
   for (const [flag, key] of [
-    ["--since", "since"],
     ["--source", "source"],
     ["--date", "date"],
     ["--from", "from"],
     ["--environment", "environment"],
-    ["--code", "code"],
   ] as const) {
     if (flags[key] !== undefined && flags[key] !== echoed[key]) conflicts.push(flag);
   }
@@ -1094,6 +1114,7 @@ export function validateExport(
 
   const assembled = assembleExportArtifacts(parsed.value, prepared);
   if (!assembled.ok) return assembled;
+  const moves = exportMoves(parsed.value, prepared);
 
   // From what was prepared, never from the policy table: the folder is the
   // hub's, and re-reading it here would let the two stages disagree.
@@ -1139,10 +1160,40 @@ export function validateExport(
         })),
         overwrites,
         ...(manual === null ? {} : { mode: manual.mode, replacements }),
+        ...(moves.length === 0 ? {} : { moves }),
       },
-      approval_digest: approvalDigest({ ...parsed.value, artifacts }),
+      approval_digest: approvalDigest({
+        ...parsed.value,
+        artifacts,
+        ...(moves.length === 0 ? {} : { moves }),
+      }),
     },
   };
+}
+
+/**
+ * Everything publishing archives: the drafts and legacy SQL `prepare` sealed,
+ * plus each superseded bundle no pass of the book registers.
+ */
+function exportMoves(
+  response: { decisions?: Record<string, unknown> },
+  prepared: ExportPrepared,
+): ArchiveMove[] {
+  if (prepared.category !== "scripts") return [];
+  const decisions = readBundleDecisions(response, prepared);
+  const unregistered = new Set(prepared.unregisteredBundles ?? []);
+  const superseded = decisions.ok
+    ? decisions.value.supersedes.filter((name) => unregistered.has(name))
+    : [];
+  return [
+    ...(prepared.moves ?? []),
+    ...superseded.map((name) => ({
+      from: `${prepared.dir}/${name}`,
+      to: `${prepared.unit}/${BUNDLE_ARCHIVE_DIR}/${name}`,
+      kind: "bundle" as const,
+      registered: false as const,
+    })),
+  ];
 }
 
 function manualShape(
@@ -1197,7 +1248,7 @@ function assembleExportArtifacts(
     version: 1,
     supersedes: lists.supersedes,
     requires: lists.requires,
-    origin: prepared.bundleOrigin ?? { sessions: [], standalone_sql: [], bundles: [] },
+    origin: prepared.bundleOrigin ?? { pending: [], standalone_sql: [], bundles: [] },
   };
   return {
     ok: true,
@@ -1326,12 +1377,49 @@ function scriptCitationFailures(
   for (const artifact of artifacts) {
     const name = artifact.path.slice(unit.length + 1);
     if (name !== "README.md" && !/(^|\/)RUNBOOK\.md$/i.test(name)) continue;
+    failures.push(...archiveReferenceFailures(name, artifact.content));
     for (const citation of citedBundleFiles(artifact.content)) {
       if (!names.has(citation))
         failures.push(`${name} cita '${citation}' que no existe en el bundle`);
     }
   }
   return failures;
+}
+
+/**
+ * What the delivery guide may never point at: a file of `archivo/`, or a glob
+ * whose first folder could be `archivo` (`*\/*.sql`, `**\/*.sql`).
+ */
+function archiveReferenceFailures(name: string, text: string): string[] {
+  const failures: string[] = [];
+  for (const match of text.matchAll(/`([^`]+)`|\[[^\]]+\]\(([^)]+)\)/g)) {
+    const raw = match[1] ?? match[2] ?? "";
+    for (const token of raw.split(/\s+/)) {
+      const clean = token.replace(/^['"(]+|['",;)]+$/g, "").replace(/^\.\//, "");
+      if (/(^|\/)archivo\//.test(clean)) {
+        failures.push(`${name} cita '${clean}': lo archivado no se aplica`);
+      } else if (clean.endsWith(".sql") && clean.includes("/") && reachesArchive(clean)) {
+        failures.push(
+          `${name} recomienda '${clean}', que también alcanza archivo/; usá 0N-<categoría>/*.sql`,
+        );
+      }
+    }
+  }
+  return failures;
+}
+
+function reachesArchive(glob: string): boolean {
+  const first = glob.split("/")[0] ?? "";
+  if (!/[*?[]/.test(first)) return false;
+  const pattern = first
+    .replace(/[.+^${}()|\\]/g, "\\$&")
+    .replace(/\*+/g, ".*")
+    .replace(/\?/g, ".");
+  try {
+    return new RegExp(`^${pattern}$`).test(BUNDLE_ARCHIVE_DIR);
+  } catch {
+    return true;
+  }
 }
 
 function citedBundleFiles(text: string): string[] {
@@ -1405,54 +1493,15 @@ export async function applyExport(
       input.prepared.category === "scripts"
         ? join(paths.hubDir(), input.prepared.unit, FOLDER_RESERVATION_MARKER)
         : null;
-    const expected =
-      input.prepared.reservationOwner === undefined
-        ? null
-        : reservationMarker(
-            input.prepared.reservationOwner,
-            input.prepared.reservationMaterialDigest,
-          );
-    if (
-      folderMarker !== null &&
-      (!(await fs.exists(folderMarker)) || (await fs.readText(folderMarker)) !== expected)
-    ) {
-      return {
-        ok: false as const,
-        failure: {
-          code: "EXPORT_NUMBER_TAKEN",
-          message: `la reserva ${number} ya no pertenece a esta operación`,
-          action: "volvé a correr prepare",
-        },
-      };
-    }
-    async function checkNumberAvailability(): Promise<SemanticParse<never> | null> {
-      const entries = (await fs.exists(join(paths.hubDir(), policy.dir)))
-        ? await fs.list(join(paths.hubDir(), policy.dir))
-        : [];
-      const usedNumbers = await exportUsedNumbers(fs, paths, policy.dir);
-      const occupant = entries.find((entry) => {
-        const found = leadingCorrelative(entry.name);
-        return found !== null && sameCorrelative(found, number);
-      });
-      if (
-        preview.mode !== "complement" &&
-        preview.mode !== "flat" &&
-        ((occupant !== undefined &&
-          (folderMarker === null || occupant.name !== basename(input.prepared.unit))) ||
-          [...usedNumbers].some((n) => sameCorrelative(n, number)))
-      ) {
-        return {
-          ok: false as const,
-          failure: {
-            code: "EXPORT_NUMBER_TAKEN",
-            message: `el correlativo ${number} ya está ocupado por '${occupant?.name ?? "una publicación registrada"}'`,
-            action: "volvé a correr prepare y validate con un número nuevo",
-          },
-        };
-      }
-      return null;
-    }
-    const numberFailure = await checkNumberAvailability();
+    const lost = await reservationLost(fs, folderMarker, input.prepared);
+    if (lost !== null) return lost;
+    const numberFailure = await numberTaken(fs, paths, {
+      dir: policy.dir,
+      mode: preview.mode,
+      number,
+      folderMarker,
+      unit: input.prepared.unit,
+    });
     if (numberFailure !== null) return numberFailure;
     const artifacts = assembled.value.map((artifact) => ({
       ...artifact,
@@ -1460,35 +1509,18 @@ export async function applyExport(
     }));
     // Whole dossier or nothing: `publishArtifacts` restores every previous
     // state on the first failure.
-    const alreadyWritten =
-      folderMarker !== null &&
-      (
-        await Promise.all(
-          artifacts.map(async (artifact) => {
-            const target = join(paths.hubDir(), artifact.path);
-            try {
-              return (await fs.readText(target)) === artifact.content;
-            } catch {
-              return false;
-            }
-          }),
-        )
-      ).every(Boolean);
-    const published = alreadyWritten
-      ? { ok: true as const, value: { written: artifacts.map((artifact) => artifact.path) } }
-      : await publishArtifacts(fs, paths.hubDir(), artifacts, { overwrite: false });
-    // Under the SAME lock as the write, for the same reason as in `persist`: two
-    // concurrent publications outside it would lose one of the two rows.
-    if (published.ok) {
-      await recordExportPublication(
-        fs,
-        paths,
-        input.prepared,
-        folderMarker,
-        published.value.written,
-      );
-    }
-    return published;
+    const alreadyWritten = folderMarker !== null && (await allWritten(fs, paths, artifacts));
+    const written = artifacts.map((artifact) => artifact.path);
+    // Under the SAME lock as the write, and inside the same act: a record that
+    // fails undoes the writes and the moves, so a retry finds the material intact.
+    const record = () => recordExportPublication(fs, paths, input.prepared, written);
+    const moves = alreadyWritten ? [] : (preview.moves ?? []);
+    const moved = await movedFiles(fs, paths, moves);
+    const published = await publishOnce(fs, paths, { artifacts, moves, alreadyWritten, record });
+    if (published !== null) return published;
+    if (folderMarker !== null) await fs.remove(folderMarker);
+    await pruneEmptySources(fs, paths, moves);
+    return { ok: true as const, value: { written, moved } };
   });
 
   if ("error" in result) {
@@ -1502,7 +1534,180 @@ export async function applyExport(
     };
   }
   if (!result.ok) return result;
-  return { ok: true, value: { category: input.prepared.category, written: result.value.written } };
+  return {
+    ok: true,
+    value: {
+      category: input.prepared.category,
+      written: result.value.written,
+      ...(result.value.moved.length === 0 ? {} : { moved: result.value.moved }),
+    },
+  };
+}
+
+/** Each archived file, from → to; a bundle that moves whole is listed file by file. */
+/**
+ * Writes, moves and records in one act; a retry whose bytes are already in
+ * place only records. Null on success, the failure otherwise.
+ */
+async function publishOnce(
+  fs: FileSystemPort,
+  paths: PathsService,
+  input: {
+    artifacts: PublishableArtifact[];
+    moves: readonly ArchiveMove[];
+    alreadyWritten: boolean;
+    record: () => Promise<void>;
+  },
+): Promise<SemanticParse<never> | null> {
+  if (input.alreadyWritten) {
+    await input.record();
+    return null;
+  }
+  const published = await publishArtifacts(fs, paths.hubDir(), input.artifacts, {
+    overwrite: false,
+    moves: input.moves.map(({ from, to }) => ({ from, to })),
+    finish: input.record,
+  });
+  return published.ok ? null : published;
+}
+
+/** A failure when the folder's reservation no longer belongs to this operation. */
+async function reservationLost(
+  fs: FileSystemPort,
+  folderMarker: string | null,
+  prepared: ExportPrepared,
+): Promise<SemanticParse<never> | null> {
+  if (folderMarker === null) return null;
+  const expected =
+    prepared.reservationOwner === undefined
+      ? null
+      : reservationMarker(prepared.reservationOwner, prepared.reservationMaterialDigest);
+  if ((await fs.exists(folderMarker)) && (await fs.readText(folderMarker)) === expected) {
+    return null;
+  }
+  return {
+    ok: false as const,
+    failure: {
+      code: "EXPORT_NUMBER_TAKEN",
+      message: `la reserva ${prepared.next} ya no pertenece a esta operación`,
+      action: "volvé a correr prepare",
+    },
+  };
+}
+
+/** Why this publication's number can no longer be used, or null when it still can. */
+async function numberTaken(
+  fs: FileSystemPort,
+  paths: PathsService,
+  input: {
+    dir: string;
+    mode: string | undefined;
+    number: string | undefined;
+    folderMarker: string | null;
+    unit: string;
+  },
+): Promise<SemanticParse<never> | null> {
+  const number = input.number;
+  if (number === undefined || input.mode === "complement" || input.mode === "flat") return null;
+  const dir = join(paths.hubDir(), input.dir);
+  const entries = (await fs.exists(dir)) ? await fs.list(dir) : [];
+  const usedNumbers = await exportUsedNumbers(fs, paths, input.dir);
+  const occupant = entries.find((entry) => {
+    const found = leadingCorrelative(entry.name);
+    return found !== null && sameCorrelative(found, number);
+  });
+  const foreign =
+    occupant !== undefined &&
+    (input.folderMarker === null || occupant.name !== basename(input.unit));
+  if (!foreign && ![...usedNumbers].some((n) => sameCorrelative(n, number))) return null;
+  return {
+    ok: false as const,
+    failure: {
+      code: "EXPORT_NUMBER_TAKEN",
+      message: `el correlativo ${number} ya está ocupado por '${occupant?.name ?? "una publicación registrada"}'`,
+      action: "volvé a correr prepare y validate con un número nuevo",
+    },
+  };
+}
+
+/** Whether every artifact is already on disk with these exact bytes (a retried apply). */
+async function allWritten(
+  fs: FileSystemPort,
+  paths: PathsService,
+  artifacts: readonly SemanticArtifact[],
+): Promise<boolean> {
+  const same = await Promise.all(
+    artifacts.map(async (artifact) => {
+      try {
+        return (await fs.readText(join(paths.hubDir(), artifact.path))) === artifact.content;
+      } catch {
+        return false;
+      }
+    }),
+  );
+  return same.every(Boolean);
+}
+
+/** The bundles no pass of the book registers; an unreadable book registers them all. */
+async function unregisteredOf(
+  fs: FileSystemPort,
+  paths: PathsService,
+  bundles: readonly GraduatedBundle[],
+): Promise<{ unregistered: string[]; unreadable: boolean }> {
+  if (bundles.length === 0) return { unregistered: [], unreadable: false };
+  const folders = bundles.map((bundle) => hubRelative(paths, bundle.path));
+  const registry = await foldersInAnyPass(fs, paths, folders);
+  return {
+    unregistered: bundles
+      .filter((_, index) => !registry.registered.includes(folders[index] ?? ""))
+      .map((bundle) => basename(bundle.path)),
+    unreadable: registry.unreadable,
+  };
+}
+
+async function movedFiles(
+  fs: FileSystemPort,
+  paths: PathsService,
+  moves: readonly ArchiveMove[],
+): Promise<Array<{ from: string; to: string }>> {
+  const out: Array<{ from: string; to: string }> = [];
+  for (const move of moves) {
+    if (move.kind !== "bundle") {
+      out.push({ from: move.from, to: move.to });
+      continue;
+    }
+    const root = join(paths.hubDir(), move.from);
+    for (const file of (await collectFilesByExt(fs, root, "")).sort()) {
+      const inside = relative(root, file).split(sep).join("/");
+      out.push({ from: `${move.from}/${inside}`, to: `${move.to}/${inside}` });
+    }
+  }
+  return out;
+}
+
+/** The work folders a publication emptied under `pendientes/` go too: best effort. */
+async function pruneEmptySources(
+  fs: FileSystemPort,
+  paths: PathsService,
+  moves: readonly ArchiveMove[],
+): Promise<void> {
+  const pending = join(paths.hubDir(), "docs", "scripts", "pendientes");
+  const dirs = new Set(
+    moves.filter((move) => move.kind === "draft").map((move) => join(paths.hubDir(), move.from)),
+  );
+  for (const file of dirs) {
+    let dir = join(file, "..");
+    while (dir.startsWith(`${pending}${sep}`) || dir === pending) {
+      try {
+        if (!(await fs.exists(dir)) || (await fs.list(dir)).length > 0) break;
+        await fs.remove(dir);
+      } catch {
+        break;
+      }
+      if (dir === pending) break;
+      dir = join(dir, "..");
+    }
+  }
 }
 
 function reject(message: string): SemanticFailure {
@@ -1515,15 +1720,12 @@ function reject(message: string): SemanticFailure {
 
 function scopeFromRecord(scope: Record<string, unknown>): ExportScope {
   return {
-    ...(scope.code !== undefined ? { code: scope.code as string } : {}),
     ...(scope.reservationOwner !== undefined
       ? { reservationOwner: scope.reservationOwner as string }
       : {}),
     ...(scope.reservationMaterialDigest !== undefined
       ? { reservationMaterialDigest: scope.reservationMaterialDigest as string }
       : {}),
-    ...(scope.sessions !== undefined ? { sessions: scope.sessions as string[] } : {}),
-    ...(scope.since !== undefined ? { since: scope.since as string } : {}),
     ...(scope.source !== undefined ? { source: scope.source as string } : {}),
     ...(scope.from !== undefined ? { from: scope.from as ExportBase } : {}),
     ...(scope.exclude !== undefined ? { exclude: scope.exclude as string[] } : {}),
@@ -1671,12 +1873,9 @@ function buildExportScope(
   next: string,
 ): ExportScope {
   return {
-    ...(selection.code !== undefined ? { code: selection.code } : {}),
     ...(owner === null
       ? {}
       : { reservationOwner: owner, reservationMaterialDigest: materialDigest }),
-    ...(selection.sessions !== undefined ? { sessions: selection.sessions } : {}),
-    ...(selection.since !== undefined ? { since: selection.since } : {}),
     ...(selection.source !== undefined ? { source: selection.source } : {}),
     ...(selection.from !== undefined ? { from: selection.from } : {}),
     ...(selection.exclude !== undefined ? { exclude: selection.exclude } : {}),
@@ -1701,10 +1900,8 @@ async function listExistingManuals(
 
 function scopeTextFieldError(scope: Record<string, unknown>): string | null {
   for (const key of [
-    "since",
     "source",
     "environment",
-    "code",
     "reservationOwner",
     "reservationMaterialDigest",
   ] as const) {
@@ -1733,14 +1930,11 @@ async function recordExportPublication(
   fs: FileSystemPort,
   paths: PathsService,
   prepared: ExportPrepared,
-  folderMarker: string | null,
   written: string[],
 ): Promise<void> {
-  // The record first: a failure leaves the marker, so a retry finds its slot.
   await appendPublications(
     fs,
     publicationsLedgerFile(paths),
     publicationRows(written, `export-${prepared.category}`),
   );
-  if (folderMarker !== null) await fs.remove(folderMarker);
 }

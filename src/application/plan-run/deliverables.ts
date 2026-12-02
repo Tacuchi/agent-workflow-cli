@@ -1,56 +1,76 @@
+import {
+  HUB_OWN_FILES,
+  NUMBERED_CATEGORIES,
+  SCRIPTS_FOLDER,
+  classifyHubPath,
+} from "../../domain/docs-order.js";
+
 /**
- * Where a flow may write in the hub (spec 066, ID06): its own spec or plan and
- * the four deliverable folders, each with the shape its category has always had.
- * Without sessions there is nothing to export from, so deliverables are born in
- * `docs/` and travel in the hub's commit.
+ * Where a commit of the hub may write: its specs and plans, research and the
+ * deliverable folders, each new document with its category's number.
+ *
+ * Only what is NEW has to be in order: a document already versioned keeps being
+ * editable whatever its name, and putting it in order is `aw hub-tidy`'s job.
+ * A removal passes when it takes away what the order displaces — a draft, a
+ * legacy SQL, an archived bundle, an unsorted document — never a spec or a plan.
  */
-const DELIVERABLE_SHAPES: readonly { folder: string; pattern: RegExp; shape: string }[] = [
-  {
-    folder: "docs/specs",
-    pattern: /^docs\/specs\/\d{3,}-spec-[a-z0-9-]+\.md$/,
-    shape: "NNN-spec-<slug>.md",
-  },
-  {
-    folder: "docs/plans",
-    pattern: /^docs\/plans\/\d{3,}-plan-[a-z0-9-]+\.md$/,
-    shape: "PPP-plan-<slug>.md",
-  },
-  {
-    folder: "docs/scripts",
-    pattern: /^docs\/scripts\/[^/]+\.sql$/,
-    shape: "un .sql suelto en la raíz de docs/scripts/",
-  },
-  {
-    folder: "docs/manuals",
-    pattern: /^docs\/manuals\/(?:[^/]+\/)?[^/]+\.md$/,
-    shape: "Markdown, plano o en un expediente numerado",
-  },
-  { folder: "docs/reports", pattern: /^docs\/reports\/(?:[^/]+\/)?[^/]+\.md$/, shape: "Markdown" },
-  {
-    folder: "docs/diagrams",
-    pattern: /^docs\/diagrams\/(?:[^/]+\/)?[^/]+\.(?:md|mmd|svg|html|png)$/,
-    shape: "md, mmd, svg, html o png",
-  },
-];
+
+/** What a commit does to a path, as git sees it against HEAD. */
+export type PathChange = "new" | "edited" | "removed";
 
 export interface DeliverableViolation {
   path: string;
   reason: string;
 }
 
+/** Folders a hub commit may touch. */
+const WRITABLE_FOLDERS: readonly string[] = [
+  ...NUMBERED_CATEGORIES.map((category) => category.folder),
+  SCRIPTS_FOLDER,
+];
+
+/** Hub-root files a commit may edit, so a moved document's links follow it. */
+const EDITABLE_HUB_FILES: ReadonlySet<string> = new Set(["README.md", "AGENTS.md"]);
+
+const FIXED = new Set(["docs/specs", "docs/plans"]);
+
 /** Every hub path a commit carries must be a flow document or a well-shaped deliverable. */
-export function deliverableViolations(paths: readonly string[]): DeliverableViolation[] {
+export function deliverableViolations(
+  changes: readonly { path: string; change: PathChange }[],
+): DeliverableViolation[] {
   const out: DeliverableViolation[] = [];
-  for (const path of paths) {
-    const category = DELIVERABLE_SHAPES.find((entry) => path.startsWith(`${entry.folder}/`));
-    if (category === undefined) {
-      out.push({
-        path,
-        reason: `fuera de ${DELIVERABLE_SHAPES.map((entry) => entry.folder).join(", ")}`,
-      });
-    } else if (!category.pattern.test(path)) {
-      out.push({ path, reason: `${category.folder} espera ${category.shape}` });
-    }
+  for (const { path, change } of changes) {
+    const reason = violation(path, change);
+    if (reason !== null) out.push({ path, reason });
   }
   return out;
+}
+
+function violation(path: string, change: PathChange): string | null {
+  const folder = WRITABLE_FOLDERS.find((entry) => path.startsWith(`${entry}/`));
+  if (change === "removed") return removalViolation(path, folder);
+  if (folder === undefined) {
+    if (change === "edited" && EDITABLE_HUB_FILES.has(path)) return null;
+    return `fuera de ${WRITABLE_FOLDERS.join(", ")}`;
+  }
+  if (change === "edited") return null;
+  const order = classifyHubPath(path);
+  if (order.kind === "ordered" || order.kind === "exempt") return null;
+  if (order.kind === "unsorted") {
+    return folder === SCRIPTS_FOLDER
+      ? `un SQL nuevo va en ${order.expected}`
+      : `un documento nuevo de ${folder} lleva número: ${order.expected}`;
+  }
+  return `fuera de ${WRITABLE_FOLDERS.join(", ")}`;
+}
+
+function removalViolation(path: string, folder: string | undefined): string | null {
+  if (folder !== undefined && FIXED.has(folder)) {
+    return "una spec o un plan no se retiran en un commit del hub";
+  }
+  if (HUB_OWN_FILES.has(path)) return "un archivo propio del hub no se retira";
+  if (folder === SCRIPTS_FOLDER) return null;
+  return classifyHubPath(path).kind === "unsorted"
+    ? null
+    : "solo se retira un borrador, un bundle o un documento sin ordenar";
 }

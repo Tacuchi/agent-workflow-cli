@@ -63,8 +63,8 @@ describe("DOC-01 — doctrina y binario integrados", () => {
 
   it("PLAN-08: los scripts son origen declarado del export, no DDL ejecutado", async () => {
     const exportScripts = await readRel("exports/export-scripts/EXPORT.md");
-    expect(exportScripts).toContain("docs/scripts/*.sql");
-    expect(exportScripts).toContain("SCRIPTS.sql");
+    expect(exportScripts).toContain("docs/scripts/pendientes/");
+    expect(exportScripts).not.toContain("SCRIPTS.sql");
     expect(await readRel("loops/CODE-POLICIES.md")).toContain("DB scripts-only");
   });
 

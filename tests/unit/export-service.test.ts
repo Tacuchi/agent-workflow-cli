@@ -306,7 +306,7 @@ describe("el origen del bundle se compone: base, exclusiones y sello", () => {
 
   interface Inventory {
     origins: string[];
-    sessions: Array<{ folder: string }>;
+    pending: Array<{ name: string }>;
     bundles: Array<{ nnn: string }>;
     standalone_sql: Array<{ name: string }>;
     excluded: Array<{ name: string; origin: string; reason: string }>;
@@ -325,11 +325,11 @@ describe("el origen del bundle se compone: base, exclusiones y sello", () => {
     ];
   }
 
-  it("sin --from consolida docs/scripts/: SQL suelto y bundles, ninguna sesión (spec 066, ID06)", async () => {
+  it("sin --from consolida docs/scripts/: borradores, SQL suelto y bundles", async () => {
     const inventory = inventoryOf(await prepare(withMaterial(), "scripts", { date: DATE }));
 
-    expect(inventory.origins).toEqual(["standalone-sql", "bundles"]);
-    expect(inventory.sessions).toEqual([]);
+    expect(inventory.origins).toEqual(["pending", "standalone-sql", "bundles"]);
+    expect(inventory.pending).toEqual([]);
     expect(inventory.standalone_sql.map((f) => f.name)).toEqual([
       "040-algo.sql",
       "suelto-limpieza.sql",
@@ -346,23 +346,23 @@ describe("el origen del bundle se compone: base, exclusiones y sello", () => {
     if (!result.ok) expect(result.failure.message).toContain("no es una base: hub, bundles");
   });
 
-  it("la base de bundles publicados parte de ellos y deja las sesiones afuera", async () => {
+  it("la base de bundles publicados parte de ellos y deja los borradores afuera", async () => {
     const inventory = inventoryOf(
       await prepare(withMaterial(), "scripts", { from: "bundles", date: DATE }),
     );
 
     expect(inventory.origins).toEqual(["bundles"]);
     expect(inventory.bundles.map((b) => b.nnn)).toEqual(["002", "003"]);
-    expect(inventory.sessions).toEqual([]);
+    expect(inventory.pending).toEqual([]);
   });
 
-  it("la base de barrido del workspace junta sesiones, SQL suelto y bundles", async () => {
+  it("la base del hub junta borradores, SQL suelto y bundles", async () => {
     const inventory = inventoryOf(
       await prepare(withMaterial(), "scripts", { from: "hub", date: DATE }),
     );
 
-    expect(inventory.origins).toEqual(["standalone-sql", "bundles"]);
-    expect(inventory.sessions).toEqual([]);
+    expect(inventory.origins).toEqual(["pending", "standalone-sql", "bundles"]);
+    expect(inventory.pending).toEqual([]);
     expect(inventory.standalone_sql.map((f) => f.name)).toEqual([
       "040-algo.sql",
       "suelto-limpieza.sql",
@@ -420,7 +420,7 @@ describe("el origen del bundle se compone: base, exclusiones y sello", () => {
       }),
     );
 
-    expect(inventory.origins).toEqual(["standalone-sql", "bundles"]);
+    expect(inventory.origins).toEqual(["pending", "standalone-sql", "bundles"]);
     // Named with its origin and its reason: an exclusion somebody asked for and
     // one the release book imposed look identical in the resulting bundle, and
     // only the first is something the person can take back.
@@ -670,7 +670,7 @@ describe("bundle.json · manifiesto derivado y aprobado por el CLI", () => {
     const manifest = JSON.parse(await fs.readText(`/cwd/${prepared.unit}/bundle.json`));
     expect(manifest.supersedes).toEqual([named]);
     expect(manifest.requires).toEqual([]);
-    expect(manifest.origin.sessions).toEqual([]);
+    expect(manifest.origin.pending).toEqual([]);
     expect(manifest.origin.standalone_sql).toMatchObject([
       { path: "docs/scripts/040-algo.sql" },
       { path: "docs/scripts/suelto.sql" },
@@ -697,7 +697,7 @@ describe("bundle.json · manifiesto derivado y aprobado por el CLI", () => {
     expect(rejected.failure.message).toContain("lo genera el CLI");
   });
 
-  it("prepare señala SQL suelto sin origen y avisos de bundles superados/requeridos", async () => {
+  it("prepare avisa de bundles superados y requeridos", async () => {
     const fs = withNamedBundle();
     const newer = `${scripts}/006-export-scripts-2026-07-01`;
     fs.file(`${scripts}/004-dependencia/01-ddl-tablas/01-dep.sql`, "CREATE TABLE dep (id int);");
@@ -716,10 +716,8 @@ describe("bundle.json · manifiesto derivado y aprobado por el CLI", () => {
       date: DATE,
     });
     const inventory = prepared.request.inventory as {
-      unbundled_sql: Array<{ name: string }>;
       bundle_warnings: Array<{ code: string }>;
     };
-    expect(inventory.unbundled_sql.map((file) => file.name)).toContain("suelto.sql");
     expect(inventory.bundle_warnings.map((warning) => warning.code)).toEqual([
       "BUNDLE_SUPERSEDED",
       "BUNDLE_REQUIRES_UNRECORDED",

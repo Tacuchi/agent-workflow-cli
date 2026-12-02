@@ -107,11 +107,12 @@ function exportHelp(category: ExportCategory): CommandHelp {
             from: {
               value: "<hub|bundles>",
               effect:
-                "Base of the material: hub (default) is the loose SQL of docs/scripts/ plus the bundles already published; bundles is only those bundles.",
+                "Base of the material: hub (default) is the drafts of docs/scripts/pendientes/<work>/, the legacy loose SQL no bundle records with the same bytes and the bundles already published; bundles is only those bundles.",
             },
             exclude: {
               value: "<name>",
-              effect: "Leave this piece out of the material, by its inventory name.",
+              effect:
+                "Leave this piece out of the material, by its inventory name: a draft's work folder or one of its files' path.",
             },
             environment: {
               value: "<environment>",
@@ -123,6 +124,11 @@ function exportHelp(category: ExportCategory): CommandHelp {
     },
     notes: [
       "Stages: prepare returns the request; the agent answers it; validate checks the answer and returns the approval digest; apply publishes with that digest. Each stage rebuilds the request from the hub, so material that moved meanwhile makes the answer stale. It writes ONLY to its own folder.",
+      ...(category === "scripts"
+        ? [
+            "Publishing moves what the bundle consumed into <bundle>/archivo/ in the same act — the drafts, keeping their work folder, the legacy loose SQL and each superseded bundle no pass of the release book registers — or moves nothing. archivo/ is never forward, rollback nor material.",
+          ]
+        : []),
     ],
     actions: {
       prepare: {
@@ -135,7 +141,7 @@ function exportHelp(category: ExportCategory): CommandHelp {
         purpose:
           "Check the answer envelope from stdin and return its preview and approval digest; writes nothing.",
         output:
-          '{stage: "validate", preview {category, destination, files[] ({path, bytes}), overwrites, replacements?, mode?}, approval_digest}.',
+          '{stage: "validate", preview {category, destination, files[] ({path, bytes}), overwrites, replacements?, mode?, moves[]? ({from, to, kind: draft|legacy-sql|bundle, registered?})}, approval_digest}.',
         notes: envelope,
       },
       apply: {
@@ -151,7 +157,7 @@ function exportHelp(category: ExportCategory): CommandHelp {
             : {}),
         },
         output:
-          '{stage: "apply", category, written[], commit_proposal? (the hub commit offer for the written paths), commit_proposal_error?}.',
+          '{stage: "apply", category, written[], moved[]? ({from, to}), next_commit (the hub commit of what was written and archived)}.',
         notes: ["The same envelope validate accepted goes on stdin again."],
       },
     },
@@ -192,7 +198,7 @@ function exportCommand(category: ExportCategory): CliCommand<ExportData> {
       if (!scope.ok) return failSemantic(scope.failure);
 
       // Each stage rebuilds the request from the hub: stateless, and the
-      // corpus digest is what detects a session that moved meanwhile.
+      // material digest is what detects a draft that moved meanwhile.
       const prepared = await prepareExport(ctx.fs, ctx.env, ctx.paths, category, scope.selection);
       if (!prepared.ok) return failSemantic(prepared.failure);
 
@@ -242,9 +248,8 @@ function renderPrepare(
     excluded?: Array<{ name: string; reason: string }>;
     exclude_unmatched?: string[];
     environment?: EnvironmentFilter | null;
-    unbundled_sql?: Array<{ name: string }>;
     bundle_warnings?: Array<{ code: string; bundle: string; detail: string }>;
-    available_bundles?: string[];
+    archive_moves?: Array<{ from: string; to: string }>;
   };
   const lines = [
     `export-${category} · prepare (${request.metrics.request_bytes} B)`,
@@ -262,10 +267,7 @@ function renderPrepare(
     ...(inventory.bundle_warnings ?? []).map(
       (warning) => `  ${warning.code} ${warning.bundle}: ${warning.detail}`,
     ),
-    ...(inventory.unbundled_sql ?? []).map(
-      (file) =>
-        `  SQL suelto ${file.name}: incluir con aw export-scripts prepare --from hub${(inventory.available_bundles ?? []).map((name) => ` --exclude ${name}`).join("")}`,
-    ),
+    ...(inventory.archive_moves ?? []).map((move) => `  Archiva    ${move.from} → ${move.to}`),
   ];
   if (context.detail) lines.push("", request.contract);
   return `${lines.join("\n")}\n`;
@@ -284,7 +286,7 @@ function describeEnvironment(filter: EnvironmentFilter): string {
     return `${filter.name} — el libro de pases no registra ninguna aplicación en este ambiente (no es lo mismo que nada aplicado)`;
   }
   if (filter.scanned === 0) {
-    return `${filter.name} — no había bundles en el material: el SQL que todavía vive en una sesión nunca puede constar aplicado`;
+    return `${filter.name} — no había bundles en el material: un borrador nunca puede constar aplicado`;
   }
   return `${filter.name} — ${filter.excluded} de ${filter.scanned} bundle(s) quedan fuera por constar aplicados`;
 }
@@ -321,10 +323,7 @@ function resolveStageScope(stage: string, raw: string, args: ParsedArgs): StageS
 
 function describeScope(scope: ExportScope): string {
   const parts = [
-    ...(scope.sessions === undefined ? [] : [`--sessions ${scope.sessions.join(",")}`]),
-    ...(scope.since === undefined ? [] : [`--since ${scope.since}`]),
     ...(scope.source === undefined ? [] : [`--source ${scope.source}`]),
-    ...(scope.code === undefined ? [] : [`--code ${scope.code}`]),
     ...(scope.from === undefined ? [] : [`--from ${scope.from}`]),
     ...(scope.exclude ?? []).map((name) => `--exclude ${name}`),
     ...(scope.environment === undefined ? [] : [`--environment ${scope.environment}`]),
@@ -361,8 +360,9 @@ async function runApply(
     allowOverwrite: args.flags.has("--overwrite"),
   });
   if (!result.ok) return failSemantic(result.failure);
-  // The bundle travels in the hub's commit, proposed and approved by digest.
-  const paths = result.value.written.map((path) => `--path ${path}`).join(" ");
+  // The bundle travels in the hub's commit with every move of the act: the
+  // destination, and the origin when git was tracking it.
+  const paths = (await commitPaths(ctx, result.value)).map((path) => `--path ${path}`).join(" ");
   return {
     ok: true,
     data: {
@@ -372,6 +372,23 @@ async function runApply(
     },
     exitCode: 0,
   };
+}
+
+async function commitPaths(ctx: CliContext, applied: ExportApplied): Promise<string[]> {
+  const moved = applied.moved ?? [];
+  const destinations = [...applied.written, ...moved.map((move) => move.to)];
+  if (moved.length === 0) return destinations;
+  const root = ctx.paths.hubDir();
+  try {
+    const prefix = (await ctx.git.repoPrefix(root)) ?? "";
+    const dirty = new Set((await ctx.git.dirtyPaths(root)).map((entry) => entry.path));
+    return [
+      ...destinations,
+      ...moved.map((move) => move.from).filter((p) => dirty.has(`${prefix}${p}`)),
+    ];
+  } catch {
+    return destinations;
+  }
 }
 
 function selection(args: ParsedArgs): ExportSelection {
@@ -405,6 +422,10 @@ function renderValidatedExport(
     `  Destino    ${data.preview.destination}`,
   ];
   for (const file of data.preview.files) lines.push(`    ${file.path} (${file.bytes} B)`);
+  for (const move of data.preview.moves ?? []) {
+    const note = move.kind === "bundle" ? " — superado, sin registro en el libro de pases" : "";
+    lines.push(`  Archiva    ${move.from} → ${move.to}${note}`);
+  }
   for (const path of data.preview.replacements ??
     (data.preview.overwrites === null ? [] : [data.preview.overwrites])) {
     lines.push(`  REEMPLAZA  ${path} — exige --overwrite`);

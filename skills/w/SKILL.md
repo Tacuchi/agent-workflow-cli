@@ -134,7 +134,7 @@ With no flow command, recommend the **cheapest route that still covers the risk*
 - `/w:plan-refine` — starts `plan-refine-loop` to turn the plan, in place, into an executable sequence of functional states (auxiliary, **not mandatory**); it is also the return path when execution hits a structural deviation.
 - `/w:plan-exec` — executes planned states in live-inferred isolated/continuous batches; continuous units compile as they go and validate and commit only at batch close.
 - `/w:quick` — starts `quick-loop` (shortcut, no `docs/`; escalates live to SPEC when the objective exceeds a quick).
-- `/w:export-scripts` — consolidates `docs/scripts/` SQL; diagrams, manuals and reports go straight to `docs/`; `/w:persist` saves work already done.
+- `/w:export-scripts` — consolidates the SQL drafts of `docs/scripts/pendientes/`; diagrams, manuals and reports go straight to `docs/`; `/w:persist` saves work already done.
 
 ### Transversal skills (no flow) — `/w:status` · `/w:doctor` · `/w:persist` · `/w:resume` · `/w:recall`
 
@@ -156,7 +156,7 @@ The **code-editing** loops (`plan-exec-loop`, `quick-loop`) additionally apply t
 
 ### Deliverables and `export-scripts`
 
-Diagrams, manuals, reports and SQL are written by the flows straight into `docs/diagrams`, `docs/manuals`, `docs/reports` and `docs/scripts`, each with its category's shape, and travel in the hub commit. `/w:export-scripts` is the one export left: user-invoked, single-pass, it consolidates the loose `docs/scripts/*.sql` and the published bundles into the next numbered bundle (forwards + `00-ROLLBACK.sql`).
+Diagrams, manuals and reports are written by the flows straight into `docs/diagrams`, `docs/manuals` and `docs/reports` as `NNN-<tipo>-<slug>` (`aw next-number`), SQL drafts into `docs/scripts/pendientes/<trabajo>/`, and all travel in the hub commit. `/w:export-scripts` is the one export left: user-invoked, single-pass, it consolidates the drafts and the published bundles into the next numbered bundle (forwards + `00-ROLLBACK.sql`) and archives what it consumed in its `archivo/`.
 
 ### Host help + `.workflow/skills.toml`
 

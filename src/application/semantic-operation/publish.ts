@@ -6,11 +6,10 @@ import type { SemanticArtifact, SemanticFailure, SemanticParse } from "./protoco
  * All-or-nothing publication of a validated proposal.
  *
  * A dossier is several files that only mean something together, so a failure
- * halfway through must not leave half of one on disk. There is no rename
- * primitive in `FileSystemPort`, so the guarantee is built from what there is:
- * every previous state is captured before the first write, and any failure
- * restores it — a file that did not exist is removed, one that did gets its
- * bytes back.
+ * halfway through must not leave half of one on disk. Every previous state is
+ * captured before the first write, and any failure restores it — a file that
+ * did not exist is removed, one that did gets its bytes back. Moves in the same
+ * act are renames, undone in reverse order.
  *
  * Overwriting is never implicit. Without `overwrite`, an existing target is
  * itself the failure, detected by `writeTextExclusive` rather than by a
@@ -20,6 +19,18 @@ import type { SemanticArtifact, SemanticFailure, SemanticParse } from "./protoco
 export interface PublishOptions {
   /** Replace existing targets. Only ever set from an explicit authorization. */
   overwrite?: boolean;
+  /**
+   * Paths, relative to the root, that move in the same act as the writes: a
+   * failure puts every one back where it was.
+   */
+  moves?: readonly PublishMove[];
+  /** The last step of the act; if it throws, everything is undone and the error rethrown. */
+  finish?: () => Promise<void>;
+}
+
+export interface PublishMove {
+  from: string;
+  to: string;
 }
 
 /**
@@ -65,7 +76,83 @@ export async function publishArtifacts(
       return { ok: false, failure };
     }
   }
+  const moved: PublishMove[] = [];
+  const undo = async () => {
+    await unmove(fs, root, moved);
+    await rollback(fs, done, created);
+  };
+  const failure = await moveAll(fs, root, options.moves ?? [], moved, created);
+  if (failure !== null) {
+    await undo();
+    return { ok: false, failure };
+  }
+  if (options.finish !== undefined) {
+    try {
+      await options.finish();
+    } catch (error) {
+      await undo();
+      throw error;
+    }
+  }
   return { ok: true, value: { written: artifacts.map((a) => a.path) } };
+}
+
+/**
+ * Every source checked present and every destination free before the first
+ * rename: `rename` replaces a destination silently on some platforms, and a
+ * missing source means the material changed since it was approved.
+ */
+async function moveAll(
+  fs: FileSystemPort,
+  root: string,
+  moves: readonly PublishMove[],
+  moved: PublishMove[],
+  created: CreatedDirs,
+): Promise<SemanticFailure | null> {
+  for (const move of moves) {
+    if (!(await fs.exists(join(root, move.from)))) {
+      return {
+        code: "PUBLISH_SOURCE_MISSING",
+        message: `'${move.from}' ya no está: el material cambió desde la aprobación`,
+        action: "volvé a correr prepare y validate sobre el material vigente",
+      };
+    }
+    if (await fs.exists(join(root, move.to))) {
+      return {
+        code: "PUBLISH_TARGET_EXISTS",
+        message: `'${move.to}' ya existe: no se archiva encima de otro archivo`,
+        action: "revisá el destino y volvé a correr prepare",
+      };
+    }
+  }
+  for (const move of moves) {
+    const target = join(root, move.to);
+    try {
+      created.push(...(await missingAncestors(fs, dirname(target))));
+      await fs.mkdirp(dirname(target));
+      await fs.rename(join(root, move.from), target);
+      moved.push(move);
+    } catch (err) {
+      return {
+        code: "PUBLISH_FAILED",
+        message: `no se pudo mover '${move.from}' a '${move.to}': ${errorText(err)}`,
+        action: "revisá permisos y espacio en disco, y volvé a intentar",
+      };
+    }
+  }
+  return null;
+}
+
+/** Each move back, last first; best effort, like the rollback of the writes. */
+async function unmove(fs: FileSystemPort, root: string, moved: PublishMove[]): Promise<void> {
+  for (const move of [...moved].reverse()) {
+    try {
+      await fs.mkdirp(dirname(join(root, move.from)));
+      await fs.rename(join(root, move.to), join(root, move.from));
+    } catch {
+      // ignore; the original failure is what the caller reports
+    }
+  }
 }
 
 /** The chain of ancestors that do not exist yet, outermost first. */

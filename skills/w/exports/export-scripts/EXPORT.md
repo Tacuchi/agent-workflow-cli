@@ -7,9 +7,9 @@ description: "Consolidates pending SQL into a numbered `docs/scripts/` bundle: f
 
 Consolidates pending SQL into `docs/scripts/NNN-export-scripts-YYYY-MM-DD/`, with category folders and rollback files under `rollback/`. The AI **never executes DML/DDL**; application is a handoff. Optional catalog checks are read-only.
 
-**The material is declared, not assumed:** a base brings it, `--exclude` subtracts pieces and `--environment` what the book records as applied. With no flag: the loose `docs/scripts/*.sql` plus the published bundles (`hub`).
+**The material is declared, not assumed:** a base brings it, `--exclude` subtracts pieces and `--environment` what the book records as applied. With no flag: the drafts of `docs/scripts/pendientes/<trabajo>/`, the legacy loose SQL no bundle records, and the published bundles (`hub`).
 
-> The one surviving export: the flows write SQL as loose files in `docs/scripts/`; this consolidates it. Design: `docs/referencias/workflow-exports/export-scripts.md`.
+> The one surviving export: the flows write SQL drafts in `docs/scripts/pendientes/<trabajo>/`; this consolidates them and archives what it consumed in `<bundle>/archivo/`. Design: `docs/referencias/workflow-exports/export-scripts.md`.
 
 ## Category
 
@@ -22,9 +22,9 @@ The export's own DB scripts-only rule governs ordering and rollback. SQL help ex
 ## What it does NOT do
 
 - **Execute DML/DDL** by any channel (DB scripts-only). The bundle is a deliverable; a human/DBA applies it.
-- Commit as part of publication, merge or push; rewrite the loose `*.sql` (read-only). An optional exact-path commit is offered separately, only with approval.
+- Commit as part of publication, merge or push; rewrite a draft (it is only moved, intact, into `archivo/`). An optional exact-path commit is offered separately, only with approval.
 - Write any `docs/` folder other than `docs/scripts/` (invariant: one category).
-- Rewrite, renumber or delete a previous bundle: one in the origin is **read**, its directory left as it was.
+- Rewrite, renumber or delete a previous bundle: one in the origin is **read**; only a superseded one no pass registers moves, whole, into the new `archivo/`.
 - Include read-only type-A (diagnostic queries) or invent SQL.
 - Put email templates, production checklists, commit listings or executive summaries in the README.
 
@@ -48,12 +48,12 @@ In plan mode do **not** call `prepare` (it reserves a folder): describe the orig
 
 | Flag | Behavior |
 |---|---|
-| `--from <base>` | The base: `hub` (default: loose SQL + bundles) · `bundles` |
+| `--from <base>` | The base: `hub` (default: drafts + legacy SQL + bundles) · `bundles` |
 | `--exclude <nombre>` | Subtracts one piece by the name the inventory prints. **Repeatable** |
 | `--environment <ambiente>` | Subtracts bundles the book records as applied there; no record is reported as such |
 | `--source <alias>` | Limits to one source (multi-source hub) |
 
-No args: the loose SQL and the published bundles. The three composition flags are this export's alone.
+No args: the drafts, the legacy SQL and the published bundles. The three composition flags are this export's alone.
 
 ## Flow
 
@@ -119,11 +119,11 @@ For every forward `<categoría>/NN-<nombre>.sql`, write `rollback/<categoría>/N
 
 ### Step 7 — Write the `README.md` (3 sections)
 
-`## Archivos` (every file present) · `## Aplicar` (`psql -f` for each forward, category then filename order; `*/*.sql` or `0*/*.sql` reaches only forwards; `**/*.sql`, `find` and PowerShell `-Recurse` also reach rollbacks and MUST NOT be used to apply) · `## Revertir` (`rollback/00-global/00-ROLLBACK.sql`). Write it in the user's language.
+`## Archivos` (every file present) · `## Aplicar` (`psql -f` for each forward, category then filename order; `0*/*.sql` reaches only forwards; `*/*.sql` also reaches `archivo/`, and `**/*.sql`, `find` and PowerShell `-Recurse` reach rollbacks: none of those is used to apply, and `archivo/` is never cited) · `## Revertir` (`rollback/00-global/00-ROLLBACK.sql`). Write it in the user's language.
 
 ### Step 8 — Write or report
 
-Publish through the three stages (`prepare` → `validate` → `apply --approval`); in plan mode, describe instead. Once published, the CLI proposes `aw hub-commit prepare --export <ruta>` and executes `apply --approval <digest>` only with explicit approval, with exact paths and no push. Summary: one line per file + the bundle path, naming the origin and what stayed out.
+Publish through the three stages (`prepare` → `validate` → `apply --approval`); in plan mode, describe instead. Once published, `apply` returns `next_commit`: `aw flow propose-commit --source hub` with every written and archived path, committed only with explicit approval of its digest, no push. Summary: one line per file + the bundle path, naming the origin and what stayed out.
 
 ## Output location
 
@@ -145,4 +145,4 @@ Each invocation publishes a new `NNN`: never delete or overwrite a published bun
 
 - Design: `docs/referencias/workflow-exports/export-scripts.md` · family: [`../README.md`](../README.md).
 - Optional SQL help from the host remains subject to this export's corpus, destination, rollback and approval checks.
-- Source artifact: `SCRIPTS.sql` (see `docs/referencias/workflow-artifacts/artifacts-core/`).
+- Source material: `docs/scripts/pendientes/<trabajo>/*.sql`.
