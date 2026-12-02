@@ -113,6 +113,7 @@ export async function prepareHubTidy(
   const root = paths.hubDir();
   const layout = resolved.layout;
   const registered = await registeredSql(fs, paths);
+  const taken = new Set<string>();
   const items: TidyItem[] = [];
   for (const doc of await listUnsortedDocs(fs, root, layout)) {
     const digest = await unitDigest(fs, root, doc);
@@ -121,14 +122,10 @@ export async function prepareHubTidy(
       digest,
       first_commit: (await git?.firstCommitTime?.(root, doc.path).catch(() => null)) ?? null,
     };
-    if (doc.kind === "file" && doc.path.endsWith(".sql") && within(doc.path, layout.scripts)) {
-      const bundle = registered.get(`${doc.path}\u0000${digest}`);
-      const name = posix.basename(doc.path);
-      item.sql_destination =
-        bundle === undefined
-          ? `${layout.scripts}/pendientes/${LOOSE_WORK}/${name}`
-          : `${bundle}/archivo/${name}`;
-      item.sql_reason = bundle === undefined ? "pendiente" : "registrado";
+    const destination = sqlDestination(doc, digest, layout, registered);
+    if (destination !== null) {
+      item.sql_destination = await unique(fs, root, destination.path, doc.kind, taken);
+      item.sql_reason = destination.reason;
     }
     items.push(item);
   }
@@ -156,8 +153,55 @@ const CONTRACT = [
   'Respondé {version: 1, operation: "hub-tidy", input_digest, state: "proposed", decisions: {docs: [{path, category, slug}]}}.',
   "Un elemento por documento de inventory.items que quieras ordenar; el que no nombres queda como está.",
   "category es una de inventory.categories; slug en minúsculas con guiones. Un archivo necesita una extensión que la categoría acepte.",
-  "Los SQL ya traen su destino (sql_destination): no se nombran. El número lo asigna el CLI, en el orden del primer commit.",
+  "Lo que trae sql_destination ya tiene destino: no se nombra. El número lo asigna el CLI, en el orden del primer commit; un documento que ya tiene número en su categoría lo conserva.",
 ].join(" ");
+
+/**
+ * Where SQL out of order goes, decided by the CLI: a file a bundle registers
+ * with these same bytes joins that bundle's `archivo/`; any other loose file
+ * becomes a draft of `pendientes/sueltos/`, and a loose folder becomes a work
+ * of `pendientes/` of its own, so its drafts stay material of the next export.
+ */
+function sqlDestination(
+  doc: UnsortedDoc,
+  digest: string,
+  layout: DocsLayout,
+  registered: ReadonlyMap<string, string>,
+): { path: string; reason: "registrado" | "pendiente" } | null {
+  if (!within(doc.path, layout.scripts)) return null;
+  const name = posix.basename(doc.path);
+  if (doc.kind === "dir") {
+    const work =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "") || LOOSE_WORK;
+    return { path: `${layout.scripts}/pendientes/${work}`, reason: "pendiente" };
+  }
+  if (!doc.path.endsWith(".sql")) return null;
+  const bundle = registered.get(`${doc.path}\u0000${digest}`);
+  return bundle === undefined
+    ? { path: `${layout.scripts}/pendientes/${LOOSE_WORK}/${name}`, reason: "pendiente" }
+    : { path: `${bundle}/archivo/${name}`, reason: "registrado" };
+}
+
+/** `path`, or `path-2`, `path-3`… so no two moves and no existing file share a destination. */
+async function unique(
+  fs: FileSystemPort,
+  root: string,
+  path: string,
+  kind: "file" | "dir",
+  taken: Set<string>,
+): Promise<string> {
+  const ext = kind === "file" ? posix.extname(path) : "";
+  const stem = ext === "" ? path : path.slice(0, -ext.length);
+  let candidate = path;
+  for (let n = 2; taken.has(candidate) || (await fs.exists(posix.join(root, candidate))); n += 1) {
+    candidate = `${stem}-${n}${ext}`;
+  }
+  taken.add(candidate);
+  return candidate;
+}
 
 function tidyCategories(layout: DocsLayout): NumberedCategory[] {
   return layout.categories.filter((category) => TIDY_INFIXES.includes(category.infix));
@@ -228,7 +272,7 @@ async function planTidy(
   if (!decisions.ok) return decisions;
   const moves = await assignMoves(fs, paths, prepared, decisions.value);
   if (!moves.ok) return moves;
-  const links = await rewriteLinks(fs, paths.hubDir(), moves.value);
+  const links = await rewriteLinks(fs, paths.hubDir(), moves.value, prepared.layout);
   const decided = new Set(moves.value.map((move) => move.from));
   const preview: TidyPreview = {
     moves: moves.value,
@@ -310,7 +354,7 @@ function decisionProblem(
   }
   const item = prepared.items.find((candidate) => candidate.path === path);
   if (item === undefined) return `'${path}' no está entre los documentos sin ordenar`;
-  if (item.sql_destination !== undefined) return `'${path}' es SQL: su destino lo fija el CLI`;
+  if (item.sql_destination !== undefined) return `'${path}' ya tiene destino: lo fija el CLI`;
   if (seen.some((decision) => decision.path === path)) return `'${path}' aparece dos veces`;
   const target = tidyCategories(prepared.layout).find((entry) => entry.folder === category);
   if (target === undefined) return `'${category}' no es una categoría de inventory.categories`;
@@ -352,8 +396,9 @@ async function assignMoves(
       );
     let next = await highestTaken(fs, paths, category.folder);
     for (const { decision, item } of chosen) {
-      next += 1n;
-      const number = formatCorrelative(next);
+      const own = ownNumber(item.path, category.folder);
+      if (own === null) next += 1n;
+      const number = own ?? formatCorrelative(next);
       const name = `${number}-${category.infix}-${decision.slug}`;
       const ext =
         item.kind === "file" ? category.extensions.find((e) => item.path.endsWith(e)) : "";
@@ -366,16 +411,24 @@ async function assignMoves(
       });
     }
   }
+  const destinations = new Set<string>();
   for (const move of moves) {
-    if (await fs.exists(posix.join(paths.hubDir(), move.to))) {
+    if (destinations.has(move.to) || (await fs.exists(posix.join(paths.hubDir(), move.to)))) {
       return failure(
         "TIDY_TARGET_EXISTS",
         `'${move.to}' ya existe: ${move.from} no puede ocupar su lugar`,
         "renombrá o retirá ese destino y volvé a correr prepare",
       );
     }
+    destinations.add(move.to);
   }
   return { ok: true, value: moves };
+}
+
+/** The number a document already carries inside this same category, which it keeps. */
+function ownNumber(path: string, folder: string): string | null {
+  if (posix.dirname(path) !== folder) return null;
+  return leadingCorrelative(posix.basename(path));
 }
 
 async function highestTaken(
@@ -402,12 +455,10 @@ async function highestTaken(
 // ── links ───────────────────────────────────────────────────────────────────
 
 /** Documents whose links `hub-tidy` updates; everything else only gets listed. */
-function isLive(path: string, text: string): boolean {
+function isLive(path: string, text: string, layout: DocsLayout): boolean {
   if (path === "README.md" || path === "AGENTS.md") return true;
   if (path.startsWith("docs/specs/")) return /^status:\s*draft\s*$/m.test(frontmatter(text));
-  return ["docs/research/", "docs/reports/", "docs/manuals/", "docs/diagrams/"].some((folder) =>
-    path.startsWith(folder),
-  );
+  return tidyCategories(layout).some((category) => path.startsWith(`${category.folder}/`));
 }
 
 function frontmatter(text: string): string {
@@ -419,6 +470,7 @@ async function rewriteLinks(
   fs: FileSystemPort,
   root: string,
   moves: readonly TidyMove[],
+  layout: DocsLayout,
 ): Promise<{
   updated: TidyLink[];
   stale: TidyLink[];
@@ -436,19 +488,23 @@ async function rewriteLinks(
   const updated: TidyLink[] = [];
   const stale: TidyLink[] = [];
   const edits: Array<{ path: string; content: string }> = [];
-  for (const path of await markdownFiles(fs, root)) {
+  for (const path of await markdownFiles(fs, root, layout)) {
     const text = await fs.readText(posix.join(root, path));
     const moved = mapPath(path);
-    const live = moved !== null || isLive(path, text);
+    const live = moved !== null || isLive(path, text, layout);
     const found: TidyLink[] = [];
     const exists = async (target: string) =>
       mapPath(target) !== null || (await fs.exists(posix.join(root, target)));
-    const rewritten = await replaceAsync(text, LINK, async (whole, label, target) => {
+    const rewrite = async (whole: string, head: string, raw: string, tail: string) => {
+      const angled = raw.startsWith("<") && raw.endsWith(">");
+      const target = angled ? raw.slice(1, -1) : raw;
       const next = await relink(path, moved ?? path, target, mapPath, exists);
       if (next === null) return whole;
       found.push({ file: path, from: target, to: next });
-      return `${label}${next})`;
-    });
+      return `${head}${angled ? `<${next}>` : next}${tail}`;
+    };
+    const inline = await replaceAsync(text, LINK, rewrite);
+    const rewritten = await replaceAsync(inline, REFERENCE, rewrite);
     const spans = rewritten.replace(CODE_PATH, (whole, target: string) => {
       const next = mapPath(target);
       if (next === null) return whole;
@@ -466,7 +522,10 @@ async function rewriteLinks(
   return { updated, stale, edits };
 }
 
-const LINK = /(\[[^\]]*\]\()([^)\s]+)\)/g;
+/** `[x](target)`, `[x](<target>)` and `[x](target "title")`. */
+const LINK = /(\[[^\]]*\]\()(<[^>\n]+>|[^)\s]+)((?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\))/g;
+/** A reference definition: `[x]: target` or `[x]: <target> "title"`. */
+const REFERENCE = /^( {0,3}\[[^\]\n]+\]:[ \t]*)(<[^>\n]+>|\S+)()/gm;
 const CODE_PATH = /`((?:docs\/)?[^`\s]+\.[a-z0-9]+)`/g;
 
 async function relink(
@@ -493,14 +552,14 @@ async function relink(
 async function replaceAsync(
   text: string,
   pattern: RegExp,
-  replace: (whole: string, label: string, target: string) => Promise<string>,
+  replace: (whole: string, head: string, target: string, tail: string) => Promise<string>,
 ): Promise<string> {
   const parts: string[] = [];
   let last = 0;
   for (const match of text.matchAll(pattern)) {
     parts.push(
       text.slice(last, match.index),
-      await replace(match[0], match[1] ?? "", match[2] ?? ""),
+      await replace(match[0], match[1] ?? "", match[2] ?? "", match[3] ?? ""),
     );
     last = (match.index ?? 0) + match[0].length;
   }
@@ -509,18 +568,26 @@ async function replaceAsync(
 }
 
 /** Every Markdown file a link could live in: the hub root and `docs/`. */
-async function markdownFiles(fs: FileSystemPort, root: string): Promise<string[]> {
-  const out: string[] = [];
+async function markdownFiles(
+  fs: FileSystemPort,
+  root: string,
+  layout: DocsLayout,
+): Promise<string[]> {
+  const out = new Set<string>();
   for (const entry of await fs.list(root)) {
-    if (entry.type === "file" && entry.name.endsWith(".md")) out.push(entry.name);
+    if (entry.type === "file" && entry.name.endsWith(".md")) out.add(entry.name);
   }
-  const docs = posix.join(root, "docs");
-  if (await fs.exists(docs)) {
-    for (const file of await collectFilesByExt(fs, docs, ".md")) {
-      out.push(posix.relative(root, file.split("\\").join("/")));
+  const outside = layout.categories
+    .map((category) => category.folder)
+    .filter((folder) => !folder.startsWith("docs/"));
+  for (const folder of ["docs", ...outside]) {
+    const dir = posix.join(root, folder);
+    if (!(await fs.exists(dir))) continue;
+    for (const file of await collectFilesByExt(fs, dir, ".md")) {
+      out.add(posix.relative(root, file.split("\\").join("/")));
     }
   }
-  return out.filter((path) => !path.split("/").some((part) => part.startsWith("."))).sort();
+  return [...out].filter((path) => !path.split("/").some((part) => part.startsWith("."))).sort();
 }
 
 // ── apply ───────────────────────────────────────────────────────────────────
@@ -530,18 +597,20 @@ export async function applyHubTidy(
   paths: PathsService,
   input: { raw: string; prepared: TidyPrepared; approval: string },
 ): Promise<SemanticParse<TidyApplied>> {
-  const plan = await planTidy(fs, paths, input.raw, input.prepared);
-  if (!plan.ok) return plan;
-  if (plan.value.approval_digest !== input.approval) {
-    return failure(
-      "APPROVAL_MISMATCH",
-      "la aprobación no corresponde a esta vista previa: el hub o la respuesta cambiaron",
-      "volvé a correr validate y aprobá el digest nuevo",
-    );
-  }
-  const moves = plan.value.preview.moves;
-  if (moves.length === 0) return { ok: true, value: { moved: [], edited: [] } };
+  // Planned under the lock: the numbers and destinations it approves are the
+  // ones nobody else can take before the moves land.
   const result = await withCwdLock(fs, paths, async () => {
+    const plan = await planTidy(fs, paths, input.raw, input.prepared);
+    if (!plan.ok) return plan;
+    if (plan.value.approval_digest !== input.approval) {
+      return failure<TidyPlan>(
+        "APPROVAL_MISMATCH",
+        "la aprobación no corresponde a esta vista previa: el hub o la respuesta cambiaron",
+        "volvé a correr validate y aprobá el digest nuevo",
+      );
+    }
+    const moves = plan.value.preview.moves;
+    if (moves.length === 0) return { ok: true as const, value: plan.value };
     const numbered = moves.filter((move) => move.number !== undefined).map((move) => move.to);
     const published = await publishArtifacts(
       fs,
@@ -558,12 +627,14 @@ export async function applyHubTidy(
         },
       },
     );
-    return published;
+    return published.ok ? { ok: true as const, value: plan.value } : published;
   });
   if ("error" in result) {
     return failure("LOCK_BUSY", result.error, "esperá a que termine la otra operación");
   }
   if (!result.ok) return result;
+  const plan = result.value;
+  const moves = plan.preview.moves;
   const moved: Array<{ from: string; to: string }> = [];
   for (const move of moves) {
     if (move.kind === "file") {
@@ -576,7 +647,7 @@ export async function applyHubTidy(
       moved.push({ from: `${move.from}/${inside}`, to: `${move.to}/${inside}` });
     }
   }
-  const edited = plan.value.edits
+  const edited = plan.edits
     .map((edit) => moves.reduce((path, move) => remap(path, move), edit.path))
     .filter((path) => !moved.some((entry) => entry.to === path));
   return { ok: true, value: { moved, edited } };

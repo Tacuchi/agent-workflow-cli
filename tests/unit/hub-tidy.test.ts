@@ -281,3 +281,108 @@ describe("hub-tidy apply es todo o nada", () => {
     expect(await fs.readText("/cwd/README.md")).toBe("[a](docs/a.md) [b](docs/b.md)\n");
   });
 });
+
+describe("hub-tidy · regresiones de la revisión", () => {
+  const paths = () => new PathsService(normalizeNamespace("workflow"), "/home", "/cwd");
+  async function plan(fs: MemFs, docs: Array<{ path: string; category: string; slug: string }>) {
+    const prepared = await prepareHubTidy(fs, paths(), undefined);
+    if (!prepared.ok) throw new Error(prepared.failure.message);
+    const raw = JSON.stringify({
+      version: 1,
+      operation: "hub-tidy",
+      input_digest: prepared.value.request.input_digest,
+      state: "proposed",
+      decisions: { docs },
+    });
+    const validated = await validateHubTidy(fs, paths(), raw, prepared.value);
+    if (!validated.ok) throw new Error(validated.failure.message);
+    return { prepared: prepared.value, raw, validated: validated.value };
+  }
+
+  it("dos SQL sueltos con el mismo nombre no se pisan", async () => {
+    const fs = new MemFs();
+    fs.file("/cwd/docs/scripts/foo.sql", "-- ROOT\n");
+    fs.file("/cwd/docs/scripts/pendientes/foo.sql", "-- PENDIENTES\n");
+    const { prepared, raw, validated } = await plan(fs, []);
+    const targets = validated.preview.moves.map((move) => move.to).sort();
+    expect(targets).toEqual([
+      "docs/scripts/pendientes/sueltos/foo-2.sql",
+      "docs/scripts/pendientes/sueltos/foo.sql",
+    ]);
+    const applied = await applyHubTidy(fs, paths(), {
+      raw,
+      prepared,
+      approval: validated.approval_digest,
+    });
+    expect(applied.ok).toBe(true);
+    const contents = await Promise.all(targets.map((t) => fs.readText(`/cwd/${t}`)));
+    expect(contents.sort()).toEqual(["-- PENDIENTES\n", "-- ROOT\n"]);
+  });
+
+  it("una carpeta suelta de docs/scripts pasa a ser un trabajo de pendientes", async () => {
+    const fs = new MemFs();
+    fs.file("/cwd/docs/scripts/Hot_Fix/01-a.sql", "SELECT 1;\n");
+    const { validated } = await plan(fs, []);
+    expect(validated.preview.moves).toEqual([
+      expect.objectContaining({
+        from: "docs/scripts/Hot_Fix",
+        to: "docs/scripts/pendientes/hot-fix",
+        kind: "dir",
+      }),
+    ]);
+  });
+
+  it("actualiza enlaces de referencia, con título y entre <…>", async () => {
+    const fs = new MemFs();
+    fs.file("/cwd/docs/notas.md", "# Notas\n\n[a]: specs/001-spec-a.md\n");
+    fs.file("/cwd/docs/specs/001-spec-a.md", "# a\n");
+    fs.file(
+      "/cwd/docs/reports/001-report-r.md",
+      '[n]: ../notas.md\n\n[x](../notas.md "título") y [y](<../notas.md>)\n',
+    );
+    const { validated } = await plan(fs, [
+      { path: "docs/notas.md", category: "docs/research", slug: "notas" },
+    ]);
+    const edits = validated.preview.links_updated.map((link) => `${link.file}:${link.to}`);
+    expect(edits).toEqual(
+      expect.arrayContaining([
+        "docs/notas.md:../specs/001-spec-a.md",
+        "docs/reports/001-report-r.md:../research/001-research-notas.md",
+      ]),
+    );
+    expect(
+      validated.preview.links_updated.filter(
+        (link) => link.file === "docs/reports/001-report-r.md",
+      ),
+    ).toHaveLength(3);
+  });
+
+  it("un documento con número en su categoría lo conserva", async () => {
+    const fs = new MemFs();
+    fs.file("/cwd/docs/reports/012-informe-cierre.md", "# cierre\n");
+    fs.file("/cwd/docs/reports/015-report-otro.md", "# otro\n");
+    const { validated } = await plan(fs, [
+      { path: "docs/reports/012-informe-cierre.md", category: "docs/reports", slug: "cierre" },
+    ]);
+    expect(validated.preview.moves.map((move) => move.to)).toEqual([
+      "docs/reports/012-report-cierre.md",
+    ]);
+  });
+
+  it("con el canon reubicado, los enlaces de la categoría movida se actualizan", async () => {
+    const fs = new MemFs();
+    fs.file("/cwd/.workflow/skills.toml", '[docs]\nmanuals = "docs/guias"\n');
+    fs.file("/cwd/docs/notas.md", "# notas\n");
+    fs.file("/cwd/docs/guias/001-manual-x.md", "[n](../notas.md)\n");
+    const { validated } = await plan(fs, [
+      { path: "docs/notas.md", category: "docs/guias", slug: "notas" },
+    ]);
+    expect(validated.preview.moves.map((move) => move.to)).toEqual([
+      "docs/guias/002-manual-notas.md",
+    ]);
+    expect(validated.preview.links_updated).toEqual([
+      { file: "docs/guias/001-manual-x.md", from: "../notas.md", to: "002-manual-notas.md" },
+    ]);
+    expect(validated.preview.links_stale).toEqual([]);
+  });
+});

@@ -245,6 +245,27 @@ export async function listPendingWork(
   return works;
 }
 
+/**
+ * What the bundles archived inside this one had registered: a superseded
+ * bundle moved into `archivo/` stops being listed on its own, and without this
+ * the SQL it had consolidated would read as unregistered and ship twice.
+ */
+async function archivedRegistrations(
+  fs: FileSystemPort,
+  bundlePath: string,
+): Promise<RegisteredOrigin[]> {
+  const archive = join(bundlePath, BUNDLE_ARCHIVE_DIR);
+  if (!(await fs.exists(archive))) return [];
+  const out: RegisteredOrigin[] = [];
+  for (const entry of await fs.list(archive)) {
+    if (entry.type !== "dir") continue;
+    const manifest = await readBundleManifest(fs, join(entry.path, "bundle.json"));
+    if (manifest !== null) out.push(...manifest.registered);
+    out.push(...(await archivedRegistrations(fs, entry.path)));
+  }
+  return out;
+}
+
 function linkSupersededBundles(bundles: GraduatedBundle[]): void {
   for (const bundle of bundles) {
     for (const name of bundle.supersedes ?? []) {
@@ -274,6 +295,7 @@ async function readGraduatedBundle(
   const rollback = sqlFiles.filter(isRollbackSql);
   const forward = sqlFiles.filter((f) => !isRollbackSql(f));
   const manifest = await readBundleManifest(fs, join(entry.path, "bundle.json"));
+  const inherited = await archivedRegistrations(fs, entry.path);
   return {
     ...parsed,
     path: entry.path,
@@ -286,7 +308,7 @@ async function readGraduatedBundle(
           supersedes: manifest.supersedes,
           requires: manifest.requires,
           origin_standalone_sql: manifest.standalone,
-          origin_registered: manifest.registered,
+          origin_registered: [...manifest.registered, ...inherited],
         }),
     superseded_by: [],
   };

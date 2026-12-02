@@ -131,6 +131,30 @@ describe("el material de export-scripts: borradores, SQL legado y archivo/", () 
     ]);
   });
 
+  it("lo que registraba un bundle archivado dentro de otro sigue registrado", async () => {
+    const fs = withDrafts();
+    const first = await prepare(fs);
+    const digest = (
+      first.bundleOrigin as { standalone_sql: Array<{ path: string; digest: string }> }
+    ).standalone_sql[0]?.digest;
+    const NEW = "003-export-scripts-2026-07-10";
+    fs.file(`${SCRIPTS}/${NEW}/01-ddl-tablas/01-y.sql`, "SELECT 2;\n");
+    fs.file(
+      `${SCRIPTS}/${NEW}/bundle.json`,
+      JSON.stringify({ supersedes: [OLD], requires: [], origin: { standalone_sql: [] } }),
+    );
+    fs.file(`${SCRIPTS}/${NEW}/archivo/${OLD}/01-ddl-tablas/01-x.sql`, "SELECT 1;\n");
+    fs.file(
+      `${SCRIPTS}/${NEW}/archivo/${OLD}/bundle.json`,
+      JSON.stringify({
+        supersedes: [],
+        requires: [],
+        origin: { standalone_sql: [{ path: "docs/scripts/legado.sql", digest }] },
+      }),
+    );
+    expect(inventoryOf(await prepare(fs)).standalone_sql).toEqual([]);
+  });
+
   it("un manifiesto viejo, sin digests ni pendientes, se sigue leyendo", async () => {
     const fs = withDrafts();
     fs.file(`${SCRIPTS}/${OLD}/01-x.sql`, "SELECT 1;\n");
@@ -274,6 +298,22 @@ describe("publicar y mudar es un solo acto", () => {
     expect(await fs.exists("/r/c.sql")).toBe(true);
     expect(await fs.exists("/r/out/archivo/a.sql")).toBe(false);
     expect(await fs.exists("/r/out/README.md")).toBe(false);
+  });
+
+  it("dos mudanzas al mismo destino se rechazan antes de mover nada", async () => {
+    const fs = new MemFs();
+    fs.file("/r/a.sql", "A");
+    fs.file("/r/b.sql", "B");
+    const result = await publishArtifacts(fs, "/r", [], {
+      moves: [
+        { from: "a.sql", to: "out/x.sql" },
+        { from: "b.sql", to: "out/x.sql" },
+      ],
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.failure.code).toBe("PUBLISH_TARGET_EXISTS");
+    expect(await fs.readText("/r/a.sql")).toBe("A");
+    expect(await fs.readText("/r/b.sql")).toBe("B");
   });
 
   it("si el registro final falla, también vuelve todo y el error sube", async () => {

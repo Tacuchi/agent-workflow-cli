@@ -107,6 +107,26 @@ describe("frontera del commit del hub", () => {
     expect(refusal("CLAUDE.md")).toContain("archivo propio del hub");
   });
 
+  it("retirar lo que está sin número en docs/specs se acepta; una spec numerada no", () => {
+    write("docs/specs/notas.md", "# notas\n");
+    hub.checkpoint("nota suelta");
+    rmSync(join(hub.root, "docs/specs/notas.md"));
+    write("docs/research/002-research-notas.md", "# notas\n");
+    accepted("docs/specs/notas.md", "docs/research/002-research-notas.md");
+  });
+
+  it("con el canon reubicado y una carpeta libre, lo nuevo se juzga donde el hub lo tiene", () => {
+    write(
+      ".workflow/skills.toml",
+      '[docs]\nmanuals = "docs/guias"\nlibres = ["docs/notas-libres"]\n',
+    );
+    write("docs/guias/001-manual-uso.md");
+    write("docs/notas-libres/cualquiera.md");
+    accepted("docs/guias/001-manual-uso.md", "docs/notas-libres/cualquiera.md");
+    write("docs/guias/suelto.md");
+    expect(refusal("docs/guias/suelto.md")).toContain("docs/guias/NNN-manual-<slug>.md");
+  });
+
   it("un commit de spec o plan se acepta igual que antes", () => {
     write("docs/specs/002-spec-y.md", "# Spec 002 — y\n");
     write("docs/plans/001-plan-y.md", "# Plan 001 — y\n");

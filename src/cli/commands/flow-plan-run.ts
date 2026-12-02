@@ -1,4 +1,5 @@
 import { localDateIso } from "../../application/dates.js";
+import { resolveDocsLayout } from "../../application/docs-canon-service.js";
 import { readHubBlock } from "../../application/parsers/hub-block.js";
 import { resolveHubRootFrom } from "../../application/paths-service.js";
 import { resolveCheckout } from "../../application/plan-run/checkout.js";
@@ -22,6 +23,7 @@ import {
   planUnit,
   quickUnit,
 } from "../../application/plan-run/units.js";
+import { DEFAULT_DOCS_LAYOUT, type DocsLayout } from "../../domain/docs-order.js";
 import { hubKey, unitsRoot } from "../../domain/isolation-unit.js";
 import type { CommandResult } from "../../domain/types.js";
 import type { GitPort } from "../../ports/git.js";
@@ -156,7 +158,7 @@ async function commitVerb(
   }
   const where =
     alias === "hub"
-      ? await hubWhere(ctx.git, root, paths)
+      ? await hubWhere(ctx.git, root, paths, await hubLayout(ctx))
       : await sourceWhere(ctx, alias, repo, chosen);
   if (!where.ok) return fail(where.failure.code, where.failure.message, where.failure.action);
   const { checkout, prefix } = where.value;
@@ -190,7 +192,18 @@ type Where =
  * repository git spells them with the hub's prefix (spec 067, ID03), and a path
  * already carrying it is refused before the deliverables boundary.
  */
-async function hubWhere(git: GitPort, root: string, paths: readonly string[]): Promise<Where> {
+/** The hub's own layout; the default when `[docs]` is invalid, which its own notice reports. */
+async function hubLayout(ctx: CliContext): Promise<DocsLayout> {
+  const resolved = await resolveDocsLayout(ctx.fs, ctx.paths);
+  return resolved.ok ? resolved.layout : DEFAULT_DOCS_LAYOUT;
+}
+
+async function hubWhere(
+  git: GitPort,
+  root: string,
+  paths: readonly string[],
+  layout: DocsLayout,
+): Promise<Where> {
   const prefix = (await git.repoPrefix(root)) ?? "";
   const prefixed = prefix === "" ? [] : paths.filter((path) => path.startsWith(prefix));
   if (prefixed.length > 0) {
@@ -205,7 +218,7 @@ async function hubWhere(git: GitPort, root: string, paths: readonly string[]): P
       `nombrá las rutas relativas al hub: ${prefixed.map((path) => `'${path.slice(prefix.length)}'`).join(", ")}`,
     );
   }
-  const outside = deliverableViolations(await hubChanges(git, root, prefix, paths));
+  const outside = deliverableViolations(await hubChanges(git, root, prefix, paths), layout);
   if (outside.length > 0) {
     return refused(
       "DELIVERABLE_OUTSIDE_DOCS",

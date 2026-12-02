@@ -109,7 +109,16 @@ async function moveAll(
   moved: PublishMove[],
   created: CreatedDirs,
 ): Promise<SemanticFailure | null> {
+  const destinations = new Set<string>();
   for (const move of moves) {
+    if (destinations.has(move.to)) {
+      return {
+        code: "PUBLISH_TARGET_EXISTS",
+        message: `dos movimientos van a '${move.to}': uno pisaría al otro`,
+        action: "revisá los destinos y volvé a correr prepare",
+      };
+    }
+    destinations.add(move.to);
     if (!(await fs.exists(join(root, move.from)))) {
       return {
         code: "PUBLISH_SOURCE_MISSING",
