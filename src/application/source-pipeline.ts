@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { FinalValidationCommand, FinalValidationSource } from "../domain/flow/run-state.js";
+import type { FinalValidationCommand, FinalValidationSource } from "../domain/plan-run-shapes.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import {
   BLOCK_FILE,

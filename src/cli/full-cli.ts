@@ -21,9 +21,9 @@ import type { CliWarning, CommandResult, ExitCode } from "../domain/types.js";
 import { isAgentWorkflowRoot } from "../runtime/agent-workflow-marker.js";
 import { RuntimeConfigService } from "../runtime/config-service.js";
 import {
+  HUB_SESSIONS_MIGRATE_ACTION,
   HubResolutionError,
   hubMigrationRequired,
-  hubSessionsMigrationRequired,
   registerResolvedHub,
   resolveHubDirectory,
   sessionModelLeftovers,
@@ -205,8 +205,6 @@ async function resolveAgentWorkflowDirectory(
     if (directory !== null && !exemptFromHubMigration(parsed)) {
       const legacy = await legacyBlockFiles(fs, directory.root);
       if (legacy.length > 0) throw hubMigrationRequired(directory.root, legacy);
-      const leftovers = await sessionModelLeftovers(fs, directory.root, directory.namespace);
-      if (leftovers.length > 0) throw hubSessionsMigrationRequired(directory.root, leftovers);
     }
     return directory;
   } catch (err) {
@@ -336,18 +334,22 @@ async function executeCommand(
   hubFs: MaterializingHubFileSystem,
 ): Promise<ExitCode> {
   await ctx.logger?.info(formatCommandInvocation(parsed));
-  // Read before `execute`; an unknown flag is a warning that travels with the
-  // command's own result, whatever that result is.
+  // Read before `execute`; an unknown flag or a hub's leftovers are warnings
+  // that travel with the command's own result, whatever that result is.
   const gate = gateFlags(command, parsed);
   try {
+    const withoutHub = await machineScopedWithoutHub(command.name, ctx);
     const commandCtx =
-      commandOwnsMaterializationReceipt(command.name) ||
-      (await machineScopedWithoutHub(command.name, ctx))
+      commandOwnsMaterializationReceipt(command.name) || withoutHub
         ? { ...ctx, fs: ctx.rawFs ?? ctx.fs }
         : ctx;
+    const warnings = [
+      ...gate.warnings,
+      ...(withoutHub || cleansLeftovers(parsed) ? [] : await leftoverWarnings(ctx)),
+    ];
     const result = withWarnings(
       attachMaterializationReceipt(await command.execute(parsed, commandCtx), hubFs),
-      gate.warnings,
+      warnings,
     );
     await ctx.logger?.log(
       result.ok ? "info" : "error",
@@ -359,6 +361,25 @@ async function executeCommand(
     await ctx.logger?.error(formatCommandError(command.name, err));
     return commandCrashExit(err, command, output, hubFs, gate.warnings);
   }
+}
+
+/** The cleanup itself reports what it deletes. */
+function cleansLeftovers(parsed: ParsedArgs): boolean {
+  return parsed.command === "hub-migrate" && parsed.flags.has("--documents");
+}
+
+/** What the session model left in the hub, named once with the command that deletes it. */
+async function leftoverWarnings(ctx: CliContext): Promise<CliWarning[]> {
+  const fs = ctx.rawFs ?? ctx.fs;
+  const leftovers = await sessionModelLeftovers(fs, ctx.paths.hubDir(), ctx.paths.namespace);
+  if (leftovers.length === 0) return [];
+  return [
+    {
+      code: "HUB_SESSION_LEFTOVERS",
+      message: `el hub conserva restos del modelo de sesiones que nada lee (${leftovers.join(", ")})`,
+      action: `borralos una vez con '${HUB_SESSIONS_MIGRATE_ACTION}'`,
+    },
+  ];
 }
 
 function commandCrashExit(

@@ -11,11 +11,6 @@ import { localDateIso } from "./dates.js";
 import { folderNumbering } from "./doc-flow/numbering.js";
 import { withCwdLock } from "./lock-service.js";
 import type { PathsService } from "./paths-service.js";
-import {
-  appendPublications,
-  publicationRows,
-  publicationsLedgerFile,
-} from "./publications-ledger.js";
 import { type ReleaseDataInput, runReleaseData } from "./release-data-service.js";
 import type { GraduatedBundle, PendingWork, StandaloneSql } from "./release-data/bundles.js";
 import { bundleFiles, listGraduatedBundles, listPendingWork } from "./release-data/bundles.js";
@@ -697,8 +692,6 @@ async function composeMaterial(
   if (category !== "scripts") return emptyMaterial();
   const base = selection.from ?? "hub";
   const input: ReleaseDataInput = {
-    includeClosed: false,
-    skipSessions: true,
     includeGraduated: true,
     includeStandaloneSql: base === "hub",
     ...(selection.source !== undefined ? { sourceAlias: selection.source } : {}),
@@ -1530,12 +1523,11 @@ async function publishUnderLock(
   const written = artifacts.map((artifact) => artifact.path);
   const removes = preview.removes ?? [];
   // What the bundle consumed is moved aside inside the act and dropped once
-  // the act stands: a failure — the record included — puts every file back.
+  // the act stands: a failure puts every file back.
   const aside = `${dossier.value.unit}/${CONSUMED_ASIDE}`;
   const published = await publishArtifacts(fs, paths.hubDir(), artifacts, {
     overwrite: false,
     moves: removes.map((file) => ({ from: file.path, to: `${aside}/${file.path}` })),
-    finish: () => recordExportPublication(fs, paths, prepared, written),
   });
   if (!published.ok) return published;
   await removeTree(fs, join(paths.hubDir(), aside));
@@ -1785,19 +1777,6 @@ function invalidReportPath(
       inUnit[0]?.path.startsWith(`${policy.dir}/${next}-`) &&
       /^[^/]+\.md$/.test(inUnit[0].path.slice(`${policy.dir}/${next}-`.length))
     )
-  );
-}
-
-async function recordExportPublication(
-  fs: FileSystemPort,
-  paths: PathsService,
-  prepared: ExportPrepared,
-  written: string[],
-): Promise<void> {
-  await appendPublications(
-    fs,
-    publicationsLedgerFile(paths),
-    publicationRows(written, `export-${prepared.category}`),
   );
 }
 

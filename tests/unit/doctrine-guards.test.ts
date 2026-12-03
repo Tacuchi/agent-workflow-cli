@@ -5,7 +5,6 @@ import {
   type ContextBudgetOutput,
   runContextBudget,
 } from "../../src/application/context/budget-service.js";
-import { FLOW_DECISIONS, decisionsOfScope } from "../../src/domain/flow/authority.js";
 import { NodeFileSystem } from "../helpers/real-fs.js";
 
 describe("Doctrina de relevo y precedencia", () => {
@@ -54,25 +53,11 @@ describe("DOC-01 — doctrina y binario integrados", () => {
     expect(batches).toContain("one commit per changed Git source");
   });
 
-  it("FLOW-13: Refinar vuelve a redacción sin escribir", async () => {
-    for (const flow of ["spec-refine", "plan-new", "plan-refine"]) {
-      expect(labelsOf(`${flow}.save-confirmation`)).toContain("Refinar");
-    }
-    expect(await readRel("loops/plan-new-loop/LOOP.md")).toContain("nothing is written");
-  });
-
   it("PLAN-08: los scripts son origen declarado del export, no DDL ejecutado", async () => {
     const exportScripts = await readRel("exports/export-scripts/EXPORT.md");
     expect(exportScripts).toContain("docs/scripts/pendientes/");
     expect(exportScripts).not.toContain("SCRIPTS.sql");
     expect(await readRel("loops/CODE-POLICIES.md")).toContain("DB scripts-only");
-  });
-
-  it("PEX-08: la brecha estructural lleva a plan-refine", async () => {
-    expect(await readRel("loops/plan-exec-loop/LOOP.md")).toContain(
-      "Structural deviation — stop and return to `plan-refine`",
-    );
-    expect(labelsOf("plan-exec.deviation-gate")).toContain("Volver a plan-refine");
   });
 });
 
@@ -122,20 +107,6 @@ async function readSurface(rel: string): Promise<string> {
     }
   }
   return parts.join("\n");
-}
-
-/**
- * The labels a migrated row emits, read from the registry.
- *
- * The PLAN cutover moved every offer's alternatives out of the Markdown and into
- * the row that emits them, so pinning them here still pins the product wording —
- * it just reads it where it now lives. Pinning the doc after the rule left would
- * have been pinning an echo.
- */
-function labelsOf(id: string): string[] {
-  const row = FLOW_DECISIONS.find((decision) => decision.id === id);
-  if (row === undefined) throw new Error(`el registro ya no tiene '${id}'`);
-  return (row.alternatives ?? []).map((choice) => choice.label);
 }
 
 async function listMdFiles(dir: string): Promise<string[]> {
@@ -341,26 +312,6 @@ describe("Doctrine guards — G10 · minimality (anti-over-engineering) pins", (
 });
 
 describe("Doctrine guards — G11 · creativity/ideation gate pins", () => {
-  // Pin the creativity-gate round so a future compression pass cannot silently
-  // drop the divergent gate, leak it into the shared chassis (spec-only tax),
-  // or relax spec-new's single-pass web prohibition.
-  it("spec-refine keeps the ideation gate (gap row + section + web-research consumer)", async () => {
-    const specRefine = await readSurface("loops/spec-refine-loop/LOOP.md");
-    expect(specRefine).toContain("## Ideation gate (creativity)");
-    expect(specRefine).toContain("Unexplored solution space");
-    expect(specRefine).toContain("web-research");
-    // The offer's canonical labels were pinned here verbatim until the SPEC
-    // cutover made them data of the row that emits them. They are still pinned —
-    // against the source that now decides them, so the two cannot drift.
-    const consent = decisionsOfScope("spec-refine").find(
-      (decision) => decision.id === "spec-refine.ideation-consent",
-    );
-    expect((consent?.alternatives ?? []).map((choice) => choice.label)).toEqual([
-      "Explorar ideas",
-      "Seguir sin ideación",
-    ]);
-  });
-
   it("the harness declares web-research as an optional capability with a declared degrade", async () => {
     const harness = await readSurface("harness/HARNESS.md");
     expect(harness).toContain("**web-research**");
@@ -400,33 +351,6 @@ describe("Doctrine guards — G12 · split gates (multi-spec / multi-plan) pins"
     expect(gate).toMatch(/escalat/i);
     expect(gate).toMatch(/adopt/i);
     expect(gate).toContain("nothing is written yet");
-  });
-
-  it("plan-new-loop defines the canonical multi-plan gate (gap row + partition + labels)", async () => {
-    const planNew = await readSurface("loops/plan-new-loop/LOOP.md");
-    expect(planNew).toContain("## Split gate (multi-plan)");
-    expect(planNew).toContain("Plan splittable");
-    expect(planNew).toMatch(/traces to \*\*exactly one\*\*/);
-    expect(planNew).toMatch(/partition/i);
-    // Amended by the PLAN cutover: the offer's labels are the row's now. The
-    // single-plan branch still survives the split round — it is the option that
-    // declines, and the registry is where that is now checkable.
-    expect(labelsOf("plan-new.split-choice")).toEqual(["Dividir en varios planes", "Un solo plan"]);
-    // The save is now ONE decision over a sealed proposal, so both branches —
-    // one plan or N siblings — end at the same pair of labels. Two labels for
-    // what is one write was the second question this phase removed.
-    expect(labelsOf("plan-new.save-confirmation")).toEqual(["Aprobar y guardar", "Refinar"]);
-  });
-
-  it("plan-refine-loop adds only the refine semantics (original keeps path; [x] anchored)", async () => {
-    const planRefine = await readSurface("loops/plan-refine-loop/LOOP.md");
-    expect(planRefine).toContain("## Split gate — refine semantics");
-    expect(planRefine).toContain("keeps its number/path");
-    expect(planRefine).toContain("Completed tasks (`- [x]`) never move to a sibling");
-    // And the split branch is a condition on the CONTENT, not a second question:
-    // the extracted siblings travel in the same proposal as the reduced original,
-    // so one preview and one approval cover the whole write.
-    expect(labelsOf("plan-refine.save-confirmation")).toEqual(["Aprobar y guardar", "Refinar"]);
   });
 
   it("the chassis stays clean — the split gates never migrate to the shared engine", async () => {
@@ -653,37 +577,6 @@ describe("Doctrine guards — G16 · ready-for-plan (SPEC contract) pins", () =>
     expect(loop).toContain("**never** fails the gate");
   });
 
-  it("the phases stay ordered: baseline → change-shape → taxonomy", async () => {
-    // The order is the point: judging the shape after closing the details would
-    // mean re-litigating a contract already hardened around the wrong cut.
-    //
-    // Anchored on the loop's `## Sequence` rather than on where the sections sit
-    // in the file. Since plan 010 the change-shape gate is a module, so section
-    // position stopped meaning execution order — the sequence never did.
-    const loop = await readSurface(LOOP);
-    const sequence = loop.slice(loop.indexOf("## Sequence"));
-    const baseline = sequence.indexOf("baseline = resolve_current_behavior");
-    expect(baseline).toBeGreaterThan(-1);
-    // The order used to be read off two lines of the pseudo-code. Since the SPEC
-    // cutover the journey decides it, so that is where it is asserted: judging the
-    // shape after closing details would re-litigate a contract already hardened
-    // around the wrong cut.
-    const ids = decisionsOfScope("spec-refine").map((decision) => decision.id);
-    expect(ids.indexOf("spec-refine.baseline-scope")).toBeGreaterThan(-1);
-    expect(ids.indexOf("spec-refine.change-shape-gate")).toBeGreaterThan(
-      ids.indexOf("spec-refine.baseline-scope"),
-    );
-    expect(ids.indexOf("spec-refine.gap-recognition")).toBeGreaterThan(
-      ids.indexOf("spec-refine.change-shape-gate"),
-    );
-    // The three sections still exist somewhere on the surface…
-    expect(loop).toContain("## Current-behavior baseline");
-    expect(loop).toContain("## Change-shape gate");
-    expect(loop).toContain("## Gap taxonomy");
-    // …and the loop still says WHY the order is what it is, which is the half the
-    // document keeps: the shape is judged before the details harden.
-  });
-
   it("the baseline is bounded (brownfield only, stops at the functional change)", async () => {
     const loop = await readSurface(LOOP);
     expect(loop).toContain(
@@ -855,28 +748,6 @@ describe("Doctrine guards — G17 · functional phases (PLAN contract) pins", ()
     expect(parsePhases(annotated)).toMatchObject({ total: 1, validated: 0 });
   });
 
-  it("a proof nobody could run leaves the phase `bloqueada`, and the plan open", async () => {
-    const exec = await readSurface(PLAN_EXEC);
-    expect(exec).toContain("**stays `bloqueada`**");
-    expect(exec).toContain("A deferred check never counts as a passed one");
-    expect(exec).toContain("a blocker is never deferred into `validada`");
-    // The offer's condition is the journey's ORDER now: nothing can stamp `done`
-    // without having come through the final validation, and that validation is a
-    // delegated action, so it cannot be passed with a narration.
-    expect(exec).toContain("final validation passed** unlocks completion");
-    const plan = FLOW_DECISIONS.filter((row) => row.scope === "plan-exec").map((row) => row.id);
-    expect(plan.indexOf("plan-exec.plan-done")).toBeGreaterThan(
-      plan.indexOf("plan-exec.final-validation"),
-    );
-    // The old escape hatch cannot come back anywhere in the bundle.
-    for (const file of await listMdFiles(SKILL_ROOT)) {
-      const rel = file.slice(SKILL_ROOT.length + 1);
-      const text = await readFile(file, "utf8");
-      expect(text, rel).not.toContain("SQL pendiente de aplicar");
-      expect(text, rel).not.toContain("SQL pending application");
-    }
-  });
-
   it("execution owns progress, refinement owns structure \u2014 stated, not implied", async () => {
     // plan-refine used to claim the plan "never mutates by execution" while
     // plan-exec flipped checkboxes and phase states in it. The frontier is the
@@ -928,24 +799,6 @@ describe("Doctrine guards — G17 · functional phases (PLAN contract) pins", ()
     const planNew = await readSurface(PLAN_NEW);
     expect(planNew).toContain("## Incremental strategy (reference, never a template)");
     expect(planNew).toContain("Reference to adapt, never a mandatory shape.");
-  });
-
-  it("plan-refine converges on an executable plan and plan-exec re-checks it on entry", async () => {
-    const refine = await readSurface(PLAN_REFINE);
-    const exec = await readSurface(PLAN_EXEC);
-    expect(refine).toContain("## Objective \u2014 an executable sequence of functional states");
-    expect(refine).toContain("## Executability gate");
-    expect(refine).toContain("without inventing");
-    expect(exec).toContain("## Entry gate \u2014 executability");
-    expect(exec).toContain("no longer accepts in silence");
-    // Near-executable normalizes WITH consent; a structural gap goes back. Both
-    // labels moved to the row that emits them, and the doc keeps what each gap IS.
-    expect(exec).toContain("**Minor gap**");
-    expect(exec).toContain("**Structural gap**");
-    expect(labelsOf("plan-exec.normalization-consent")).toEqual([
-      "Normalizar y ejecutar",
-      "Ir a plan-refine",
-    ]);
   });
 
   it("`## Validations` significa lo mismo en plan-new y en plan-refine, y el gate cubre la evidencia", async () => {
@@ -1085,52 +938,6 @@ describe("Doctrine guards — G18 · normalization round (three axes · shape-fi
     expect(index).toContain("`null` on a legacy block that declares none");
     expect(index).toContain('blocked.blocker ?? "sin motivo declarado"');
     expect(await readSrc("resume-service.ts")).not.toContain("sin motivo declarado");
-  });
-
-  it("the shape decision is resolved before the gap loop and never stored in pending_human", async () => {
-    const loop = await readSurface(SPEC_REFINE);
-    // Both sections still exist on the surface; their ORDER is asserted on the
-    // sequence below, which is where execution order actually lives now that
-    // the gate is a module.
-    expect(loop).toContain("## Change-shape gate");
-    expect(loop).toContain("## Gap taxonomy");
-    // WHEN it runs stopped being this document's call at the SPEC cutover; what
-    // the document keeps is why it matters, and the engine keeps the order.
-    expect(loop).toContain("`aw flow` decides");
-    expect(loop).toContain("erased by the next batch");
-    const ids = decisionsOfScope("spec-refine").map((decision) => decision.id);
-    expect(ids.indexOf("spec-refine.change-shape-gate")).toBeLessThan(
-      ids.indexOf("spec-refine.gap-recognition"),
-    );
-
-    // The sequence must still show the shape branch BEFORE the `repeat:` that
-    // rebuilds `pending_human`, or the prose is aspirational.
-    const sequence = loop.slice(loop.indexOf("## Sequence"));
-    const resolve = sequence.indexOf("on the shape branch");
-    const repeat = sequence.indexOf("\n  repeat:");
-    const reset = sequence.indexOf("pending_human = []");
-    expect(resolve).toBeGreaterThan(-1);
-    expect(repeat).toBeGreaterThan(resolve);
-    expect(reset).toBeGreaterThan(repeat);
-  });
-
-  it("split and replace keep separate offers, and a way out that writes nothing", async () => {
-    const loop = await readSurface(SPEC_REFINE);
-    expect(loop).toContain("**Every branch has a way out that changes nothing.**");
-    expect(loop).toContain("`Cerrar` closes the run **without applying the shape change**");
-    // The command surface must state the asymmetry the loop implements.
-    const command = await readSurface("commands/spec-refine.md");
-    expect(command).toContain("## The two shape branches are not the same question");
-    // Split's offer is the registry's now — the closing tranche migrated the three
-    // rows behind it — so its labels are pinned where they live, exactly as PLAN's
-    // are. Replace's are still the document's: no row emits them.
-    expect(labelsOf("spec-refine.split-choice")).toEqual([
-      "Dividir en varias specs",
-      "Una sola spec",
-    ]);
-    expect(command).toContain("`Crear una nueva spec`");
-    expect(command).toContain("`Reformular esta spec`");
-    expect(command).toContain("**no new file**");
   });
 
   it("only the branches that create a file say they create one", async () => {
@@ -1476,52 +1283,6 @@ describe("Doctrine guards — G19 · continuous PLAN execution batches", () => {
     expect(planNew).toContain("## Execution batches");
     expect(planNew).toContain("(core)");
   });
-
-  it("planning infers maximal groups and never asks for a repository fact", async () => {
-    const contract = await readRel(BATCHES);
-    expect(contract).toContain("maximal consecutive `continuous` ranges");
-    // Amended by the PLAN cutover: the five facts that break eligibility are the
-    // signal vocabulary now, and the rows that observe them are what the guard
-    // reads. Enumerating them in the module too is what let a plan be grouped one
-    // way by the doc and another by the run.
-    for (const scope of ["plan-new", "plan-refine", "plan-exec"]) {
-      const row = decisionsOfScope(scope).find((decision) =>
-        decision.id.endsWith(".batch-eligibility-signal"),
-      );
-      expect(row?.signals, scope).toEqual([
-        "plan.dependency-outside-range",
-        "plan.result-shapes-later",
-        "plan.blocker-between-phases",
-        "plan.recovery-boundary",
-        "plan.not-one-reviewable-unit",
-      ]);
-    }
-    expect(contract).toContain("not a preference question");
-    for (const loop of ["plan-new-loop", "plan-refine-loop"]) {
-      expect(await readSurface(`loops/${loop}/LOOP.md`), loop).toContain(
-        "infer maximal phase partition",
-      );
-    }
-  });
-
-  it("continuous units defer every check and validate/review atomically at close", async () => {
-    const exec = await readSurface("loops/plan-exec-loop/LOOP.md");
-    // The BOUNDARY stays doctrine's — it is what a continuous batch means — while
-    // the closing ORDER became the engine's, so the module states it once as a
-    // property and the registry's row order is what enforces it.
-    expect(exec).toContain("not the phase — is the execution boundary");
-    expect(exec).toContain("Continuous means all checks at batch close");
-    expect(exec).toContain("No unproven phase becomes");
-    expect(exec).toContain("combined changes remain uncommitted");
-    const plan = decisionsOfScope("plan-exec").map((row) => row.id);
-    for (const [earlier, later] of [
-      ["plan-exec.validation-execution", "plan-exec.review-findings"],
-      ["plan-exec.review-findings", "plan-exec.commit-enablement"],
-      ["plan-exec.commit-enablement", "plan-exec.commit-execution"],
-    ]) {
-      expect(plan.indexOf(later), `${earlier} → ${later}`).toBeGreaterThan(plan.indexOf(earlier));
-    }
-  });
 });
 
 describe("Doctrine guards — G22 · what a decision note leaves owing", () => {
@@ -1586,8 +1347,7 @@ describe("Doctrine guards — G22 · what a decision note leaves owing", () => {
     // decir la verdad sobre una compensación pendiente.
     expect(exec).toContain("boundary open with an executable action and costs the run no attempt");
     // Y la CONDICIÓN, no sólo el destino: invertirla a «con una corrida abierta»
-    // pasaba el guard entero, y contradice el rechazo `SETTLE_RUN_OPEN`, que se
-    // niega precisamente cuando hay corrida.
+    // pasaba el guard entero.
     expect(exec).toContain("With **no** open run");
     expect(exec).toContain("the exit is `aw settle`");
     expect(exec).toContain("publishes it against an approval");

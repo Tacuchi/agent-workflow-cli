@@ -30,8 +30,6 @@ import {
   type EffectiveContract,
   composeEffectiveContract,
 } from "../../src/domain/effective-contract.js";
-import type { FlowDecision } from "../../src/domain/flow/authority.js";
-import { authorizeTransition } from "../../src/domain/flow/authorization.js";
 import type { ProposalArtifact } from "../../src/domain/proposal.js";
 
 const SPEC = {
@@ -293,9 +291,6 @@ describe("una decisión jamás cubre efectos destructivos ni de red externa", ()
 });
 
 describe("grantFor — una sola autorización, sobre el sello que se mostró", () => {
-  const row = (id: string): FlowDecision =>
-    ({ id, authority: "human", effects: ["mutate_overwrite"] }) as unknown as FlowDecision;
-
   it("la elección autoriza exactamente los efectos previsualizados y nada más ancho", () => {
     const view = preview({ artifacts: [{ path: INDEX_PATH, content: CONTENT, overwrite: true }] });
     const grant = grantFor(view);
@@ -303,35 +298,6 @@ describe("grantFor — una sola autorización, sobre el sello que se mostró", (
     expect(grant.digest).toBe(view.proposal.digest);
     expect(grant.destinations).toEqual([INDEX_PATH]);
     expect(grant.classes).toEqual(view.proposal.requires_approval);
-  });
-
-  it("no aparece una segunda confirmación: con ese permiso la frontera no pide nada más", () => {
-    const view = preview({ artifacts: [{ path: INDEX_PATH, content: CONTENT, overwrite: true }] });
-    const verdict = authorizeTransition(row("plan-exec.decision-registration"), [grantFor(view)], {
-      digest: view.proposal.digest,
-      scope: view.proposal.scope,
-      effects: view.proposal.effects,
-    });
-
-    expect(verdict.missing).toEqual([]);
-    expect(verdict.seal).toBe(view.proposal.digest);
-    expect(verdict.covered).toContain("mutate_overwrite");
-  });
-
-  it("ese permiso NO alcanza a otros bytes: el sello de otra propuesta queda sin cubrir", () => {
-    const shown = preview({ artifacts: [{ path: INDEX_PATH, content: CONTENT, overwrite: true }] });
-    const other = preview({
-      artifacts: [{ path: INDEX_PATH, content: `${CONTENT}otra cosa\n`, overwrite: true }],
-    });
-
-    expect(other.proposal.digest).not.toBe(shown.proposal.digest);
-    const verdict = authorizeTransition(row("plan-exec.decision-registration"), [grantFor(shown)], {
-      digest: other.proposal.digest,
-      scope: other.proposal.scope,
-      effects: other.proposal.effects,
-    });
-
-    expect(verdict.missing).toEqual(["mutate_overwrite"]);
   });
 
   it("un cambio material en cualquiera de las ocho cosas produce un sello distinto", () => {

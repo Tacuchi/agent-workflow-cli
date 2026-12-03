@@ -133,15 +133,13 @@ describe("frontera del commit del hub", () => {
     );
   });
 
-  it("el registro de publicaciones viaja con el acto; ningún otro archivo de .workflow", () => {
-    const ledger = ".workflow/publications.jsonl";
-    write(ledger, '{"document":"docs/research/002-research-y.md"}\n');
+  it("ningún archivo de .workflow viaja sin aviso, tampoco el viejo registro de publicaciones", () => {
+    write(".workflow/publications.jsonl", '{"document":"docs/research/002-research-y.md"}\n');
     write("docs/research/002-research-y.md", "# Research 002 — y\n");
-    accepted(ledger, "docs/research/002-research-y.md");
-    write(".workflow/otro.json", "{}\n");
-    expect(warned("DELIVERABLE_OUTSIDE_DOCS", ".workflow/otro.json")).toContain("fuera de");
-    rmSync(join(hub.root, ledger));
-    expect(warned("DELIVERABLE_REMOVAL", ledger)).toContain(ledger);
+    accepted("docs/research/002-research-y.md");
+    expect(warned("DELIVERABLE_OUTSIDE_DOCS", ".workflow/publications.jsonl")).toContain(
+      "fuera de",
+    );
   });
 
   it("un commit de spec o plan se acepta igual que antes", () => {

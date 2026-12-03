@@ -3,7 +3,6 @@ import { readdir, rename } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { hubKey } from "../domain/isolation-unit.js";
-import { custodyCompleteness, sealCustody } from "../domain/session/custody.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import { isAgentWorkflowRoot } from "../runtime/agent-workflow-marker.js";
 import { repositoryRoot } from "../runtime/hub-resolution.js";
@@ -11,8 +10,6 @@ import { type HubLocalConfig, readHubLocalConfig } from "./hub-local-config.js";
 import { declaringHubs, registerHub } from "./hub-registry.js";
 import { readHubBlock } from "./parsers/hub-block.js";
 import { PathsService } from "./paths-service.js";
-import { readCustody, writeCustody } from "./session-custody-service.js";
-import { listSessionFolders } from "./session-resolver.js";
 import { hubUnitPaths } from "./unit-membership.js";
 
 const git = promisify(execFile);
@@ -48,15 +45,13 @@ export async function moveHub(
 ): Promise<HubMoveResult> {
   const root = paths.hubDir();
   const home = dirname(paths.userRoot());
-  if (!(await fs.exists(paths.cwdMarkerFile())) && !(await fs.exists(paths.cwdSessionsDir()))) {
+  if (!(await fs.exists(paths.cwdMarkerFile()))) {
     throw new Error(`${root} no es un hub materializado`);
   }
   const next = options.repair ? root : resolve(root, "..", options.destination ?? "");
   await validateMoveDestination(fs, paths, options, root, home, next);
-  const sessions = await listSessionFolders(fs, paths.cwdSessionsDir());
-  const candidates = await previousHubRoots(fs, sessions);
-  // Legacy or empty hubs have no subject path from which to infer the old root.
-  const inferredRoot = inferMoveOrigin(options, candidates, root);
+  // Repair has nothing on disk to infer the old root from: --from names it.
+  const inferredRoot = options.repair ? (options.from ?? null) : root;
   const changes: string[] = [];
   const warnings: string[] = [];
   const local = await readHubLocalConfig(fs, paths.cwdLocalConfigFile());
@@ -73,7 +68,7 @@ export async function moveHub(
     await renameHubRoot(root, next, options.renameHub ?? rename);
   }
   if (options.dryRun) {
-    return previewHubMove(fs, sessions, root, oldRoot, next, options.repair, changes, warnings);
+    return previewHubMove(fs, root, oldRoot, next, options.repair, changes, warnings);
   }
 
   return finishHubMove(fs, paths, home, oldRoot, next, options.repair, changes, warnings);
@@ -117,20 +112,6 @@ async function validateMoveDestination(
   ) {
     throw new Error(`El destino ${next} está dentro de una fuente declarada.`);
   }
-}
-
-async function previousHubRoots(
-  fs: FileSystemPort,
-  sessions: Awaited<ReturnType<typeof listSessionFolders>>,
-): Promise<Set<string>> {
-  const candidates = new Set<string>();
-  for (const folder of sessions) {
-    const read = await readCustody(fs, folder.path);
-    if (read.status === "present" && read.custody.subject_path.endsWith(`/${folder.name}`)) {
-      candidates.add(dirname(dirname(dirname(read.custody.subject_path))));
-    }
-  }
-  return candidates;
 }
 
 async function fixExternalSourcePaths(
@@ -178,7 +159,6 @@ async function renameHubRoot(root: string, next: string, renameHub: typeof renam
 
 async function previewHubMove(
   fs: FileSystemPort,
-  sessions: Awaited<ReturnType<typeof listSessionFolders>>,
   root: string,
   oldRoot: string,
   next: string,
@@ -187,13 +167,6 @@ async function previewHubMove(
   warnings: string[],
 ): Promise<HubMoveResult> {
   changes.push(`local.json: clave anterior ${hubKey(oldRoot)}`);
-  for (const session of sessions) {
-    const custody = await readCustody(fs, session.path);
-    if (custody.status === "present" && custodyCompleteness(custody.custody).complete)
-      changes.push(`custodia ${session.name}`);
-    else if (custody.status === "unreadable" || custody.status === "present")
-      warnings.push(`Custodia ${session.name} ilegible o editada: no se re-sella.`);
-  }
   for (const file of [
     join(root, ".claude", "settings.local.json"),
     join(root, ".codex", "config.toml"),
@@ -221,49 +194,6 @@ async function recoverExternalSources(
     if (!within(oldRoot, original) && (await fs.exists(original))) {
       config.sources[source.alias] = original;
       changes.push(`fuente relativa externa ${source.alias} recuperada desde ${oldRoot}`);
-    }
-  }
-}
-
-async function relocateSessionCustody(
-  fs: FileSystemPort,
-  newPaths: PathsService,
-  oldRoot: string,
-  next: string,
-  changes: string[],
-  warnings: string[],
-): Promise<void> {
-  for (const folder of await listSessionFolders(fs, newPaths.cwdSessionsDir())) {
-    const read = await readCustody(fs, folder.path);
-    if (read.status === "absent") continue;
-    if (read.status === "unreadable" || !custodyCompleteness(read.custody).complete) {
-      warnings.push(`Custodia ${folder.name} ilegible o editada: no se re-sella.`);
-      continue;
-    }
-    const prior = read.custody;
-    const subject = relocate(prior.subject_path, oldRoot, next);
-    const sources = prior.sources.map((source) => ({
-      ...source,
-      path: relocate(source.path, oldRoot, next),
-    }));
-    if (
-      subject !== prior.subject_path ||
-      sources.some((source, i) => source.path !== prior.sources[i]?.path)
-    ) {
-      await writeCustody(
-        fs,
-        folder.path,
-        sealCustody({
-          subject: prior.subject,
-          subjectPath: subject,
-          parents: prior.parents,
-          created: prior.created,
-          artifacts: prior.artifacts,
-          sources,
-          effects: prior.effects,
-        }),
-      );
-      changes.push(`custodia ${folder.name}`);
     }
   }
 }
@@ -367,8 +297,6 @@ async function finishHubMove(
   await fs.writeText(newPaths.cwdLocalConfigFile(), `${JSON.stringify(fixed.config, null, 2)}\n`);
   changes.push("rutas locales y claves anteriores");
 
-  await relocateSessionCustody(fs, newPaths, oldRoot, next, changes, warnings);
-
   await relocateHostPaths(fs, oldRoot, next, changes);
 
   await repairUnitLinks(fs, newPaths, next, changes, warnings);
@@ -400,15 +328,4 @@ async function rejectActiveMoveLock(fs: FileSystemPort, paths: PathsService): Pr
       if (error instanceof Error && error.message.includes("candado")) throw error;
     }
   }
-}
-
-function inferMoveOrigin(
-  options: MoveOptions,
-  candidates: Set<string>,
-  root: string,
-): string | null | undefined {
-  const inferredRoot = options.repair
-    ? (options.from ?? (candidates.size === 1 ? [...candidates][0] : null))
-    : root;
-  return inferredRoot;
 }

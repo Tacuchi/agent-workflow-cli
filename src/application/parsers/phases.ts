@@ -1,4 +1,4 @@
-import { type TestFailure, isTestFailure } from "../../domain/flow/test-run-evidence.js";
+import { type TestFailure, isTestFailure } from "../../domain/plan-run-shapes.js";
 import { canonicalEol } from "../../domain/proposal.js";
 import { type MarkdownHeading, scanMarkdown } from "../markdown.js";
 import { parsePlanSourceBoundary } from "../source-boundary-policy.js";

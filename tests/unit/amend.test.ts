@@ -1,13 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  amendDocument,
-  amendmentLedgerPath,
-  amendmentsOf,
-  revertAmendment,
-} from "../../src/application/amend-service.js";
+import { amendDocument } from "../../src/application/amend-service.js";
 import { functionalSpecDigest } from "../../src/application/parsers/spec-functional.js";
 import { PathsService } from "../../src/application/paths-service.js";
 import { amendCommand } from "../../src/cli/commands/amend.js";
@@ -22,10 +17,11 @@ import { NodeFileSystem } from "../helpers/real-fs.js";
  * La vía directa: corregir la REDACCIÓN de un documento cerrado en un solo acto.
  *
  * Lo que estas pruebas fijan no es que escriba, sino DÓNDE está la línea. Una
- * frase se corrige y queda constancia con su preimagen exacta; lo que mueve el
- * contrato se rechaza y nombra el refinamiento, comprobado con lo que el checkout
- * ya sabe calcular; la reversión devuelve los bytes originales; y un documento
- * que se movió entre la lectura y la escritura detiene el acto sin escribir.
+ * frase se corrige y el acto sólo toca el documento (git es quien guarda la
+ * corrección y su reversión); lo que mueve el contrato se rechaza y nombra el
+ * refinamiento, comprobado con lo que el checkout ya sabe calcular; y un
+ * documento que se movió entre la lectura y la escritura detiene el acto sin
+ * escribir.
  */
 
 const fs = new NodeFileSystem();
@@ -123,6 +119,12 @@ describe("aw amend — la corrección directa de una redacción cerrada", () => 
   });
 
   const read = (relative: string): Promise<string> => readFile(join(workdir, relative), "utf8");
+  /** Every file under the hub, relative: a correction must leave nothing beside the document. */
+  const files = async (): Promise<string[]> =>
+    (await readdir(workdir, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name).slice(workdir.length + 1))
+      .sort();
 
   it.each([
     {
@@ -182,7 +184,6 @@ describe("aw amend — la corrección directa de una redacción cerrada", () => 
     });
     expect(await read(PLAN)).toBe(planText);
     expect(await read(SPEC)).toBe(specText);
-    expect(await fs.exists(amendmentLedgerPath(paths))).toBe(false);
     expect(await fs.exists(paths.cwdRoot())).toBe(false);
   });
 
@@ -206,10 +207,10 @@ describe("aw amend — la corrección directa de una redacción cerrada", () => 
       action: `/w:${kind}-refine ${target}`,
     });
     expect(await read(target)).toBe(text);
-    expect(await fs.exists(amendmentLedgerPath(paths))).toBe(false);
+    expect(await fs.exists(paths.cwdRoot())).toBe(false);
   });
 
-  it("corrige una frase de la prosa y deja constancia con su preimagen exacta", async () => {
+  it("corrige una frase de la prosa y no escribe ningún registro al lado", async () => {
     const applied = await amendDocument(fs, env, paths, {
       target: PLAN,
       from: "se conserba como compatibilidad",
@@ -221,23 +222,17 @@ describe("aw amend — la corrección directa de una redacción cerrada", () => 
 
     expect(await read(PLAN)).toContain("se conserva como compatibilidad");
     expect(applied.written).toEqual([PLAN]);
-
-    const events = await amendmentsOf(fs, paths, PLAN);
-    expect(events).toHaveLength(1);
-    const event = events[0];
-    expect(event).toMatchObject({ version: 1, event: "amended" });
-    expect(event?.amendment).toMatchObject({
+    expect(applied.amendment).toMatchObject({
       document: PLAN,
       // El origen es lo que la distingue de un cambio nacido de un refinamiento.
       origin: "direct",
       from: "se conserba como compatibilidad",
       to: "se conserva como compatibilidad",
     });
-    expect(event?.amendment.declaration).toContain("error de tipeo");
-    expect(event?.amendment.before_digest).not.toBe(event?.amendment.after_digest);
-    // Una línea por registro, append-only: la forma que el registro de reservas ya usa.
-    const ledger = await readFile(amendmentLedgerPath(paths), "utf8");
-    expect(ledger.trimEnd().split("\n")).toHaveLength(1);
+    expect(applied.amendment.declaration).toContain("error de tipeo");
+    expect(applied.amendment.before_digest).not.toBe(applied.amendment.after_digest);
+    // Git guarda la corrección: el acto no deja ningún registro propio en el hub.
+    expect(await files()).toEqual([PLAN, SPEC].sort());
   });
 
   it("sin declaración no escribe nada: lo que se registra es lo que se declaró", async () => {
@@ -265,10 +260,10 @@ describe("aw amend — la corrección directa de una redacción cerrada", () => 
     expect(refused.failure.action).toContain("/w:spec-refine");
     // Nada se escribió, y la declaración no alcanzó para pasar.
     expect(await read(SPEC)).toBe(specText);
-    expect(await amendmentsOf(fs, paths, SPEC)).toEqual([]);
+    expect(await files()).toEqual([PLAN, SPEC].sort());
   });
 
-  it("reemplaza una spec draft, refining o ready-for-plan sin mover su contrato y lo registra", async () => {
+  it("reemplaza una spec draft, refining o ready-for-plan sin mover su contrato", async () => {
     for (const status of ["draft", "refining", "ready-for-plan"]) {
       const original = specText.replace("ready-for-plan", status);
       await writeFile(join(workdir, SPEC), original, "utf8");
@@ -282,9 +277,7 @@ describe("aw amend — la corrección directa de una redacción cerrada", () => 
       expect(await read(SPEC)).toContain("status: superseded\nsuperseded_by:");
       expect(functionalSpecDigest(await read(SPEC))).toBe(functionalSpecDigest(original));
     }
-    expect(
-      (await amendmentsOf(fs, paths, SPEC)).filter((event) => event.event === "amended"),
-    ).toHaveLength(3);
+    expect(await files()).toEqual([PLAN, SPEC].sort());
   });
 
   it("una draft no puede pasar por amend cambiando el contrato junto con el estado", async () => {
@@ -375,31 +368,19 @@ describe("aw amend — la corrección directa de una redacción cerrada", () => 
     },
   );
 
-  it("la reversión devuelve los bytes exactos y queda como su propio evento", async () => {
-    const original = await read(PLAN);
-    const applied = await amendDocument(fs, env, paths, {
-      target: PLAN,
-      from: "se conserba como compatibilidad",
-      to: "se conserva como compatibilidad",
-      declaration: "error de tipeo",
-    });
-    if (applied.status === "failed") throw new Error("esperaba corregir");
-    expect(await read(PLAN)).not.toBe(original);
-
-    const reverted = await revertAmendment(fs, env, paths, applied.amendment.id);
-    if (reverted.status === "failed")
-      throw new Error(`esperaba revertir: ${reverted.failure.code}`);
-
-    // Ida y vuelta: los bytes originales, no una reconstrucción parecida.
-    expect(await read(PLAN)).toBe(original);
-    const events = await amendmentsOf(fs, paths, PLAN);
-    expect(events.map((event) => event.event)).toEqual(["amended", "reverted"]);
-    expect(events[1]?.cause).toContain(applied.amendment.id);
-
-    // Y no se revierte dos veces la misma corrección.
-    const again = await revertAmendment(fs, env, paths, applied.amendment.id);
-    if (again.status !== "failed") throw new Error("esperaba un rechazo");
-    expect(again.failure.code).toBe("AMEND_RECORD_UNKNOWN");
+  it.each([
+    ["revert", "abc123", "git revert"],
+    ["list", PLAN, "git log -p"],
+  ])("`amend %s` ya no lee un registro: orienta a git sin escribir", async (verb, arg, route) => {
+    const result = await amendCommand.execute(parseArgv(["amend", verb, arg]), {
+      fs,
+      env,
+      paths,
+    } as Parameters<typeof amendCommand.execute>[1]);
+    expect(result.ok).toBe(false);
+    expect(result.error?.code).toBe("RENAMED");
+    expect(JSON.stringify(result)).toContain(route);
+    expect(await files()).toEqual([PLAN, SPEC].sort());
   });
 
   it("un documento movido entre la lectura y la escritura detiene el acto sin escribir", async () => {
@@ -419,7 +400,7 @@ describe("aw amend — la corrección directa de una redacción cerrada", () => 
     expect(refused.failure.code).toBe("PROPOSAL_BASE_STALE");
     // Lo que quedó en disco es lo que escribió el otro, sin la corrección encima.
     expect(await read(PLAN)).toBe(moved);
-    expect(await amendmentsOf(fs, paths, PLAN)).toEqual([]);
+    expect(await files()).toEqual([PLAN, SPEC].sort());
   });
 
   it("el comando está registrado, en su grupo, y sus dos proyecciones dicen lo mismo", async () => {
@@ -456,7 +437,7 @@ describe("aw amend — la corrección directa de una redacción cerrada", () => 
     expect(human).toContain(result.data.amendment.id);
     expect(human).toContain(PLAN);
     expect(human).toContain(result.data.amendment.declaration);
-    expect(human).toContain(`aw amend revert ${result.data.amendment.id}`);
+    expect(human).toContain("git revert");
   });
 
   it("un fragmento que aparece dos veces no se corrige a ciegas", async () => {

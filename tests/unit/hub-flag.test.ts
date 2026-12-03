@@ -43,10 +43,11 @@ it("--hub nombra la raíz exacta desde otro cwd y rechaza una subcarpeta", () =>
   const legacy = join(root, "legacy");
   mkdirSync(join(legacy, ".workflow", "sessions"), { recursive: true });
   writeFileSync(join(legacy, ".workflow", "HISTORY.md"), "# Historia\n");
-  // 31.0.0 (spec 066, AC-19): a session-model hub is named and refused until migrated.
-  const refused = run(legacy);
-  expect(refused.status).not.toBe(0);
-  expect(refused.stdout + refused.stderr).toContain("HUB_MIGRATION_REQUIRED");
+  // A session-model hub still answers; the warning names the one-time cleanup.
+  const legacyRun = run(legacy);
+  expect(legacyRun.status, legacyRun.stdout + legacyRun.stderr).toBe(0);
+  expect(legacyRun.stdout).toContain("HUB_SESSION_LEFTOVERS");
+  expect(legacyRun.stdout).toContain("aw hub-migrate --documents");
   const fresh = join(root, "nuevo");
   mkdirSync(fresh);
   expect(run(fresh).status).toBe(0);

@@ -5,12 +5,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { NodeFileSystem } from "../../src/adapters/node-file-system.js";
 import {
   appendDocBranch,
-  documentOfSession,
   readDocBranches,
   resolveDocBranch,
 } from "../../src/application/doc-branch-ledger.js";
 import { PathsService } from "../../src/application/paths-service.js";
-import { sealCustody } from "../../src/domain/session/custody.js";
 import { normalizeNamespace } from "../../src/runtime/namespace.js";
 
 describe("ramas por documento y linaje", () => {
@@ -98,33 +96,5 @@ describe("ramas por documento y linaje", () => {
     expect(
       (await resolveDocBranch(fs, paths, source, block as never, { status: "none" }, read)).origin,
     ).toBe("registered");
-  });
-
-  it("la custodia identifica al quick, distingue la sesión sin documento e informa la ilegible", async () => {
-    const { paths } = fixture();
-    const quick = "103-tarea-quick";
-    const plain = "104-tarea-plan-exec";
-    for (const session of [quick, plain]) {
-      const dir = join(paths.cwdSessionsDir(), session);
-      mkdirSync(dir);
-      writeFileSync(
-        join(dir, ".custody.json"),
-        JSON.stringify(
-          sealCustody({
-            subject: { kind: "session", key: session },
-            subjectPath: dir,
-            created: "2026-09-27",
-            parents: [],
-          }),
-        ),
-      );
-    }
-    expect(await documentOfSession(fs, paths, quick)).toMatchObject({
-      status: "resolved",
-      doc: { kind: "quick", key: quick },
-    });
-    expect(await documentOfSession(fs, paths, plain)).toEqual({ status: "none" });
-    writeFileSync(join(paths.cwdSessionsDir(), plain, ".custody.json"), "{bad");
-    expect(await documentOfSession(fs, paths, plain)).toMatchObject({ status: "unreadable" });
   });
 });

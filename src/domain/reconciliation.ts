@@ -128,23 +128,6 @@ export function reconciliationOf(
   return { pending, handoffs, closable: pending.length === 0 };
 }
 
-/** The run that holds a plan, as much of it as an exit needs in order to name it. */
-export interface HoldingRunRef {
-  session: string;
-  /** The command that continues THAT run. Quoted, never paraphrased. */
-  command: string;
-  /**
-   * WHY it counts as holding the plan, in the reading's own words.
-   *
-   * Quoted rather than paraphrased, because the three readings are not the same
-   * claim: one run really has this plan in its scope, another has a state nobody
-   * can read, a third has not fixed its plan yet. Writing "tiene la corrida
-   * abierta sobre este plan" over the last two would assert something the
-   * reading deliberately refused to assert.
-   */
-  why: string;
-}
-
 /** The live facts an exit is named from — none of them derived twice. */
 export interface ExitContext {
   /** The plan document, named the way every surface names it. */
@@ -154,8 +137,6 @@ export interface ExitContext {
    * closure. Derived from the document rather than from any note.
    */
   current_point: string;
-  /** The session whose live run holds this plan, or `null` when none does. */
-  run: HoldingRunRef | null;
 }
 
 /**
@@ -256,19 +237,12 @@ function named(obligation: PendingObligation, total: number): string {
 
 function compensationExit(owed: string, context: ExitContext): ObligationExit {
   const settle = `aw settle prepare ${context.plan}`;
-  const run = context.run;
   return {
     kind: "compensation",
     owed,
     point: context.current_point,
-    command: run === null ? settle : run.command,
-    // With a run open the settlement rows are inside it, and the hedge is not
-    // padding: the cursor only ever grows, so a run already past them cannot go
-    // back — and for that one the exit is the command, once its journey ends.
-    action:
-      run === null
-        ? `no hay corrida abierta sobre '${context.plan}': leé y declará el saldo con '${settle}', y aplicalo con el digest que devuelve`
-        : `la sesión ${run.session} ${run.why}, y la frontera de saldo de una corrida es donde se declara la evidencia: si todavía no la pasó, seguila con '${run.command}'; si ya la pasó, la salida es '${settle}' cuando el recorrido termine`,
+    command: settle,
+    action: `no hay corrida abierta sobre '${context.plan}': leé y declará el saldo con '${settle}', y aplicalo con el digest que devuelve`,
     headline: `COMPENSACIÓN VIGENTE por ${owed}: retomá en ${context.current_point}, ni ejecutable ni cerrable tal cual`,
   };
 }
@@ -285,33 +259,24 @@ function compensationExit(owed: string, context: ExitContext): ObligationExit {
  */
 function unreadableExit(owed: string, repair: string, context: ExitContext): ObligationExit {
   const settle = `aw settle prepare ${context.plan}`;
-  const run = context.run;
   return {
     kind: "compensation",
     owed,
     point: context.current_point,
-    command: run === null ? settle : run.command,
-    action: `${repair}. Después de eso el linaje vuelve a leerse${
-      run === null
-        ? `, y la salida es '${settle}'`
-        : `, y la sesión ${run.session} —que ${run.why}— sigue con '${run.command}'`
-    }`,
+    command: settle,
+    action: `${repair}. Después de eso el linaje vuelve a leerse, y la salida es '${settle}'`,
     headline: `LINAJE ILEGIBLE por ${owed} — ${repair}: ni ejecutable ni cerrable tal cual`,
   };
 }
 
 function handoffExit(owed: string, context: ExitContext): ObligationExit {
   const settle = `aw settle prepare ${context.plan}`;
-  const run = context.run;
   return {
     kind: "handoff",
     owed,
     point: context.current_point,
-    command: run === null ? settle : run.command,
-    action:
-      run === null
-        ? `el traspaso no bloquea nada: reconocelo con '${settle}', y saldalo ahí mismo cuando el trabajo de afuera esté hecho`
-        : `el traspaso no bloquea nada: la sesión ${run.session} ${run.why}, así que lo ve en la frontera de saldo de esa corrida; fuera de una corrida se reconoce con '${settle}'`,
+    command: settle,
+    action: `el traspaso no bloquea nada: reconocelo con '${settle}', y saldalo ahí mismo cuando el trabajo de afuera esté hecho`,
     headline: `TRASPASO VIGENTE por ${owed}: es trabajo de afuera y no bloquea el cierre; el plan está en ${context.current_point}`,
   };
 }

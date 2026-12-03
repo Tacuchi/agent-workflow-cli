@@ -1,23 +1,15 @@
 /**
- * `aw settle`: saldar las obligaciones de un plan que ya no tiene recorrido abierto.
+ * `aw settle`: saldar las obligaciones de un plan.
  *
- * The closure of a `plan-exec` run settles its own obligations, and that is the
- * ordinary path. This is the other half: a plan blocked TODAY, in a hub
- * where the run that created the obligation closed months ago. Before this, the
- * only way out was writing `docs/decisions/` by hand — the exact surgery the
- * scaffolding exists to make unnecessary.
+ * A decision note can leave a plan owing compensatory work or a handoff. This
+ * is the way out without writing `docs/decisions/` by hand.
  *
- * CROSS-CUTTING, like `reseal` and the retirement pair: it opens no flow and
- * creates no session. And it has `reseal`'s two steps for `reseal`'s reason —
+ * CROSS-CUTTING, like `reseal` and `discard`. And it has `reseal`'s two steps for `reseal`'s reason —
  * a person ASSERTS something between them: that the compensatory work was done,
  * or that it was somebody else's all along. `prepare` shows what each settlement
  * would publish and the digest that authorizes it; `apply` re-derives everything
  * from the live hub, demands that digest back, and publishes under the
  * lock. Two steps, and never one more: `list` is the same reading without a seal.
- *
- * What it never does is compete with a run. A `plan-exec` run holding this plan
- * owns its closure, and settling underneath it would publish a note the run's
- * own boundary is about to derive. So the command refuses and names the run.
  */
 
 import { basename, join } from "node:path";
@@ -40,7 +32,6 @@ import { type PathsService, resolveHubRoot } from "./paths-service.js";
 import { currentResumePoint } from "./plan-current-point.js";
 import { settlePlanExecObligations } from "./plan-exec-decision-service.js";
 import { locatePlanDocument } from "./plan-locator.js";
-import { holdingRunOf, readHoldingRuns } from "./plan-open-run.js";
 import { semanticDigest } from "./semantic-operation/protocol.js";
 
 /**
@@ -58,7 +49,6 @@ export type SettleCode =
   | "SETTLE_PLAN_ABSENT"
   | "SETTLE_PLAN_LINEAGE_UNDECLARED"
   | "SETTLE_SPEC_UNREADABLE"
-  | "SETTLE_RUN_OPEN"
   | "SETTLE_OBLIGATION_UNKNOWN"
   | "SETTLE_DECLARATION_INVALID"
   | "SETTLE_APPROVAL_MISMATCH";
@@ -193,17 +183,6 @@ export async function prepareSettle(
   const read = await readLineage(fs, env, paths, target);
   if ("failure" in read) return read;
   const { listing, chain, baseline, planText } = read;
-
-  // La misma lectura que el tablero proyecta: si dos superficies contestaran por
-  // su cuenta «hay una corrida sobre este plan», una de las dos se equivocaría.
-  const open = holdingRunOf(await readHoldingRuns(fs, paths), listing.plan);
-  if (open !== null) {
-    return fail(
-      "SETTLE_RUN_OPEN",
-      `la sesión ${open.session} ${open.why}`,
-      `seguí esa corrida con '${open.command}'; 'aw settle' es la salida cuando NO hay recorrido abierto`,
-    );
-  }
 
   const declared = parseDeclarations(declarations, listing);
   if ("failure" in declared) return declared;
@@ -382,8 +361,7 @@ async function readLineage(
   // THE CHAIN IS PER SPEC, AND A SPEC MAY HAVE SEVERAL PLANS. So the obligations
   // of this plan are the ones whose note pinned THIS plan, and nobody else's.
   // Without the filter, naming any plan of the lineage settled its siblings'
-  // obligations — under a live run holding one of them, because the open-run
-  // guard only ever compares the plan that was named — and it read their class
+  // obligations, and it read their class
   // against a handoff section they never had.
   const mine = new Set(
     chain.read.index.notes

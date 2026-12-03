@@ -2,16 +2,13 @@ import { dirname } from "node:path";
 import type { EnvPort } from "../ports/env.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import type { GitPort } from "../ports/git.js";
-import { documentOfSession, readDocBranches, resolveDocBranch } from "./doc-branch-ledger.js";
+import { readDocBranches, resolveDocBranch } from "./doc-branch-ledger.js";
 import { declaringHubs } from "./hub-registry.js";
 import { type HubFuente, readHubBlock, requireSourcePath } from "./parsers/hub-block.js";
 import type { PathsService } from "./paths-service.js";
 import { relpath } from "./paths.js";
-import { resolveSessionTarget } from "./session-resolver.js";
 
 export interface SourcesInput {
-  sessionCode?: string;
-  contextId?: string;
   scope?: string[];
   skipGit?: boolean;
   verbose?: boolean;
@@ -75,28 +72,9 @@ export async function runSources(
   const sources = input.scope
     ? block.fuentes.filter((s) => input.scope?.includes(s.alias))
     : block.fuentes;
-  // Expected work branch comes from hub block working_branches per source;
-  // decoupled from sessions/flow.
+  // Expected work branch comes from hub block working_branches per source.
   const workingBranches = block.working_branches;
-  const resolution = await resolveSessionTarget(fs, paths, {
-    intent: "read",
-    bind: false,
-    ...(input.sessionCode ? { code: input.sessionCode } : {}),
-    ...(input.contextId ? { contextId: input.contextId } : {}),
-  });
-  if (input.sessionCode !== undefined && resolution?.outcome !== "resolved") {
-    return {
-      sources: [],
-      working_branches_from_status: workingBranches,
-      cross_source_consistent: false,
-      divergent_sources: [],
-      error: resolution?.message ?? "sesión no resuelta",
-    };
-  }
-  const document =
-    resolution?.outcome === "resolved"
-      ? await documentOfSession(fs, paths, resolution.session.folder)
-      : { status: "none" as const };
+  const document = { status: "none" as const };
   const ledger = await readDocBranches(fs, paths);
 
   const enriched: EnrichedSource[] = [];
@@ -165,10 +143,8 @@ export async function runSources(
   };
 
   if (verbose) {
-    payload.session_code = input.sessionCode ?? "";
+    payload.session_code = "";
     payload.scope = input.scope ?? null;
-  } else if (input.sessionCode !== undefined) {
-    payload.session_code = input.sessionCode;
   }
   return payload;
 }

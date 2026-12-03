@@ -3,7 +3,6 @@ import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { DESCRIPTION_MAX } from "../../src/application/plugin-doctor/skills.js";
 import { SKILL_DIR_NAME, splitCommandDoc } from "../../src/application/self/install-skill.js";
-import { decisionsOfScope } from "../../src/domain/flow/authority.js";
 import { parseSkillFrontmatter } from "../../src/domain/skill-frontmatter.js";
 import { cliDocsFolders } from "../helpers/docs-folders.js";
 
@@ -165,23 +164,6 @@ describe("QUICK escalation contract — quick-loop ↔ spec-refine-loop ↔ spec
   it("the escalation targets exist on disk (anti-rename guard)", async () => {
     await expect(readSurface("loops/spec-refine-loop/LOOP.md")).resolves.toBeTruthy();
     await expect(readSurface("commands/spec-new.md")).resolves.toBeTruthy();
-  });
-
-  it("the size gate runs BEFORE the quick session is created (journey order)", async () => {
-    // The order used to be pinned as two strings in the Sequence block. The QUICK
-    // cutover moved the rule into the registry, so the invariant is asserted where
-    // it now decides: an escalated quick must never have created a session, and
-    // that is only true while these rows come first in the journey.
-    const ids = decisionsOfScope("quick").map((decision) => decision.id);
-    const gate = ids.indexOf("quick.entry-size-gate");
-    const choice = ids.indexOf("quick.gate-choice");
-    const create = ids.indexOf("quick.session-create");
-    expect(gate).toBeGreaterThan(-1);
-    expect(choice).toBeGreaterThan(gate);
-    expect(create).toBeGreaterThan(choice);
-    // And the document no longer re-states the threshold it handed over.
-    const quick = await readSurface(QUICK_LOOP);
-    expect(quick).not.toContain("≥2 of:");
   });
 
   it("spec-refine-loop declares the quick escalation as a second Started-by path", async () => {

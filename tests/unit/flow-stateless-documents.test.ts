@@ -216,12 +216,12 @@ describe("flujos de documento sin sesión", () => {
     expect(codes(read.json)).toEqual(["DOC_FLOW_PLAN_NOT_REFINABLE"]);
   });
 
-  it("un plan del modelo de sesiones no se refina: se pide migrar el hub", () => {
+  it("un plan con estado del modelo de sesiones se lee igual, con el aviso que lo normaliza", () => {
     const path = "docs/plans/007-plan-viejo.md";
     writeFileSync(join(hub.root, path), "# Plan 007 — viejo\n\n> Estado: open\n\n## Tasks\n");
     const read = hub.aw(["flow", "read", "--flow", "plan-refine", "--doc", path]);
-    expect(read.status).toBe(1);
-    expect((read.json.error as { code: string }).code).toBe("HUB_MIGRATION_REQUIRED");
-    expect(JSON.stringify(read.json)).toContain("aw hub-migrate");
+    expect(read.status, JSON.stringify(read.json)).toBe(0);
+    expect(codes(read.json)).toEqual(["PLAN_STATE_UNMIGRATED"]);
+    expect(JSON.stringify(read.json)).toContain("aw hub-migrate --documents");
   });
 });

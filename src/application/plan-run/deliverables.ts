@@ -33,13 +33,9 @@ const EDITABLE_HUB_FILES: ReadonlySet<string> = new Set(["README.md", "AGENTS.md
 /** Every hub path a commit carries that is not in `docs/`, nor a removal the order expects. */
 export function deliverableViolations(
   changes: readonly { path: string; change: PathChange }[],
-  records: ReadonlySet<string> = new Set(),
 ): DeliverableViolation[] {
   const out: DeliverableViolation[] = [];
   for (const { path, change } of changes) {
-    // The hub's own records (the publications ledger) travel with the act that
-    // appended to them; they are added to, never taken away.
-    if (records.has(path) && change !== "removed") continue;
     const reason = violation(path, change);
     if (reason !== null)
       out.push({ path, kind: change === "removed" ? "removal" : "outside", reason });

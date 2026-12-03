@@ -6,11 +6,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { GitCliAdapter } from "../../src/adapters/git-cli.js";
 import { NodeFileSystem } from "../../src/adapters/node-file-system.js";
 import { NodeProcess } from "../../src/adapters/node-process.js";
-import { appendDocBranch } from "../../src/application/doc-branch-ledger.js";
 import { PathsService } from "../../src/application/paths-service.js";
 import { renderHubBlock } from "../../src/application/render/hub-block.js";
 import { runSources } from "../../src/application/sources-service.js";
-import { sealCustody } from "../../src/domain/session/custody.js";
 import { normalizeNamespace } from "../../src/runtime/namespace.js";
 import { FakeEnv } from "../helpers/fake-env.js";
 
@@ -41,22 +39,6 @@ describe("aw sources por rama esperada", () => {
       execFileSync("git", ["add", "README"], { cwd: source.path });
       execFileSync("git", ["commit", "-qm", "base"], { cwd: source.path });
     }
-    mkdirSync(paths.cwdSessionsDir(), { recursive: true });
-    const session = "103-plan-plan-exec";
-    const dir = join(paths.cwdSessionsDir(), session);
-    mkdirSync(dir);
-    writeFileSync(join(dir, "SESSION.md"), "# SESSION\n");
-    writeFileSync(
-      join(dir, ".custody.json"),
-      JSON.stringify(
-        sealCustody({
-          subject: { kind: "session", key: session },
-          subjectPath: dir,
-          created: "2026-09-27",
-          parents: [{ kind: "plan", key: "067" }],
-        }),
-      ),
-    );
     mkdirSync(join(root, "docs", "plans"), { recursive: true });
     writeFileSync(join(root, "docs", "plans", "067-plan-fixture.md"), "# Plan\n");
     writeFileSync(
@@ -71,32 +53,22 @@ describe("aw sources por rama esperada", () => {
         markers: paths.blockMarkers(),
       }),
     );
-    execFileSync("git", ["branch", "feature/plan", "main"], { cwd: first.path });
-    execFileSync("git", ["checkout", "-q", "feature/plan"], { cwd: first.path });
-    await appendDocBranch(fs, paths, {
-      version: 1,
-      at: new Date().toISOString(),
-      doc: { kind: "plan", key: "067" },
-      source: "uno",
-      branch: "feature/plan",
-      by: session,
-      outcome: "existing",
-    });
     const deps = [fs, new FakeEnv(root), git, paths] as const;
-    const matching = await runSources(...deps, { sessionCode: "103", verbose: true });
+    const matching = await runSources(...deps, { verbose: true });
     expect(matching.cross_source_consistent).toBe(true);
     expect(
       matching.sources.map((s) => [s.expected_work_branch, s.expected_origin, s.match]),
     ).toEqual([
-      ["feature/plan", "own", true],
+      ["main", "registered", true],
       ["main", "registered", true],
     ]);
-    execFileSync("git", ["checkout", "-q", "main"], { cwd: first.path });
-    const divergent = await runSources(...deps, { sessionCode: "103" });
+    execFileSync("git", ["checkout", "-q", "-b", "feature/plan"], { cwd: first.path });
+    const divergent = await runSources(...deps, {});
     expect(divergent.cross_source_consistent).toBe(false);
     expect(divergent.divergent_sources.map((s) => s.alias)).toEqual(["uno"]);
+    mkdirSync(paths.cwdRoot(), { recursive: true });
     await fs.appendText(join(paths.cwdRoot(), "doc-branches.jsonl"), "{broken\n");
-    const corrupt = await runSources(...deps, { sessionCode: "103" });
+    const corrupt = await runSources(...deps, {});
     expect(corrupt.doc_branch_unreadable).toBe(1);
     expect(corrupt.divergent_sources.map((s) => s.alias)).toEqual(["uno"]);
   });

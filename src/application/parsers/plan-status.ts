@@ -1,4 +1,4 @@
-import type { AssuranceStatus } from "../../domain/flow/route.js";
+import type { AssuranceStatus } from "../../domain/plan-run-shapes.js";
 import { scanMarkdown } from "../markdown.js";
 
 /** The single plan state field (spec 066, ID01): one exact value, no suffixes. */

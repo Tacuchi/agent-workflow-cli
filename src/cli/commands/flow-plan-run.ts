@@ -19,7 +19,6 @@ import {
   planUnit,
   quickUnit,
 } from "../../application/plan-run/units.js";
-import { publicationsLedgerHubPath } from "../../application/publications-ledger.js";
 import { hubKey, unitsRoot } from "../../domain/isolation-unit.js";
 import type { CliWarning, CommandResult } from "../../domain/types.js";
 import type { GitPort } from "../../ports/git.js";
@@ -151,7 +150,7 @@ async function commitVerb(
   }
   const where =
     alias === "hub"
-      ? await hubWhere(ctx.git, root, paths, [publicationsLedgerHubPath(ctx.paths)])
+      ? await hubWhere(ctx.git, root, paths)
       : await sourceWhere(ctx, alias, repo, chosen);
   if (!where.ok) return fail(where.failure.code, where.failure.message, where.failure.action);
   const { checkout, prefix, warnings } = where.value;
@@ -181,12 +180,7 @@ type Where =
  * it is refused: it names a file that is not there. What the commit carries
  * outside `docs/` is a warning, and the commit carries it.
  */
-async function hubWhere(
-  git: GitPort,
-  root: string,
-  paths: readonly string[],
-  records: readonly string[],
-): Promise<Where> {
+async function hubWhere(git: GitPort, root: string, paths: readonly string[]): Promise<Where> {
   const prefix = (await git.repoPrefix(root)) ?? "";
   const prefixed = prefix === "" ? [] : paths.filter((path) => path.startsWith(prefix));
   if (prefixed.length > 0) {
@@ -201,10 +195,7 @@ async function hubWhere(
       `nombrá las rutas relativas al hub: ${prefixed.map((path) => `'${path.slice(prefix.length)}'`).join(", ")}`,
     );
   }
-  const violations = deliverableViolations(
-    await hubChanges(git, root, prefix, paths),
-    new Set(records),
-  );
+  const violations = deliverableViolations(await hubChanges(git, root, prefix, paths));
   const warnings = violations.map((item) => ({
     code: item.kind === "outside" ? "DELIVERABLE_OUTSIDE_DOCS" : "DELIVERABLE_REMOVAL",
     message: `${item.path}: ${item.reason}; el commit lo lleva igual`,

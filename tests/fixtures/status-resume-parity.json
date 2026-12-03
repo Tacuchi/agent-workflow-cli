@@ -1,0 +1,1636 @@
+{
+  "vacío": {
+    "status": {
+      "exit": 0,
+      "json": {
+        "hub": {
+          "name": "Hub de paridad.",
+          "root": "<base>/hub",
+          "path": "<base>/hub",
+          "mode": "configured",
+          "initialized": true
+        },
+        "last_activity": null,
+        "notices": [
+          {
+            "kind": "source-unreadable",
+            "message": "api: la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "next": "aw sources --verbose"
+          }
+        ],
+        "counts": {
+          "specs": 0,
+          "specs_refined": 0,
+          "plans": 0,
+          "sessions_active": 0,
+          "sessions_closed": 0,
+          "sessions_paused": 0,
+          "sessions_abandoned": 0,
+          "discarded": 0,
+          "terminal_events": 0,
+          "pending": 0
+        }
+      }
+    },
+    "status --detail": {
+      "exit": 0,
+      "json": {
+        "hub": {
+          "name": "Hub de paridad.",
+          "root": "<base>/hub",
+          "path": "<base>/hub",
+          "mode": "configured",
+          "initialized": true
+        },
+        "last_activity": null,
+        "specs": [],
+        "plans": [],
+        "sessions": {
+          "active": [],
+          "closed": [],
+          "paused": [],
+          "abandoned": []
+        },
+        "history_remote_rows": [],
+        "history_collisions": [],
+        "discarded": [],
+        "terminal_events": [],
+        "pending_retirements": [],
+        "reservations": [],
+        "pipeline": [],
+        "loose_sessions": [],
+        "orphan_units": [],
+        "unreadable_sources": [
+          {
+            "alias": "api",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "code": "SOURCE_PATH_MISSING"
+          }
+        ],
+        "counts": {
+          "specs": 0,
+          "specs_refined": 0,
+          "plans": 0,
+          "sessions_active": 0,
+          "sessions_closed": 0,
+          "sessions_paused": 0,
+          "sessions_abandoned": 0,
+          "discarded": 0,
+          "terminal_events": 0,
+          "pending": 0
+        }
+      }
+    },
+    "resume": {
+      "exit": 0,
+      "json": {
+        "status": "idle",
+        "action": "no hay trabajo pendiente: el pipeline está vacío",
+        "unreadable_sources": [
+          {
+            "alias": "api",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "code": "SOURCE_PATH_MISSING"
+          }
+        ]
+      }
+    }
+  },
+  "solo-specs": {
+    "status": {
+      "exit": 0,
+      "json": {
+        "hub": {
+          "name": "Hub de paridad.",
+          "root": "<base>/hub",
+          "path": "<base>/hub",
+          "mode": "configured",
+          "initialized": true
+        },
+        "last_activity": "<hoy>",
+        "pipeline": [
+          {
+            "kind": "spec-unrefined",
+            "priority": 1,
+            "file": "docs/specs/001-spec-primera.md",
+            "number": "001",
+            "slug": "primera",
+            "summary": "spec 001 — draft · 0 pregunta(s) abierta(s)",
+            "action": {
+              "kind": "continue",
+              "command": "/w:spec-refine docs/specs/001-spec-primera.md",
+              "mode": "normal"
+            },
+            "command": "/w:spec-refine docs/specs/001-spec-primera.md",
+            "detail": {
+              "objective": "spec 001 — primera",
+              "progress": "status draft, 0 pregunta(s) abierta(s)",
+              "next": "refinar hasta ready-for-plan",
+              "obligation": false
+            }
+          },
+          {
+            "kind": "spec-unplanned",
+            "priority": 2,
+            "file": "docs/specs/002-spec-segunda.md",
+            "number": "002",
+            "slug": "segunda",
+            "summary": "spec 002 — ready-for-plan · 0 pregunta(s) abierta(s)",
+            "action": {
+              "kind": "continue",
+              "command": "/w:plan-new docs/specs/002-spec-segunda.md",
+              "mode": "normal"
+            },
+            "command": "/w:plan-new docs/specs/002-spec-segunda.md",
+            "detail": {
+              "objective": "spec 002 — segunda",
+              "progress": "status ready-for-plan, 0 pregunta(s) abierta(s)",
+              "next": "generar su plan",
+              "obligation": false
+            }
+          }
+        ],
+        "notices": [
+          {
+            "kind": "source-unreadable",
+            "message": "api: la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "next": "aw sources --verbose"
+          }
+        ],
+        "counts": {
+          "specs": 2,
+          "specs_refined": 1,
+          "plans": 0,
+          "sessions_active": 0,
+          "sessions_closed": 0,
+          "sessions_paused": 0,
+          "sessions_abandoned": 0,
+          "discarded": 0,
+          "terminal_events": 0,
+          "pending": 2
+        }
+      }
+    },
+    "status --detail": {
+      "exit": 0,
+      "json": {
+        "hub": {
+          "name": "Hub de paridad.",
+          "root": "<base>/hub",
+          "path": "<base>/hub",
+          "mode": "configured",
+          "initialized": true
+        },
+        "last_activity": "<hoy>",
+        "specs": [
+          {
+            "file": "docs/specs/001-spec-primera.md",
+            "number": "001",
+            "slug": "primera",
+            "status": "draft",
+            "refined": false,
+            "open_questions": 0,
+            "production": {
+              "axis": "no-record"
+            },
+            "date": "<hoy>",
+            "relative": "recién"
+          },
+          {
+            "file": "docs/specs/002-spec-segunda.md",
+            "number": "002",
+            "slug": "segunda",
+            "status": "ready-for-plan",
+            "refined": true,
+            "open_questions": 0,
+            "production": {
+              "axis": "no-record"
+            },
+            "date": "<hoy>",
+            "relative": "recién"
+          }
+        ],
+        "plans": [],
+        "sessions": {
+          "active": [],
+          "closed": [],
+          "paused": [],
+          "abandoned": []
+        },
+        "history_remote_rows": [],
+        "history_collisions": [],
+        "discarded": [],
+        "terminal_events": [],
+        "pending_retirements": [],
+        "reservations": [],
+        "pipeline": [
+          {
+            "kind": "spec-unrefined",
+            "priority": 1,
+            "file": "docs/specs/001-spec-primera.md",
+            "number": "001",
+            "slug": "primera",
+            "summary": "spec 001 — draft · 0 pregunta(s) abierta(s)",
+            "action": {
+              "kind": "continue",
+              "command": "/w:spec-refine docs/specs/001-spec-primera.md",
+              "mode": "normal"
+            },
+            "command": "/w:spec-refine docs/specs/001-spec-primera.md",
+            "detail": {
+              "objective": "spec 001 — primera",
+              "progress": "status draft, 0 pregunta(s) abierta(s)",
+              "next": "refinar hasta ready-for-plan",
+              "obligation": false
+            }
+          },
+          {
+            "kind": "spec-unplanned",
+            "priority": 2,
+            "file": "docs/specs/002-spec-segunda.md",
+            "number": "002",
+            "slug": "segunda",
+            "summary": "spec 002 — ready-for-plan · 0 pregunta(s) abierta(s)",
+            "action": {
+              "kind": "continue",
+              "command": "/w:plan-new docs/specs/002-spec-segunda.md",
+              "mode": "normal"
+            },
+            "command": "/w:plan-new docs/specs/002-spec-segunda.md",
+            "detail": {
+              "objective": "spec 002 — segunda",
+              "progress": "status ready-for-plan, 0 pregunta(s) abierta(s)",
+              "next": "generar su plan",
+              "obligation": false
+            }
+          }
+        ],
+        "loose_sessions": [],
+        "orphan_units": [],
+        "unreadable_sources": [
+          {
+            "alias": "api",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "code": "SOURCE_PATH_MISSING"
+          }
+        ],
+        "counts": {
+          "specs": 2,
+          "specs_refined": 1,
+          "plans": 0,
+          "sessions_active": 0,
+          "sessions_closed": 0,
+          "sessions_paused": 0,
+          "sessions_abandoned": 0,
+          "discarded": 0,
+          "terminal_events": 0,
+          "pending": 2
+        }
+      }
+    },
+    "resume": {
+      "exit": 0,
+      "json": {
+        "status": "proposal",
+        "via": "pipeline",
+        "proposal": {
+          "kind": "spec-unrefined",
+          "file": "docs/specs/001-spec-primera.md",
+          "number": "001",
+          "objective": "spec 001 — primera",
+          "progress": "status draft, 0 pregunta(s) abierta(s)",
+          "next": "refinar hasta ready-for-plan",
+          "action": {
+            "kind": "continue",
+            "command": "/w:spec-refine docs/specs/001-spec-primera.md",
+            "mode": "normal"
+          },
+          "command": "/w:spec-refine docs/specs/001-spec-primera.md"
+        },
+        "candidates": [
+          {
+            "kind": "spec-unrefined",
+            "file": "docs/specs/001-spec-primera.md",
+            "number": "001",
+            "objective": "spec 001 — primera",
+            "progress": "status draft, 0 pregunta(s) abierta(s)",
+            "next": "refinar hasta ready-for-plan",
+            "action": {
+              "kind": "continue",
+              "command": "/w:spec-refine docs/specs/001-spec-primera.md",
+              "mode": "normal"
+            },
+            "command": "/w:spec-refine docs/specs/001-spec-primera.md"
+          },
+          {
+            "kind": "spec-unplanned",
+            "file": "docs/specs/002-spec-segunda.md",
+            "number": "002",
+            "objective": "spec 002 — segunda",
+            "progress": "status ready-for-plan, 0 pregunta(s) abierta(s)",
+            "next": "generar su plan",
+            "action": {
+              "kind": "continue",
+              "command": "/w:plan-new docs/specs/002-spec-segunda.md",
+              "mode": "normal"
+            },
+            "command": "/w:plan-new docs/specs/002-spec-segunda.md"
+          }
+        ],
+        "unreadable_sources": [
+          {
+            "alias": "api",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "code": "SOURCE_PATH_MISSING"
+          }
+        ]
+      }
+    },
+    "resume 002": {
+      "exit": 0,
+      "json": {
+        "status": "proposal",
+        "via": "explicit",
+        "proposal": {
+          "kind": "spec-unplanned",
+          "file": "docs/specs/002-spec-segunda.md",
+          "number": "002",
+          "objective": "spec 002 — segunda",
+          "progress": "status ready-for-plan, 0 pregunta(s) abierta(s)",
+          "next": "generar su plan",
+          "action": {
+            "kind": "continue",
+            "command": "/w:plan-new docs/specs/002-spec-segunda.md",
+            "mode": "normal"
+          },
+          "command": "/w:plan-new docs/specs/002-spec-segunda.md"
+        },
+        "unreadable_sources": [
+          {
+            "alias": "api",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "code": "SOURCE_PATH_MISSING"
+          }
+        ]
+      }
+    }
+  },
+  "completo": {
+    "status": {
+      "exit": 0,
+      "json": {
+        "hub": {
+          "name": "Hub de paridad.",
+          "root": "<base>/hub",
+          "path": "<base>/hub",
+          "mode": "configured",
+          "initialized": true
+        },
+        "last_activity": "<hoy>",
+        "pipeline": [
+          {
+            "kind": "spec-unrefined",
+            "priority": 1,
+            "file": "docs/specs/011-spec-borrador.md",
+            "number": "011",
+            "slug": "borrador",
+            "summary": "spec 011 — draft · 0 pregunta(s) abierta(s)",
+            "action": {
+              "kind": "continue",
+              "command": "/w:spec-refine docs/specs/011-spec-borrador.md",
+              "mode": "normal"
+            },
+            "command": "/w:spec-refine docs/specs/011-spec-borrador.md",
+            "detail": {
+              "objective": "spec 011 — borrador",
+              "progress": "status draft, 0 pregunta(s) abierta(s)",
+              "next": "refinar hasta ready-for-plan",
+              "obligation": false
+            }
+          },
+          {
+            "kind": "plan-open",
+            "priority": 3,
+            "file": "docs/plans/020-plan-cupones-vencen.md",
+            "number": "020",
+            "slug": "cupones-vencen",
+            "summary": "plan 020 — in-progress · tareas 1/3 · fases 0/2",
+            "action": {
+              "kind": "continue",
+              "command": "/w:plan-exec docs/plans/020-plan-cupones-vencen.md",
+              "mode": "compatible"
+            },
+            "command": "/w:plan-exec docs/plans/020-plan-cupones-vencen.md",
+            "detail": {
+              "objective": "plan 020 — cupones-vencen",
+              "progress": "estado in-progress · tareas 1/3 · fases 0/2",
+              "next": "próximo paso T1.2 — vencer el cupón al cerrar el día",
+              "obligation": false,
+              "warning": {
+                "code": "BASELINE_LEGACY_UNSEALED",
+                "message": "SIN SELLO DE BASELINE — ejecución compatible: el plan no afirma de qué versión de la spec derivó"
+              }
+            },
+            "started": true,
+            "intent": {
+              "placement": "in-pass",
+              "index": 0
+            }
+          },
+          {
+            "kind": "plan-open",
+            "priority": 3,
+            "file": "docs/plans/021-plan-cupones-aviso.md",
+            "number": "021",
+            "slug": "cupones-aviso",
+            "summary": "plan 021 — ready · tareas 0/1 · fases 0/1",
+            "action": {
+              "kind": "continue",
+              "command": "/w:plan-exec docs/plans/021-plan-cupones-aviso.md",
+              "mode": "compatible"
+            },
+            "command": "/w:plan-exec docs/plans/021-plan-cupones-aviso.md",
+            "detail": {
+              "objective": "plan 021 — cupones-aviso",
+              "progress": "estado ready · tareas 0/1 · fases 0/1",
+              "next": "continuar por la primera fase no validada",
+              "obligation": false,
+              "warning": {
+                "code": "BASELINE_LEGACY_UNSEALED",
+                "message": "SIN SELLO DE BASELINE — ejecución compatible: el plan no afirma de qué versión de la spec derivó"
+              }
+            },
+            "started": false,
+            "intent": {
+              "placement": "in-pass",
+              "index": 1
+            }
+          },
+          {
+            "kind": "plan-open",
+            "priority": 3,
+            "file": "docs/plans/022-plan-cupones-reporte.md",
+            "number": "022",
+            "slug": "cupones-reporte",
+            "summary": "plan 022 — draft · tareas 0/1 · fases 0/1",
+            "action": {
+              "kind": "continue",
+              "command": "/w:plan-exec docs/plans/022-plan-cupones-reporte.md",
+              "mode": "compatible"
+            },
+            "command": "/w:plan-exec docs/plans/022-plan-cupones-reporte.md",
+            "detail": {
+              "objective": "plan 022 — cupones-reporte",
+              "progress": "estado draft · tareas 0/1 · fases 0/1",
+              "next": "continuar por la primera fase no validada",
+              "obligation": false,
+              "warning": {
+                "code": "BASELINE_LEGACY_UNSEALED",
+                "message": "SIN SELLO DE BASELINE — ejecución compatible: el plan no afirma de qué versión de la spec derivó"
+              },
+              "postponed": {
+                "reason": "la intención declarada lo reservó para un pase posterior: primero va plan:020, plan:021",
+                "waiting_on": ["plan:020", "plan:021"]
+              }
+            },
+            "started": false,
+            "intent": {
+              "placement": "deferred"
+            }
+          },
+          {
+            "kind": "plan-pass",
+            "priority": 4,
+            "file": "docs/plans/025-plan-pase-pendiente.md",
+            "number": "025",
+            "slug": "pase-pendiente",
+            "summary": "plan 025 — cerrado · pase a prod v1.1.0 pendiente",
+            "action": {
+              "kind": "continue",
+              "command": "aw release-pass arrived --version v1.1.0 --source <alias> --kind <published-version|deployment|production-branch> --detail <hecho>",
+              "mode": "settlement"
+            },
+            "command": "aw release-pass arrived --version v1.1.0 --source <alias> --kind <published-version|deployment|production-branch> --detail <hecho>",
+            "detail": {
+              "objective": "plan 025 — pase-pendiente",
+              "progress": "estado done · tareas 1/1 · fases 1/1",
+              "next": "cerrado · pase a prod v1.1.0 pendiente",
+              "obligation": false
+            },
+            "started": true
+          },
+          {
+            "kind": "plan-pass",
+            "priority": 4,
+            "file": "docs/plans/028-plan-sql-aplicado.md",
+            "number": "028",
+            "slug": "sql-aplicado",
+            "summary": "plan 028 — cerrado · pase a prod corte-1 pendiente",
+            "action": {
+              "kind": "continue",
+              "command": "aw release-pass arrived --version corte-1 --source <alias> --kind <published-version|deployment|production-branch> --detail <hecho>",
+              "mode": "settlement"
+            },
+            "command": "aw release-pass arrived --version corte-1 --source <alias> --kind <published-version|deployment|production-branch> --detail <hecho>",
+            "detail": {
+              "objective": "plan 028 — sql-aplicado",
+              "progress": "estado done · tareas 1/1 · fases 1/1",
+              "next": "cerrado · pase a prod corte-1 pendiente",
+              "obligation": false
+            },
+            "started": true
+          }
+        ],
+        "notices": [
+          {
+            "kind": "source-unreadable",
+            "message": "api: la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "next": "aw sources --verbose"
+          }
+        ],
+        "counts": {
+          "specs": 5,
+          "specs_refined": 2,
+          "plans": 9,
+          "sessions_active": 0,
+          "sessions_closed": 0,
+          "sessions_paused": 0,
+          "sessions_abandoned": 0,
+          "discarded": 0,
+          "terminal_events": 0,
+          "pending": 6
+        }
+      }
+    },
+    "status --detail": {
+      "exit": 0,
+      "json": {
+        "hub": {
+          "name": "Hub de paridad.",
+          "root": "<base>/hub",
+          "path": "<base>/hub",
+          "mode": "configured",
+          "initialized": true
+        },
+        "last_activity": "<hoy>",
+        "specs": [
+          {
+            "file": "docs/specs/010-spec-cupones.md",
+            "number": "010",
+            "slug": "cupones",
+            "status": "ready-for-plan",
+            "refined": true,
+            "open_questions": 0,
+            "production": {
+              "axis": "no-record"
+            },
+            "date": "<hoy>",
+            "relative": "recién"
+          },
+          {
+            "file": "docs/specs/011-spec-borrador.md",
+            "number": "011",
+            "slug": "borrador",
+            "status": "draft",
+            "refined": false,
+            "open_questions": 0,
+            "production": {
+              "axis": "no-record"
+            },
+            "date": "<hoy>",
+            "relative": "recién"
+          },
+          {
+            "file": "docs/specs/012-spec-reemplazada.md",
+            "number": "012",
+            "slug": "reemplazada",
+            "status": "superseded",
+            "refined": false,
+            "open_questions": 0,
+            "production": {
+              "axis": "no-record"
+            },
+            "date": "<hoy>",
+            "relative": "recién"
+          },
+          {
+            "file": "docs/specs/013-spec-abandonada.md",
+            "number": "013",
+            "slug": "abandonada",
+            "status": "abandoned",
+            "refined": false,
+            "open_questions": 0,
+            "production": {
+              "axis": "no-record"
+            },
+            "date": "<hoy>",
+            "relative": "recién"
+          },
+          {
+            "file": "docs/specs/014-spec-precios.md",
+            "number": "014",
+            "slug": "precios",
+            "status": "ready-for-plan",
+            "refined": true,
+            "open_questions": 0,
+            "production": {
+              "axis": "in-production",
+              "pass": "v1.0.0",
+              "at": "2026-11-10"
+            },
+            "date": "<hoy>",
+            "relative": "recién"
+          }
+        ],
+        "plans": [
+          {
+            "file": "docs/plans/020-plan-cupones-vencen.md",
+            "number": "020",
+            "slug": "cupones-vencen",
+            "tasks_total": 3,
+            "tasks_done": 1,
+            "progress_pct": 33,
+            "phases_total": 2,
+            "phases_validated": 0,
+            "plan_state": "open",
+            "declared_state": "in-progress",
+            "unmigrated": false,
+            "next_step": {
+              "task": "T1.2",
+              "text": "T1.2 — vencer el cupón al cerrar el día"
+            },
+            "assurance": null,
+            "phases_blocked": 0,
+            "blocked_phases": [],
+            "final_validation_pending": false,
+            "spec": {
+              "status": "resolved",
+              "number": "010",
+              "file": "docs/specs/010-spec-cupones.md",
+              "evidence": "derived-from"
+            },
+            "baseline": {
+              "status": "unsealed"
+            },
+            "reconciliation": null,
+            "contract": null,
+            "current_point": "F1 — El cupón vence",
+            "holding_run": null,
+            "production": {
+              "axis": "no-record"
+            },
+            "passes": [],
+            "pass_sources": ["app"],
+            "date": "<hoy>",
+            "relative": "recién"
+          },
+          {
+            "file": "docs/plans/021-plan-cupones-aviso.md",
+            "number": "021",
+            "slug": "cupones-aviso",
+            "tasks_total": 1,
+            "tasks_done": 0,
+            "progress_pct": 0,
+            "phases_total": 1,
+            "phases_validated": 0,
+            "plan_state": "open",
+            "declared_state": "ready",
+            "unmigrated": false,
+            "next_step": null,
+            "assurance": null,
+            "phases_blocked": 0,
+            "blocked_phases": [],
+            "final_validation_pending": false,
+            "spec": {
+              "status": "resolved",
+              "number": "010",
+              "file": "docs/specs/010-spec-cupones.md",
+              "evidence": "derived-from"
+            },
+            "baseline": {
+              "status": "unsealed"
+            },
+            "reconciliation": null,
+            "contract": null,
+            "current_point": "F1 — Aviso",
+            "holding_run": null,
+            "production": {
+              "axis": "no-record"
+            },
+            "passes": [],
+            "pass_sources": ["app"],
+            "date": "<hoy>",
+            "relative": "recién"
+          },
+          {
+            "file": "docs/plans/022-plan-cupones-reporte.md",
+            "number": "022",
+            "slug": "cupones-reporte",
+            "tasks_total": 1,
+            "tasks_done": 0,
+            "progress_pct": 0,
+            "phases_total": 1,
+            "phases_validated": 0,
+            "plan_state": "open",
+            "declared_state": "draft",
+            "unmigrated": false,
+            "next_step": null,
+            "assurance": null,
+            "phases_blocked": 0,
+            "blocked_phases": [],
+            "final_validation_pending": false,
+            "spec": {
+              "status": "resolved",
+              "number": "010",
+              "file": "docs/specs/010-spec-cupones.md",
+              "evidence": "derived-from"
+            },
+            "baseline": {
+              "status": "unsealed"
+            },
+            "reconciliation": null,
+            "contract": null,
+            "current_point": "F1 — Reporte",
+            "holding_run": null,
+            "production": {
+              "axis": "no-record"
+            },
+            "passes": [],
+            "pass_sources": ["app"],
+            "date": "<hoy>",
+            "relative": "recién"
+          },
+          {
+            "file": "docs/plans/023-plan-precios-base.md",
+            "number": "023",
+            "slug": "precios-base",
+            "tasks_total": 1,
+            "tasks_done": 1,
+            "progress_pct": 100,
+            "phases_total": 1,
+            "phases_validated": 1,
+            "plan_state": "done",
+            "declared_state": "done",
+            "unmigrated": false,
+            "next_step": null,
+            "assurance": null,
+            "phases_blocked": 0,
+            "blocked_phases": [],
+            "final_validation_pending": false,
+            "spec": {
+              "status": "resolved",
+              "number": "014",
+              "file": "docs/specs/014-spec-precios.md",
+              "evidence": "derived-from"
+            },
+            "baseline": {
+              "status": "unsealed"
+            },
+            "reconciliation": null,
+            "contract": null,
+            "current_point": "el cierre del plan",
+            "holding_run": null,
+            "production": {
+              "axis": "in-production",
+              "pass": "v1.0.0",
+              "at": "2026-11-10"
+            },
+            "passes": [
+              {
+                "environment": "prod",
+                "version": "v1.0.0",
+                "state": "done"
+              }
+            ],
+            "pass_sources": ["app"],
+            "date": "<hoy>",
+            "relative": "recién"
+          },
+          {
+            "file": "docs/plans/024-plan-precios-descuento.md",
+            "number": "024",
+            "slug": "precios-descuento",
+            "tasks_total": 1,
+            "tasks_done": 1,
+            "progress_pct": 100,
+            "phases_total": 1,
+            "phases_validated": 1,
+            "plan_state": "done",
+            "declared_state": "done",
+            "unmigrated": false,
+            "next_step": null,
+            "assurance": null,
+            "phases_blocked": 0,
+            "blocked_phases": [],
+            "final_validation_pending": false,
+            "spec": {
+              "status": "resolved",
+              "number": "014",
+              "file": "docs/specs/014-spec-precios.md",
+              "evidence": "derived-from"
+            },
+            "baseline": {
+              "status": "unsealed"
+            },
+            "reconciliation": null,
+            "contract": null,
+            "current_point": "el cierre del plan",
+            "holding_run": null,
+            "production": {
+              "axis": "in-production",
+              "pass": "v1.0.0",
+              "at": "2026-11-10"
+            },
+            "passes": [
+              {
+                "environment": "prod",
+                "version": "v1.0.0",
+                "state": "done"
+              }
+            ],
+            "pass_sources": ["app"],
+            "date": "<hoy>",
+            "relative": "recién"
+          },
+          {
+            "file": "docs/plans/025-plan-pase-pendiente.md",
+            "number": "025",
+            "slug": "pase-pendiente",
+            "tasks_total": 1,
+            "tasks_done": 1,
+            "progress_pct": 100,
+            "phases_total": 1,
+            "phases_validated": 1,
+            "plan_state": "done",
+            "declared_state": "done",
+            "unmigrated": false,
+            "next_step": null,
+            "assurance": null,
+            "phases_blocked": 0,
+            "blocked_phases": [],
+            "final_validation_pending": false,
+            "spec": {
+              "status": "standalone"
+            },
+            "baseline": {
+              "status": "unsealed"
+            },
+            "reconciliation": null,
+            "contract": null,
+            "current_point": "el cierre del plan",
+            "holding_run": null,
+            "production": {
+              "axis": "pending-pass",
+              "pass": "v1.1.0",
+              "missing": ["app"],
+              "reverted": false
+            },
+            "passes": [
+              {
+                "environment": "prod",
+                "version": "v1.1.0",
+                "state": "pending"
+              }
+            ],
+            "pass_sources": ["app"],
+            "date": "<hoy>",
+            "relative": "recién"
+          },
+          {
+            "file": "docs/plans/026-plan-sin-pase.md",
+            "number": "026",
+            "slug": "sin-pase",
+            "tasks_total": 1,
+            "tasks_done": 1,
+            "progress_pct": 100,
+            "phases_total": 1,
+            "phases_validated": 1,
+            "plan_state": "done",
+            "declared_state": "done",
+            "unmigrated": false,
+            "next_step": null,
+            "assurance": null,
+            "phases_blocked": 0,
+            "blocked_phases": [],
+            "final_validation_pending": false,
+            "spec": {
+              "status": "standalone"
+            },
+            "baseline": {
+              "status": "unsealed"
+            },
+            "reconciliation": null,
+            "contract": null,
+            "current_point": "el cierre del plan",
+            "holding_run": null,
+            "production": {
+              "axis": "no-record"
+            },
+            "passes": [],
+            "pass_sources": ["app"],
+            "date": "<hoy>",
+            "relative": "recién"
+          },
+          {
+            "file": "docs/plans/027-plan-abandonado.md",
+            "number": "027",
+            "slug": "abandonado",
+            "tasks_total": 1,
+            "tasks_done": 0,
+            "progress_pct": 0,
+            "phases_total": 1,
+            "phases_validated": 0,
+            "plan_state": "abandoned",
+            "declared_state": "abandoned",
+            "unmigrated": false,
+            "next_step": null,
+            "assurance": null,
+            "phases_blocked": 0,
+            "blocked_phases": [],
+            "final_validation_pending": false,
+            "spec": {
+              "status": "standalone"
+            },
+            "baseline": {
+              "status": "unsealed"
+            },
+            "reconciliation": null,
+            "contract": null,
+            "current_point": "F1 — Nada",
+            "holding_run": null,
+            "production": {
+              "axis": "no-record"
+            },
+            "passes": [],
+            "pass_sources": ["app"],
+            "date": "<hoy>",
+            "relative": "recién"
+          },
+          {
+            "file": "docs/plans/028-plan-sql-aplicado.md",
+            "number": "028",
+            "slug": "sql-aplicado",
+            "tasks_total": 1,
+            "tasks_done": 1,
+            "progress_pct": 100,
+            "phases_total": 1,
+            "phases_validated": 1,
+            "plan_state": "done",
+            "declared_state": "done",
+            "unmigrated": false,
+            "next_step": null,
+            "assurance": null,
+            "phases_blocked": 0,
+            "blocked_phases": [],
+            "final_validation_pending": false,
+            "spec": {
+              "status": "standalone"
+            },
+            "baseline": {
+              "status": "unsealed"
+            },
+            "reconciliation": null,
+            "contract": null,
+            "current_point": "el cierre del plan",
+            "holding_run": null,
+            "production": {
+              "axis": "pending-pass",
+              "pass": "corte-1",
+              "missing": ["app"],
+              "reverted": false
+            },
+            "passes": [
+              {
+                "environment": "prod",
+                "version": "corte-1",
+                "state": "pending"
+              }
+            ],
+            "pass_sources": ["app"],
+            "date": "<hoy>",
+            "relative": "recién"
+          }
+        ],
+        "sessions": {
+          "active": [],
+          "closed": [],
+          "paused": [],
+          "abandoned": []
+        },
+        "history_remote_rows": [],
+        "history_collisions": [],
+        "discarded": [],
+        "terminal_events": [],
+        "pending_retirements": [],
+        "reservations": [],
+        "pipeline": [
+          {
+            "kind": "spec-unrefined",
+            "priority": 1,
+            "file": "docs/specs/011-spec-borrador.md",
+            "number": "011",
+            "slug": "borrador",
+            "summary": "spec 011 — draft · 0 pregunta(s) abierta(s)",
+            "action": {
+              "kind": "continue",
+              "command": "/w:spec-refine docs/specs/011-spec-borrador.md",
+              "mode": "normal"
+            },
+            "command": "/w:spec-refine docs/specs/011-spec-borrador.md",
+            "detail": {
+              "objective": "spec 011 — borrador",
+              "progress": "status draft, 0 pregunta(s) abierta(s)",
+              "next": "refinar hasta ready-for-plan",
+              "obligation": false
+            }
+          },
+          {
+            "kind": "plan-open",
+            "priority": 3,
+            "file": "docs/plans/020-plan-cupones-vencen.md",
+            "number": "020",
+            "slug": "cupones-vencen",
+            "summary": "plan 020 — in-progress · tareas 1/3 · fases 0/2",
+            "action": {
+              "kind": "continue",
+              "command": "/w:plan-exec docs/plans/020-plan-cupones-vencen.md",
+              "mode": "compatible"
+            },
+            "command": "/w:plan-exec docs/plans/020-plan-cupones-vencen.md",
+            "detail": {
+              "objective": "plan 020 — cupones-vencen",
+              "progress": "estado in-progress · tareas 1/3 · fases 0/2",
+              "next": "próximo paso T1.2 — vencer el cupón al cerrar el día",
+              "obligation": false,
+              "warning": {
+                "code": "BASELINE_LEGACY_UNSEALED",
+                "message": "SIN SELLO DE BASELINE — ejecución compatible: el plan no afirma de qué versión de la spec derivó"
+              }
+            },
+            "started": true,
+            "intent": {
+              "placement": "in-pass",
+              "index": 0
+            }
+          },
+          {
+            "kind": "plan-open",
+            "priority": 3,
+            "file": "docs/plans/021-plan-cupones-aviso.md",
+            "number": "021",
+            "slug": "cupones-aviso",
+            "summary": "plan 021 — ready · tareas 0/1 · fases 0/1",
+            "action": {
+              "kind": "continue",
+              "command": "/w:plan-exec docs/plans/021-plan-cupones-aviso.md",
+              "mode": "compatible"
+            },
+            "command": "/w:plan-exec docs/plans/021-plan-cupones-aviso.md",
+            "detail": {
+              "objective": "plan 021 — cupones-aviso",
+              "progress": "estado ready · tareas 0/1 · fases 0/1",
+              "next": "continuar por la primera fase no validada",
+              "obligation": false,
+              "warning": {
+                "code": "BASELINE_LEGACY_UNSEALED",
+                "message": "SIN SELLO DE BASELINE — ejecución compatible: el plan no afirma de qué versión de la spec derivó"
+              }
+            },
+            "started": false,
+            "intent": {
+              "placement": "in-pass",
+              "index": 1
+            }
+          },
+          {
+            "kind": "plan-open",
+            "priority": 3,
+            "file": "docs/plans/022-plan-cupones-reporte.md",
+            "number": "022",
+            "slug": "cupones-reporte",
+            "summary": "plan 022 — draft · tareas 0/1 · fases 0/1",
+            "action": {
+              "kind": "continue",
+              "command": "/w:plan-exec docs/plans/022-plan-cupones-reporte.md",
+              "mode": "compatible"
+            },
+            "command": "/w:plan-exec docs/plans/022-plan-cupones-reporte.md",
+            "detail": {
+              "objective": "plan 022 — cupones-reporte",
+              "progress": "estado draft · tareas 0/1 · fases 0/1",
+              "next": "continuar por la primera fase no validada",
+              "obligation": false,
+              "warning": {
+                "code": "BASELINE_LEGACY_UNSEALED",
+                "message": "SIN SELLO DE BASELINE — ejecución compatible: el plan no afirma de qué versión de la spec derivó"
+              },
+              "postponed": {
+                "reason": "la intención declarada lo reservó para un pase posterior: primero va plan:020, plan:021",
+                "waiting_on": ["plan:020", "plan:021"]
+              }
+            },
+            "started": false,
+            "intent": {
+              "placement": "deferred"
+            }
+          },
+          {
+            "kind": "plan-pass",
+            "priority": 4,
+            "file": "docs/plans/025-plan-pase-pendiente.md",
+            "number": "025",
+            "slug": "pase-pendiente",
+            "summary": "plan 025 — cerrado · pase a prod v1.1.0 pendiente",
+            "action": {
+              "kind": "continue",
+              "command": "aw release-pass arrived --version v1.1.0 --source <alias> --kind <published-version|deployment|production-branch> --detail <hecho>",
+              "mode": "settlement"
+            },
+            "command": "aw release-pass arrived --version v1.1.0 --source <alias> --kind <published-version|deployment|production-branch> --detail <hecho>",
+            "detail": {
+              "objective": "plan 025 — pase-pendiente",
+              "progress": "estado done · tareas 1/1 · fases 1/1",
+              "next": "cerrado · pase a prod v1.1.0 pendiente",
+              "obligation": false
+            },
+            "started": true
+          },
+          {
+            "kind": "plan-pass",
+            "priority": 4,
+            "file": "docs/plans/028-plan-sql-aplicado.md",
+            "number": "028",
+            "slug": "sql-aplicado",
+            "summary": "plan 028 — cerrado · pase a prod corte-1 pendiente",
+            "action": {
+              "kind": "continue",
+              "command": "aw release-pass arrived --version corte-1 --source <alias> --kind <published-version|deployment|production-branch> --detail <hecho>",
+              "mode": "settlement"
+            },
+            "command": "aw release-pass arrived --version corte-1 --source <alias> --kind <published-version|deployment|production-branch> --detail <hecho>",
+            "detail": {
+              "objective": "plan 028 — sql-aplicado",
+              "progress": "estado done · tareas 1/1 · fases 1/1",
+              "next": "cerrado · pase a prod corte-1 pendiente",
+              "obligation": false
+            },
+            "started": true
+          }
+        ],
+        "loose_sessions": [],
+        "orphan_units": [],
+        "unreadable_sources": [
+          {
+            "alias": "api",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "code": "SOURCE_PATH_MISSING"
+          }
+        ],
+        "counts": {
+          "specs": 5,
+          "specs_refined": 2,
+          "plans": 9,
+          "sessions_active": 0,
+          "sessions_closed": 0,
+          "sessions_paused": 0,
+          "sessions_abandoned": 0,
+          "discarded": 0,
+          "terminal_events": 0,
+          "pending": 6
+        }
+      }
+    },
+    "status --plan 20": {
+      "exit": 0,
+      "json": {
+        "hub": {
+          "name": "Hub de paridad.",
+          "root": "<base>/hub",
+          "path": "<base>/hub",
+          "mode": "configured",
+          "initialized": true
+        },
+        "last_activity": "<hoy>",
+        "plan": {
+          "file": "docs/plans/020-plan-cupones-vencen.md",
+          "number": "020",
+          "slug": "cupones-vencen",
+          "tasks_total": 3,
+          "tasks_done": 1,
+          "progress_pct": 33,
+          "phases_total": 2,
+          "phases_validated": 0,
+          "plan_state": "open",
+          "declared_state": "in-progress",
+          "unmigrated": false,
+          "next_step": {
+            "task": "T1.2",
+            "text": "T1.2 — vencer el cupón al cerrar el día"
+          },
+          "assurance": null,
+          "phases_blocked": 0,
+          "blocked_phases": [],
+          "final_validation_pending": false,
+          "spec": {
+            "status": "resolved",
+            "number": "010",
+            "file": "docs/specs/010-spec-cupones.md",
+            "evidence": "derived-from"
+          },
+          "baseline": {
+            "status": "unsealed"
+          },
+          "reconciliation": null,
+          "contract": null,
+          "current_point": "F1 — El cupón vence",
+          "holding_run": null,
+          "production": {
+            "axis": "no-record"
+          },
+          "passes": [],
+          "pass_sources": ["app"],
+          "date": "<hoy>",
+          "relative": "recién"
+        }
+      }
+    },
+    "status --plan 023": {
+      "exit": 0,
+      "json": {
+        "hub": {
+          "name": "Hub de paridad.",
+          "root": "<base>/hub",
+          "path": "<base>/hub",
+          "mode": "configured",
+          "initialized": true
+        },
+        "last_activity": "<hoy>",
+        "plan": {
+          "file": "docs/plans/023-plan-precios-base.md",
+          "number": "023",
+          "slug": "precios-base",
+          "tasks_total": 1,
+          "tasks_done": 1,
+          "progress_pct": 100,
+          "phases_total": 1,
+          "phases_validated": 1,
+          "plan_state": "done",
+          "declared_state": "done",
+          "unmigrated": false,
+          "next_step": null,
+          "assurance": null,
+          "phases_blocked": 0,
+          "blocked_phases": [],
+          "final_validation_pending": false,
+          "spec": {
+            "status": "resolved",
+            "number": "014",
+            "file": "docs/specs/014-spec-precios.md",
+            "evidence": "derived-from"
+          },
+          "baseline": {
+            "status": "unsealed"
+          },
+          "reconciliation": null,
+          "contract": null,
+          "current_point": "el cierre del plan",
+          "holding_run": null,
+          "production": {
+            "axis": "in-production",
+            "pass": "v1.0.0",
+            "at": "2026-11-10"
+          },
+          "passes": [
+            {
+              "environment": "prod",
+              "version": "v1.0.0",
+              "state": "done"
+            }
+          ],
+          "pass_sources": ["app"],
+          "date": "<hoy>",
+          "relative": "recién"
+        }
+      }
+    },
+    "status --plan 028": {
+      "exit": 0,
+      "json": {
+        "hub": {
+          "name": "Hub de paridad.",
+          "root": "<base>/hub",
+          "path": "<base>/hub",
+          "mode": "configured",
+          "initialized": true
+        },
+        "last_activity": "<hoy>",
+        "plan": {
+          "file": "docs/plans/028-plan-sql-aplicado.md",
+          "number": "028",
+          "slug": "sql-aplicado",
+          "tasks_total": 1,
+          "tasks_done": 1,
+          "progress_pct": 100,
+          "phases_total": 1,
+          "phases_validated": 1,
+          "plan_state": "done",
+          "declared_state": "done",
+          "unmigrated": false,
+          "next_step": null,
+          "assurance": null,
+          "phases_blocked": 0,
+          "blocked_phases": [],
+          "final_validation_pending": false,
+          "spec": {
+            "status": "standalone"
+          },
+          "baseline": {
+            "status": "unsealed"
+          },
+          "reconciliation": null,
+          "contract": null,
+          "current_point": "el cierre del plan",
+          "holding_run": null,
+          "production": {
+            "axis": "pending-pass",
+            "pass": "corte-1",
+            "missing": ["app"],
+            "reverted": false
+          },
+          "passes": [
+            {
+              "environment": "prod",
+              "version": "corte-1",
+              "state": "pending"
+            }
+          ],
+          "pass_sources": ["app"],
+          "date": "<hoy>",
+          "relative": "recién"
+        }
+      }
+    },
+    "status --spec 010": {
+      "exit": 0,
+      "json": {
+        "hub": {
+          "name": "Hub de paridad.",
+          "root": "<base>/hub",
+          "path": "<base>/hub",
+          "mode": "configured",
+          "initialized": true
+        },
+        "last_activity": "<hoy>",
+        "spec": {
+          "file": "docs/specs/010-spec-cupones.md",
+          "number": "010",
+          "slug": "cupones",
+          "status": "ready-for-plan",
+          "refined": true,
+          "open_questions": 0,
+          "production": {
+            "axis": "no-record"
+          },
+          "date": "<hoy>",
+          "relative": "recién"
+        }
+      }
+    },
+    "resume": {
+      "exit": 0,
+      "json": {
+        "status": "proposal",
+        "via": "pipeline",
+        "proposal": {
+          "kind": "spec-unrefined",
+          "file": "docs/specs/011-spec-borrador.md",
+          "number": "011",
+          "objective": "spec 011 — borrador",
+          "progress": "status draft, 0 pregunta(s) abierta(s)",
+          "next": "refinar hasta ready-for-plan",
+          "action": {
+            "kind": "continue",
+            "command": "/w:spec-refine docs/specs/011-spec-borrador.md",
+            "mode": "normal"
+          },
+          "command": "/w:spec-refine docs/specs/011-spec-borrador.md"
+        },
+        "candidates": [
+          {
+            "kind": "spec-unrefined",
+            "file": "docs/specs/011-spec-borrador.md",
+            "number": "011",
+            "objective": "spec 011 — borrador",
+            "progress": "status draft, 0 pregunta(s) abierta(s)",
+            "next": "refinar hasta ready-for-plan",
+            "action": {
+              "kind": "continue",
+              "command": "/w:spec-refine docs/specs/011-spec-borrador.md",
+              "mode": "normal"
+            },
+            "command": "/w:spec-refine docs/specs/011-spec-borrador.md"
+          },
+          {
+            "kind": "plan-open",
+            "file": "docs/plans/020-plan-cupones-vencen.md",
+            "number": "020",
+            "objective": "plan 020 — cupones-vencen",
+            "progress": "estado in-progress · tareas 1/3 · fases 0/2",
+            "next": "próximo paso T1.2 — vencer el cupón al cerrar el día",
+            "warning": {
+              "code": "BASELINE_LEGACY_UNSEALED",
+              "message": "SIN SELLO DE BASELINE — ejecución compatible: el plan no afirma de qué versión de la spec derivó"
+            },
+            "action": {
+              "kind": "continue",
+              "command": "/w:plan-exec docs/plans/020-plan-cupones-vencen.md",
+              "mode": "compatible"
+            },
+            "command": "/w:plan-exec docs/plans/020-plan-cupones-vencen.md",
+            "uncommitted": [
+              {
+                "alias": "app",
+                "path": "<base>/app",
+                "changes": ["cupon.ts"]
+              }
+            ]
+          },
+          {
+            "kind": "plan-open",
+            "file": "docs/plans/021-plan-cupones-aviso.md",
+            "number": "021",
+            "objective": "plan 021 — cupones-aviso",
+            "progress": "estado ready · tareas 0/1 · fases 0/1",
+            "next": "continuar por la primera fase no validada",
+            "warning": {
+              "code": "BASELINE_LEGACY_UNSEALED",
+              "message": "SIN SELLO DE BASELINE — ejecución compatible: el plan no afirma de qué versión de la spec derivó"
+            },
+            "action": {
+              "kind": "continue",
+              "command": "/w:plan-exec docs/plans/021-plan-cupones-aviso.md",
+              "mode": "compatible"
+            },
+            "command": "/w:plan-exec docs/plans/021-plan-cupones-aviso.md"
+          },
+          {
+            "kind": "plan-open",
+            "file": "docs/plans/022-plan-cupones-reporte.md",
+            "number": "022",
+            "objective": "plan 022 — cupones-reporte",
+            "progress": "estado draft · tareas 0/1 · fases 0/1",
+            "next": "continuar por la primera fase no validada",
+            "warning": {
+              "code": "BASELINE_LEGACY_UNSEALED",
+              "message": "SIN SELLO DE BASELINE — ejecución compatible: el plan no afirma de qué versión de la spec derivó"
+            },
+            "postponed": {
+              "reason": "la intención declarada lo reservó para un pase posterior: primero va plan:020, plan:021",
+              "waiting_on": ["plan:020", "plan:021"]
+            },
+            "action": {
+              "kind": "continue",
+              "command": "/w:plan-exec docs/plans/022-plan-cupones-reporte.md",
+              "mode": "compatible"
+            },
+            "command": "/w:plan-exec docs/plans/022-plan-cupones-reporte.md"
+          },
+          {
+            "kind": "plan-pass",
+            "file": "docs/plans/025-plan-pase-pendiente.md",
+            "number": "025",
+            "objective": "plan 025 — pase-pendiente",
+            "progress": "estado done · tareas 1/1 · fases 1/1",
+            "next": "cerrado · pase a prod v1.1.0 pendiente",
+            "action": {
+              "kind": "continue",
+              "command": "aw release-pass arrived --version v1.1.0 --source <alias> --kind <published-version|deployment|production-branch> --detail <hecho>",
+              "mode": "settlement"
+            },
+            "command": "aw release-pass arrived --version v1.1.0 --source <alias> --kind <published-version|deployment|production-branch> --detail <hecho>"
+          },
+          {
+            "kind": "plan-pass",
+            "file": "docs/plans/028-plan-sql-aplicado.md",
+            "number": "028",
+            "objective": "plan 028 — sql-aplicado",
+            "progress": "estado done · tareas 1/1 · fases 1/1",
+            "next": "cerrado · pase a prod corte-1 pendiente",
+            "action": {
+              "kind": "continue",
+              "command": "aw release-pass arrived --version corte-1 --source <alias> --kind <published-version|deployment|production-branch> --detail <hecho>",
+              "mode": "settlement"
+            },
+            "command": "aw release-pass arrived --version corte-1 --source <alias> --kind <published-version|deployment|production-branch> --detail <hecho>"
+          }
+        ],
+        "unreadable_sources": [
+          {
+            "alias": "api",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "code": "SOURCE_PATH_MISSING"
+          }
+        ]
+      }
+    },
+    "resume 020": {
+      "exit": 0,
+      "json": {
+        "status": "proposal",
+        "via": "explicit",
+        "proposal": {
+          "kind": "plan-open",
+          "file": "docs/plans/020-plan-cupones-vencen.md",
+          "number": "020",
+          "objective": "plan 020 — cupones-vencen",
+          "progress": "estado in-progress · tareas 1/3 · fases 0/2",
+          "next": "próximo paso T1.2 — vencer el cupón al cerrar el día",
+          "warning": {
+            "code": "BASELINE_LEGACY_UNSEALED",
+            "message": "SIN SELLO DE BASELINE — ejecución compatible: el plan no afirma de qué versión de la spec derivó"
+          },
+          "action": {
+            "kind": "continue",
+            "command": "/w:plan-exec docs/plans/020-plan-cupones-vencen.md",
+            "mode": "compatible"
+          },
+          "command": "/w:plan-exec docs/plans/020-plan-cupones-vencen.md",
+          "uncommitted": [
+            {
+              "alias": "app",
+              "path": "<base>/app",
+              "changes": ["cupon.ts"]
+            }
+          ]
+        },
+        "unreadable_sources": [
+          {
+            "alias": "api",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "code": "SOURCE_PATH_MISSING"
+          }
+        ]
+      }
+    },
+    "resume 021": {
+      "exit": 0,
+      "json": {
+        "status": "proposal",
+        "via": "explicit",
+        "proposal": {
+          "kind": "plan-open",
+          "file": "docs/plans/021-plan-cupones-aviso.md",
+          "number": "021",
+          "objective": "plan 021 — cupones-aviso",
+          "progress": "estado ready · tareas 0/1 · fases 0/1",
+          "next": "continuar por la primera fase no validada",
+          "warning": {
+            "code": "BASELINE_LEGACY_UNSEALED",
+            "message": "SIN SELLO DE BASELINE — ejecución compatible: el plan no afirma de qué versión de la spec derivó"
+          },
+          "action": {
+            "kind": "continue",
+            "command": "/w:plan-exec docs/plans/021-plan-cupones-aviso.md",
+            "mode": "compatible"
+          },
+          "command": "/w:plan-exec docs/plans/021-plan-cupones-aviso.md"
+        },
+        "unreadable_sources": [
+          {
+            "alias": "api",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "code": "SOURCE_PATH_MISSING"
+          }
+        ]
+      }
+    },
+    "resume docs/specs/014-spec-precios.md": {
+      "exit": 0,
+      "json": {
+        "status": "proposal",
+        "via": "explicit",
+        "proposal": {
+          "kind": "spec-unplanned",
+          "file": "docs/specs/014-spec-precios.md",
+          "number": "014",
+          "objective": "spec 014 — precios",
+          "progress": "status ready-for-plan, 0 pregunta(s) abierta(s)",
+          "next": "ya tiene plan derivado",
+          "action": {
+            "kind": "continue",
+            "command": "/w:plan-new docs/specs/014-spec-precios.md",
+            "mode": "normal"
+          },
+          "command": "/w:plan-new docs/specs/014-spec-precios.md"
+        },
+        "unreadable_sources": [
+          {
+            "alias": "api",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "code": "SOURCE_PATH_MISSING"
+          }
+        ]
+      }
+    }
+  }
+}

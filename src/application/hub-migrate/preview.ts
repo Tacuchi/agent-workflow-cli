@@ -21,19 +21,6 @@ export interface PreviewMarker {
   drops_duplicate: boolean;
 }
 
-export interface PreviewSentinel {
-  folder: string;
-  /** The day the record says it closed. */
-  date: string;
-}
-
-export interface PreviewRow {
-  folder: string;
-  state: string;
-  /** `—` = the legacy session never declared a date. */
-  date: string;
-}
-
 export interface PreviewBlockFile {
   /** `retire`: CLAUDE.md goes away; `strip`: it keeps the person's content without the block. */
   claude: "retire" | "strip";
@@ -50,10 +37,6 @@ export interface HubMigrationPreview {
   markers: PreviewMarker[];
   /** `file:line` of every source declaration that goes from `workspace` to `hub`. */
   aliases: string[];
-  /** Open runs whose scope goes from `workspace` to `hub`. */
-  runs: string[];
-  sentinels: PreviewSentinel[];
-  rows: PreviewRow[];
   block_file: PreviewBlockFile | null;
   /** Lines only one mirror declares, when the pair diverges and waits for `--keep`. */
   block_divergence: {
@@ -62,8 +45,6 @@ export interface HubMigrationPreview {
     difference: "lines" | "order" | "blank-lines";
   } | null;
   conflicts: MigrationConflict[];
-  legacy: string[];
-  next_correlative: string;
   /** How many writes the migration holds. Zero = the hub is already current. */
   pending: number;
   /**
@@ -84,13 +65,6 @@ export function migrationPreview(plan: HubMigrationPlan, keep?: KeepChoice): Hub
       drops_duplicate: hub.drops_duplicate,
     })),
     aliases: aliasLocations(plan.hub, plan.aliases),
-    runs: plan.runs.map((run) => run.session),
-    sentinels: plan.sentinels.map((seed) => ({ folder: seed.folder, date: seed.date })),
-    rows: plan.rows.map((seed) => ({
-      folder: seed.folder,
-      state: seed.state,
-      date: seed.date,
-    })),
     block_file:
       plan.block_file === null
         ? null
@@ -113,8 +87,6 @@ export function migrationPreview(plan: HubMigrationPlan, keep?: KeepChoice): Hub
       ...conflict,
       subject: relpath(conflict.subject, plan.hub),
     })),
-    legacy: plan.legacy,
-    next_correlative: plan.next_correlative,
     pending: pendingChanges(plan),
     ...applyCommand(plan, keep),
   };
@@ -132,7 +104,6 @@ function applyCommand(
 export function renderMigrationPreview(preview: HubMigrationPreview): string {
   const lines = [
     `Hub: ${preview.hub}`,
-    `Serie legacy: ${countOf(preview.legacy.length, "carpeta", "carpetas")} · próximo correlativo: ${preview.next_correlative}`,
     ...section(
       "Marcadores del bloque del hub:",
       preview.markers.map((marker) => {
@@ -143,17 +114,6 @@ export function renderMigrationPreview(preview: HubMigrationPreview): string {
       }),
     ),
     ...section("Alias reservado workspace → hub en los planes abiertos:", preview.aliases),
-    ...section("Alias reservado workspace → hub en las corridas abiertas:", preview.runs),
-    ...section(
-      "Centinelas de cierre a sembrar, con la fecha del histórico:",
-      preview.sentinels.map(
-        (sentinel) => `${sentinel.folder} — cerrada el ${sentinel.date || "(fila sin fecha)"}`,
-      ),
-    ),
-    ...section(
-      "Filas a reservar en el histórico, para que el número no se reasigne:",
-      preview.rows.map((row) => `${row.folder} — ${row.state}, ${dateNote(row.date)}`),
-    ),
     ...section(
       "CLAUDE.md heredado: el bloque del hub queda solo en AGENTS.md:",
       preview.block_file === null ? [] : blockFileLines(preview.block_file),
@@ -219,21 +179,8 @@ export function renderMigrationApplied(applied: HubMigrationApplied): string {
     const files = applied.aliases_rewritten.map((path) => relpath(path, applied.hub));
     lines.push(`Alias hub en planes abiertos: ${files.join(", ")}`);
   }
-  if (applied.runs_rewritten.length > 0) {
-    lines.push(`Alias hub en corridas abiertas: ${applied.runs_rewritten.join(", ")}`);
-  }
-  if (applied.sentinels_seeded.length > 0) {
-    lines.push(`Centinelas sembrados: ${applied.sentinels_seeded.join(", ")}`);
-  }
-  if (applied.rows_seeded.length > 0) {
-    lines.push(`Filas reservadas: ${applied.rows_seeded.join(", ")}`);
-  }
   lines.push(...blockFileAppliedLines(applied));
-  if (applied.rows_without_date.length > 0) {
-    lines.push(`Sin fecha declarada — su fila conserva —: ${applied.rows_without_date.join(", ")}`);
-  }
   if (lines.length === 1) lines.push("No había nada que migrar.");
-  lines.push(`Próximo correlativo: ${applied.next_correlative}`);
   lines.push(...conflictLines(applied.conflicts));
   return lines.join("\n");
 }
@@ -258,17 +205,9 @@ function blockFileAppliedLines(applied: HubMigrationApplied): string[] {
 function conflictLines(all: readonly MigrationConflict[]): string[] {
   const conflicts = all.filter((conflict) => conflict.reason !== "bloques_divergentes");
   if (conflicts.length === 0) return [];
-  const lines = ["", "Sin tocar, porque el histórico y el disco no dicen lo mismo:"];
+  const lines = ["", "Sin tocar, porque el CLI no puede leerlo sin ambigüedad:"];
   for (const conflict of conflicts) {
     lines.push(`  ${conflict.subject} [${conflict.reason}] — ${conflict.detail}`);
   }
   return lines;
-}
-
-function dateNote(date: string): string {
-  return date === "—" ? "sin fecha declarada: la fila conserva —" : date;
-}
-
-function countOf(total: number, singular: string, plural: string): string {
-  return `${total} ${total === 1 ? singular : plural}`;
 }

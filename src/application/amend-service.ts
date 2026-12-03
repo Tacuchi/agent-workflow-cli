@@ -27,7 +27,8 @@
  *
  * Anything that moves one of those is refused and sent to the refinement that
  * owns it. What the declaration adds is the part no rule can see: WHY the caller
- * believes the correction is editorial.
+ * believes the correction is editorial. Nothing else is recorded: git holds the
+ * correction, and a new commit that reverts it undoes it.
  */
 
 import { join } from "node:path";
@@ -51,9 +52,6 @@ import { parseTasks } from "./parsers/tasks.js";
 import { type PathsService, resolveHubRoot } from "./paths-service.js";
 import { closingClausesOf, parsePlanSourceBoundary } from "./source-boundary-policy.js";
 
-/** Lives next to `claims.jsonl`: hub state, never hub corpus. */
-const LEDGER_FILE = "amendments.jsonl";
-const LEDGER_VERSION = 1;
 const AMEND_OPERATION = "amend.wording";
 
 /** Every refusal this lane owns. The publication's own codes travel verbatim. */
@@ -64,8 +62,7 @@ export type AmendCode =
   | "AMEND_TEXT_ABSENT"
   | "AMEND_TEXT_AMBIGUOUS"
   | "AMEND_TEXT_UNCHANGED"
-  | "AMEND_CONTRACT_TOUCHED"
-  | "AMEND_RECORD_UNKNOWN";
+  | "AMEND_CONTRACT_TOUCHED";
 
 export interface AmendFailure {
   /** An {@link AmendCode}, or the publication's own when the write refused. */
@@ -76,14 +73,9 @@ export interface AmendFailure {
 }
 
 /**
- * What one correction records, and it is a RECORD rather than a diff to replay.
- *
- * The pre-image is the exact fragment that was replaced, not the whole document:
- * the ledger is append-only and one line per record — the same reason
- * `claims.jsonl` keeps its records small, because a single small write is atomic
- * under `O_APPEND` and a pretty-printed document would stop being one. The two
- * document digests are what makes the record verifiable anyway: `before` says
- * which bytes were corrected and `after` which ones resulted.
+ * What one correction did: the exact fragment replaced and the two document
+ * digests, `before` for the bytes corrected and `after` for the ones that
+ * resulted.
  */
 export interface Amendment {
   id: string;
@@ -99,14 +91,6 @@ export interface Amendment {
   to: string;
   before_digest: string;
   after_digest: string;
-}
-
-export interface AmendmentEvent {
-  version: number;
-  at: string;
-  event: "amended" | "reverted";
-  amendment: Amendment;
-  cause?: string;
 }
 
 export interface AmendInput {
@@ -135,10 +119,6 @@ export interface AmendCheck {
   reason: string;
   written: [];
 }
-
-export type AmendRevertResult =
-  | { status: "reverted"; amendment: Amendment; written: string[] }
-  | { status: "failed"; failure: AmendFailure };
 
 function fail(
   code: AmendCode,
@@ -207,7 +187,6 @@ export async function amendDocument(
     base: amendment.before_digest,
   });
   if ("failure" in written) return { status: "failed", failure: written.failure };
-  await appendAmendmentEvent(fs, paths, { event: "amended", amendment });
   return { status: "applied", amendment, written: written.written };
 }
 
@@ -230,108 +209,6 @@ function checkAmendment(target: ResolvedTarget, input: AmendInput): AmendResult 
       "la guarda no detecta cambios de contrato; proponer la corrección de redacción",
     written: [],
   };
-}
-
-/** Undo one recorded correction, re-applying its exact pre-image. */
-export async function revertAmendment(
-  fs: FileSystemPort,
-  env: EnvPort,
-  paths: PathsService,
-  id: string,
-): Promise<AmendRevertResult> {
-  const events = await readAmendmentEvents(fs, paths);
-  const applied = events.filter((event) => event.amendment.id === id);
-  const last = applied.at(-1);
-  if (last === undefined) {
-    return fail(
-      "AMEND_RECORD_UNKNOWN",
-      `no hay ninguna corrección registrada con el identificador '${id}'`,
-      "listá las correcciones del documento con 'aw amend list <documento>' y revertí una de las que aparecen",
-    );
-  }
-  if (last.event === "reverted") {
-    return fail(
-      "AMEND_RECORD_UNKNOWN",
-      `la corrección '${id}' ya fue revertida`,
-      "una reversión es su propio evento: no se revierte dos veces la misma corrección",
-    );
-  }
-  const resolved = await resolveTarget(fs, env, paths, last.amendment.document);
-  if ("failure" in resolved) return { status: "failed", failure: resolved.failure };
-  const { document, absolute, text } = resolved;
-
-  // The inverse replacement, under the same uniqueness rule: the image has to be
-  // there exactly once, which is what keeps a revert from guessing which of two
-  // identical fragments it was about.
-  const located = locate(text, last.amendment.to, last.amendment.from);
-  if ("failure" in located) return { status: "failed", failure: located.failure };
-
-  const written = await publish(fs, env, paths, {
-    document,
-    absolute,
-    content: located.after,
-    base: baseDigest(text),
-  });
-  if ("failure" in written) return { status: "failed", failure: written.failure };
-  await appendAmendmentEvent(fs, paths, {
-    event: "reverted",
-    amendment: last.amendment,
-    cause: `reversión de '${id}': el documento vuelve a su preimagen`,
-  });
-  return { status: "reverted", amendment: last.amendment, written: written.written };
-}
-
-/** Every correction recorded for one document — or for all of them. */
-export async function amendmentsOf(
-  fs: FileSystemPort,
-  paths: PathsService,
-  document?: string,
-): Promise<AmendmentEvent[]> {
-  const events = await readAmendmentEvents(fs, paths);
-  if (document === undefined) return events;
-  return events.filter((event) => event.amendment.document === document);
-}
-
-export function amendmentLedgerPath(paths: PathsService): string {
-  return join(paths.cwdRoot(), LEDGER_FILE);
-}
-
-async function appendAmendmentEvent(
-  fs: FileSystemPort,
-  paths: PathsService,
-  event: Omit<AmendmentEvent, "version" | "at"> & { at?: string },
-): Promise<void> {
-  const record: AmendmentEvent = {
-    version: LEDGER_VERSION,
-    at: event.at ?? new Date().toISOString(),
-    event: event.event,
-    amendment: event.amendment,
-    ...(event.cause === undefined ? {} : { cause: event.cause }),
-  };
-  await fs.appendText(amendmentLedgerPath(paths), `${JSON.stringify(record)}\n`);
-}
-
-async function readAmendmentEvents(
-  fs: FileSystemPort,
-  paths: PathsService,
-): Promise<AmendmentEvent[]> {
-  const path = amendmentLedgerPath(paths);
-  if (!(await fs.exists(path))) return [];
-  const raw = await fs.readText(path);
-  const events: AmendmentEvent[] = [];
-  for (const line of raw.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed.length === 0) continue;
-    try {
-      const parsed = JSON.parse(trimmed) as AmendmentEvent;
-      if (typeof parsed?.amendment?.id === "string") events.push(parsed);
-    } catch {
-      // An unreadable line is not a reason to refuse the readable ones, and it is
-      // not silently a missing record either: it cannot be reverted, because a
-      // revert needs the pre-image this line no longer yields.
-    }
-  }
-  return events;
 }
 
 interface ResolvedTarget {

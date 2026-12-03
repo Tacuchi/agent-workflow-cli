@@ -79,7 +79,6 @@ function note(over: Partial<DecisionNote> = {}): DecisionNote {
 const EXIT = {
   plan: PLAN.path,
   current_point: "F6 — la que falta",
-  run: null,
 };
 
 function reconcile(chain: readonly DecisionNote[], plan?: string) {
@@ -491,7 +490,6 @@ describe("una obligación legada se lee contra lo que el plan ya enumera", () =>
     const exit = obligationExit(r, {
       plan: PLAN.path,
       current_point: "el cierre del plan",
-      run: null,
     });
 
     expect(r.handoffs[0]?.legacy).toBe(true);
@@ -504,7 +502,6 @@ describe("una obligación legada se lee contra lo que el plan ya enumera", () =>
     const exit = obligationExit(r, {
       plan: PLAN.path,
       current_point: "el cierre del plan",
-      run: null,
     });
 
     expect(exit?.headline).not.toContain("clase no declarada");
@@ -540,49 +537,11 @@ describe("obligationExit — una sola salida para los tres textos", () => {
     expect(exit?.action).not.toContain("F2/T2.3");
   });
 
-  it("sin corrida abierta la salida es `aw settle`, y nunca es nada", () => {
+  it("la salida es `aw settle`, y nunca es nada", () => {
     const exit = obligationExit(owing(), EXIT);
 
     expect(exit?.command).toBe(`aw settle prepare ${PLAN.path}`);
     expect(exit?.action).toContain(`aw settle prepare ${PLAN.path}`);
-  });
-
-  it("con una corrida abierta la salida es el comando de ESA corrida", () => {
-    const exit = obligationExit(owing(), {
-      ...EXIT,
-      run: {
-        session: "167-x",
-        command: "aw flow advance --code 167-x",
-        why: "tiene una corrida de ejecución abierta sobre este plan",
-      },
-    });
-
-    expect(exit?.command).toBe("aw flow advance --code 167-x");
-    expect(exit?.action).toContain("167-x");
-    // Y sigue nombrando la otra mitad: una corrida que ya pasó la frontera de
-    // saldo no puede volver, y para ésa la salida es el comando.
-    expect(exit?.action).toContain(`aw settle prepare ${PLAN.path}`);
-  });
-
-  it("cita el POR QUÉ de la lectura en vez de afirmar que la corrida tiene el plan", () => {
-    // Las tres lecturas de «quién tiene este plan» no son la misma afirmación:
-    // una corrida lo tiene en su alcance, otra tiene un estado que no se puede
-    // leer, una tercera todavía no fijó su plan. Redactar «tiene la corrida
-    // abierta sobre este plan» sobre las dos últimas afirmaría justo lo que la
-    // lectura se negó a afirmar.
-    const exit = obligationExit(owing(), {
-      ...EXIT,
-      run: {
-        session: "099-roto",
-        command: "aw flow advance --code 099-roto --adopt",
-        why: "tiene un estado de corrida que no se puede leer, así que no se puede descartar que tenga este plan",
-      },
-    });
-
-    expect(exit?.action).toContain("no se puede leer");
-    expect(exit?.action).not.toContain("tiene la corrida abierta");
-    // Y el comando es el que la proyección calculó, con su `--adopt` y todo.
-    expect(exit?.command).toBe("aw flow advance --code 099-roto --adopt");
   });
 
   it("el traspaso tiene salida y NO tiene bloqueo: son dos hechos distintos", () => {

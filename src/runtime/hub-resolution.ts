@@ -39,37 +39,28 @@ export function hubMigrationRequired(root: string, files: readonly string[]): Hu
   );
 }
 
-/** The command that turns a session-model hub into one of the documents model. */
+/** The command that deletes what the session model left in a hub. */
 export const HUB_SESSIONS_MIGRATE_ACTION = "aw hub-migrate --documents";
 
-/** What a hub still holds of the session model, as hub-relative paths that exist. */
+/**
+ * What the session model left in a hub, as hub-relative paths. Nothing reads
+ * them any more. `compactions/` is not here: the documents model writes it too.
+ */
+export function sessionModelResidue(namespace: string): string[] {
+  return [`.${namespace}/sessions`, `.${namespace}/HISTORY.md`, `.${namespace}/claims.jsonl`];
+}
+
+/** The session-model residue a hub still holds, as hub-relative paths that exist. */
 export async function sessionModelLeftovers(
   fs: FileSystemPort,
   root: string,
   namespace: string,
 ): Promise<string[]> {
   const out: string[] = [];
-  for (const rel of [
-    `.${namespace}/sessions`,
-    `.${namespace}/HISTORY.md`,
-    `.${namespace}/claims.jsonl`,
-  ]) {
+  for (const rel of sessionModelResidue(namespace)) {
     if (await fs.exists(join(root, rel))) out.push(rel);
   }
   return out;
-}
-
-/** 31.0.0 refuses a hub of the session model until it is migrated (spec 066, AC-19). */
-export function hubSessionsMigrationRequired(
-  root: string,
-  leftovers: readonly string[],
-): HubResolutionError {
-  return new HubResolutionError(
-    "HUB_MIGRATION_REQUIRED",
-    `El hub ${root} sigue en el modelo de sesiones (${leftovers.join(", ")}); agent-workflow 31.0.0 no lo opera hasta migrarlo: ejecutá ${HUB_SESSIONS_MIGRATE_ACTION} en el hub`,
-    [],
-    HUB_SESSIONS_MIGRATE_ACTION,
-  );
 }
 
 function contains(parent: string, child: string): boolean {

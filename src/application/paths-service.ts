@@ -78,47 +78,6 @@ export class PathsService {
   cwdSessionsDir(): string {
     return join(this.cwdRoot(), "sessions");
   }
-  /**
-   * Durable conversation→session association registry. Lives inside the
-   * sessions dir (machine-local, gitignored) and is skipped by
-   * `listSessionFolders`, which ignores dot-prefixed entries.
-   */
-  cwdSessionBindingsFile(): string {
-    return join(this.cwdSessionsDir(), ".bindings.json");
-  }
-  /**
-   * Where a lifecycle surface parks a CHECKPOINT it could not file.
-   *
-   * Dot-prefixed for the same reason as the two entries around it:
-   * `listSessionFolders` skips dot-prefixed entries, so a refuge is never read
-   * as a session — which matters more here than anywhere else, because what
-   * lands in this directory is precisely the state of a conversation whose
-   * session could NOT be resolved. It is inside `.${ns}/sessions/`, so the
-   * gitignore the CLI manages already covers it.
-   */
-  cwdSessionsRefugeDir(): string {
-    return join(this.cwdSessionsDir(), ".refuge");
-  }
-  /**
-   * Monotone attempt counters of the flow runs, one file per session folder.
-   *
-   * Deliberately OUTSIDE the session folders it indexes. The counter exists so
-   * that restoring an earlier copy of a run's ledger cannot give back attempts
-   * already spent, and while it lived inside the session folder a `cp -r` of
-   * that folder took the counter with it — the evasion arrived wearing the shape
-   * of a backup. Here it is hub runtime, dot-prefixed so
-   * `listSessionFolders` skips it, and already covered by the `.${ns}/sessions/`
-   * entry of the gitignore the CLI manages.
-   */
-  cwdFlowAttemptsDir(): string {
-    return join(this.cwdSessionsDir(), ".flow-attempts");
-  }
-  cwdFlowAttemptsFile(session: string): string {
-    return join(this.cwdFlowAttemptsDir(), `${session}.json`);
-  }
-  cwdHistoryFile(): string {
-    return join(this.cwdRoot(), "HISTORY.md");
-  }
   cwdLocalConfigFile(): string {
     return join(this.cwdRoot(), "local.json");
   }

@@ -5,13 +5,11 @@ import {
   nodeFromDocPath,
 } from "../domain/agent-workflow-node.js";
 import { DEFAULT_CORE_DOCS_CANON } from "../domain/docs-canon.js";
-import type { SessionCustody } from "../domain/session/custody.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import { expectedWorkBranch } from "./branch-resolver.js";
 import type { HubFuente, ParsedHubBlock } from "./parsers/hub-block.js";
 import { parseDerivedFromPath } from "./parsers/spec-relation.js";
 import type { PathsService } from "./paths-service.js";
-import { readCustody } from "./session-custody-service.js";
 
 export interface DocBranchEvent {
   version: 1;
@@ -100,36 +98,6 @@ export type DocIdentity =
   | { status: "resolved"; doc: AgentWorkflowNodeId; path: string | null }
   | { status: "none" }
   | { status: "unreadable"; reason: string };
-
-/** Custody, not a session's name, decides which document the session works on. */
-export async function documentOfSession(
-  fs: FileSystemPort,
-  paths: PathsService,
-  session: string,
-): Promise<DocIdentity> {
-  const read = await readCustody(fs, join(paths.cwdSessionsDir(), session));
-  if (read.status === "unreadable") return { status: "unreadable", reason: read.reason };
-  if (read.status === "absent") return { status: "none" };
-  return documentFromCustody(read.custody, session);
-}
-
-function documentFromCustody(custody: SessionCustody, session: string): DocIdentity {
-  const doc =
-    custody.parents.find((p) => p.kind === "plan") ??
-    custody.parents.find((p) => p.kind === "spec");
-  if (doc) {
-    const path =
-      custody.artifacts.find((a) => {
-        const found = nodeFromDocPath(a.path);
-        return found && formatNodeId(found) === formatNodeId(doc);
-      })?.path ?? null;
-    return { status: "resolved", doc, path };
-  }
-  if (session.endsWith("-quick")) {
-    return { status: "resolved", doc: { kind: "quick", key: session }, path: null };
-  }
-  return { status: "none" };
-}
 
 export interface EffectiveDocBranch {
   branch: string | null;

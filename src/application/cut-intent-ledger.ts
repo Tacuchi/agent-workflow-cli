@@ -32,7 +32,7 @@ import {
 import type { FileSystemPort } from "../ports/file-system.js";
 import type { PathsService } from "./paths-service.js";
 
-/** Lives next to HISTORY.md and claims.jsonl: hub state, never corpus. */
+/** Lives next to release-passes.jsonl: hub state, never corpus. */
 const LEDGER_FILE = "cut-intents.jsonl";
 const LEDGER_VERSION = 1;
 

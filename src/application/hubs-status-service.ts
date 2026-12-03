@@ -80,7 +80,7 @@ async function hubStatus(
     const index = await buildAgentWorkflowIndex(deps.fs, deps.env, paths, {
       ...(deps.git !== undefined ? { git: deps.git } : {}),
     });
-    const status = await statusOfIndex(deps.fs, paths, index);
+    const status = statusOfIndex(index);
     const resume = resumePipeline(index);
     return {
       name,

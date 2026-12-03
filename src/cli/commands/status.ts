@@ -96,10 +96,6 @@ export interface StatusNotice {
 type StatusNoticeKind =
   | "loose-sessions"
   | "sessions-set-aside"
-  | "reservation"
-  | "reservations-unreadable"
-  | "history-remote"
-  | "history-collision"
   | "source-unreadable"
   | "isolation-error"
   | "docs-canon"
@@ -111,10 +107,6 @@ type StatusNoticeKind =
 const NOTICE_TITLES: Record<StatusNoticeKind, string> = {
   "loose-sessions": "Sesiones con trabajo y sin documento",
   "sessions-set-aside": "Sesiones apartadas",
-  reservation: "Correlativos reservados",
-  "reservations-unreadable": "docs/ ilegible",
-  "history-remote": "HISTORY: sesiones de otra máquina",
-  "history-collision": "HISTORY: números compartidos",
   "source-unreadable": "Fuentes sin ruta",
   "isolation-error": "Unidades no verificables",
   "docs-canon": "Tabla [docs] ignorada",
@@ -173,20 +165,6 @@ function sessionNotices(data: StatusOutput): StatusNotice[] {
 /** What is wrong with the hub itself: history, sources, isolation and configuration. */
 function hubNotices(data: StatusOutput): StatusNotice[] {
   return [
-    ...data.history_remote_rows.map((row) =>
-      notice(
-        "history-remote",
-        `sin carpeta local: ${row}`,
-        "ninguna: la sesión vive en otra máquina",
-      ),
-    ),
-    ...data.history_collisions.map((collision) =>
-      notice(
-        "history-collision",
-        `${collision.local} comparte número con ${collision.registered}`,
-        collision.action,
-      ),
-    ),
     ...(data.unreadable_sources ?? []).map((source) =>
       notice("source-unreadable", `${source.alias}: ${source.error}`, "aw sources --verbose"),
     ),
@@ -209,28 +187,12 @@ function hubNotices(data: StatusOutput): StatusNotice[] {
             data.unsorted_docs.next,
           ),
         ]),
-    ...(data.reservations_error === undefined
-      ? []
-      : [
-          notice(
-            "reservations-unreadable",
-            data.reservations_error,
-            "revisá los permisos de docs/",
-          ),
-        ]),
   ];
 }
 
 /** Work that is held, left behind or closed without full evidence. */
 function workNotices(data: StatusOutput): StatusNotice[] {
   return [
-    ...data.reservations.map((slot) =>
-      notice(
-        "reservation",
-        `${slot.correlative} · ${slot.file} — ${reservationState(slot)}; no es un documento`,
-        slot.next,
-      ),
-    ),
     ...data.orphan_units.map((unit) =>
       notice("orphan-unit", `${unit.alias} · ${unit.session} — ${unit.reason}`, unit.release),
     ),
@@ -288,12 +250,6 @@ function renderFull(data: StatusOutput): string {
     );
   }
   appendHubAlerts(lines, data);
-  // A held correlative is not pending work — nobody should weigh it against an
-  // open plan — but it must be VISIBLE. Leaving it out of the human view took
-  // the board from wrong (it used to offer `/w:plan-exec` on a bare marker) to
-  // silent, and the one case that actually needs a person to decide — an
-  // ownerless legacy placeholder — had no trace outside `aw claims`.
-  lines.push(...renderReservations(data, lines.at(-1)));
   lines.push(...renderAssuranceAlerts(data, lines.at(-1)));
   lines.push("", ...renderDetail(data));
   return `${lines.join("\n").trimEnd()}\n`;
@@ -431,46 +387,6 @@ function renderPipelineItem(item: PipelineItem, detail: boolean): string[] {
  * is to know the work exists and that nothing on this board accounts for it.
  * Retiring one is another job, and this read does not do it.
  */
-/** What a held correlative IS, in the words a person needs to decide. */
-function reservationState(slot: StatusOutput["reservations"][number]): string {
-  if (slot.kind === "legacy-placeholder") return "placeholder legacy ambiguo, sin dueño";
-  const notes = [
-    slot.ownerActive === true ? "sesión activa" : null,
-    slot.intact ? null : "marcador alterado",
-    slot.revoked ? "revocada" : null,
-  ].filter((note) => note !== null);
-  return `reserva de ${slot.owner}${notes.length > 0 ? ` (${notes.join(", ")})` : ""}`;
-}
-
-/**
- * Correlatives held by a reservation or a legacy placeholder, with the one action
- * that resolves each.
- *
- * Never a pipeline group: a held number is not a document somebody can execute,
- * and presenting it as one is the defect this whole change exists to close. It is
- * a notice with its own line per slot, because the action differs by state — a
- * live owner finishes or closes its own reservation, and only a slot nobody is
- * finishing gets recovered.
- */
-function renderReservations(data: StatusOutput, before: string | undefined): string[] {
-  if (data.reservations.length === 0 && data.reservations_error === undefined) return [];
-  const lines = before === "" ? [] : [""];
-  if (data.reservations.length > 0) {
-    lines.push(`Correlativos reservados (${data.reservations.length}) — no son documentos:`);
-    for (const slot of data.reservations) {
-      lines.push(
-        `  ${slot.correlative} · ${slot.file} — ${reservationState(slot)}`,
-        `    → ${slot.next}`,
-      );
-    }
-  }
-  // An unreadable docs/ is not an empty one, and the board has to say which.
-  if (data.reservations_error !== undefined) {
-    lines.push(`Aviso: ${data.reservations_error}`);
-  }
-  return lines;
-}
-
 function renderLooseSessions(data: StatusOutput, before: string | undefined): string[] {
   const count = data.loose_sessions.length;
   if (count === 0) return [];
@@ -508,15 +424,6 @@ function renderDetail(data: StatusOutput): string[] {
   for (const plan of done.filter((p) => p.assurance !== null && p.assurance !== "verified")) {
     lines.push(`  · plan ${plan.number} — done · no verificado (${plan.assurance})`);
   }
-  for (const session of data.sessions.active) {
-    lines.push(`  · ${session.folder} — ${session.summary} (${session.relative})`);
-    // A run stopped at a boundary is what that session is actually waiting on,
-    // and at an execution boundary the invocation is printed verbatim: whoever
-    // resumes must never have to reconstruct the command from prose.
-    if (session.flow !== null) lines.push(`      ${session.flow.summary}`);
-  }
-  for (const session of data.sessions.paused) lines.push(`  · ${session.folder} — pausada`);
-  for (const session of data.sessions.abandoned) lines.push(`  · ${session.folder} — abandonada`);
   if (data.discarded.length > 0) {
     lines.push(`Descartados: ${data.discarded.length}`);
     for (const item of data.discarded) {
@@ -537,16 +444,6 @@ function renderDetail(data: StatusOutput): string[] {
 }
 
 function appendHubAlerts(lines: string[], data: StatusOutput): void {
-  if (data.history_remote_rows.length > 0 || data.history_collisions.length > 0) {
-    lines.push("HISTORY: sesiones de otra máquina o números compartidos");
-    for (const row of data.history_remote_rows) lines.push(`  sin carpeta local: ${row}`);
-    for (const collision of data.history_collisions) {
-      lines.push(
-        `  ${collision.local} comparte número con ${collision.registered} → ${collision.action}`,
-      );
-    }
-    lines.push("");
-  }
   if (data.unreadable_sources?.length || data.isolation_error) {
     lines.push("Fuentes sin ruta o unidades no verificables");
     for (const source of data.unreadable_sources ?? []) {

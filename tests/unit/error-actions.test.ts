@@ -11,8 +11,6 @@ import {
   nextStepOfError,
   retryWith,
 } from "../../src/cli/next-step-emit.js";
-import { FLOW_DECISIONS, actionOf } from "../../src/domain/flow/authority.js";
-import { SESSION_SHAPES, bindAction } from "../../src/domain/flow/rules.js";
 import { commandIn, nextStepOf } from "../../src/domain/next-step.js";
 import { agentWorkflowMarkerContent } from "../../src/runtime/agent-workflow-marker.js";
 
@@ -81,25 +79,6 @@ describe("every placeholder action is classified", () => {
       expect(["interpolated", "not-determinable", "usage"], action.text).toContain(action.class);
       expect(action.reason.trim(), action.text).not.toBe("");
     }
-  });
-
-  it("an interpolated recovery reaches the directive with the run's own coordinates", () => {
-    const binding = { session: "001-x-plan-exec", code: "001", slug: "x" };
-    const slot = new RegExp(
-      `(--code|--session|--name) (${[...SESSION_SHAPES, "<slug>"].join("|")})`,
-    );
-    const recoveries = new Map<string, string>();
-    for (const row of FLOW_DECISIONS) {
-      const action = actionOf(row);
-      if (action === null) continue;
-      const bound = bindAction(action, binding);
-      if (!bound.ok) continue;
-      expect(bound.action.recovery, row.id).not.toMatch(slot);
-      recoveries.set(row.id, bound.action.recovery);
-    }
-    expect(recoveries.get("plan-exec.batch-inference")).toContain("--session 001-x-plan-exec");
-    expect(recoveries.get("plan-exec.unit-acquisition")).toContain("--code 001-x-plan-exec");
-    expect(recoveries.get("quick.session-create")).toContain("--name x-quick");
   });
 });
 

@@ -1,9 +1,7 @@
-// `aw settle`: la salida de un plan bloqueado que ya no tiene recorrido abierto
-// (plan 042 · F3 · S042/AC-07 y escenario 5).
+// `aw settle`: la salida de un plan bloqueado por obligaciones de una nota de
+// decisión.
 //
-// El incidente vive en un workspace donde la corrida que creó la obligación
-// cerró hace meses. El cierre de una corrida salda sus propias obligaciones —eso
-// es F2— y esto es la otra mitad: antes, la única salida era escribir
+// Antes, la única salida era escribir
 // `docs/decisions/` a mano, que es exactamente la cirugía que el andamiaje
 // existe para no necesitar.
 //
@@ -14,11 +12,8 @@
 //    nota grabó al nacer, que puede ser una fase ya integrada.
 // 2. Dos pasos, y la afirmación humana va en el medio: `prepare` sella y no
 //    escribe, `apply` re-deriva del árbol vivo y exige ese digest.
-// 3. Con una corrida de ejecución sobre el plan, el comando NO compite: se niega
-//    y la nombra.
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -38,17 +33,9 @@ import {
   NOTE_SCHEMA,
   normalizeObligations,
 } from "../../src/domain/decision-note.js";
-import { journeyOfFlow } from "../../src/domain/flow/authority.js";
-import {
-  FLOW_RUN_STATE_FILE,
-  applyTransition,
-  serializeRunState,
-} from "../../src/domain/flow/run-state.js";
 import { baseDigest } from "../../src/domain/proposal.js";
 import { normalizeNamespace } from "../../src/runtime/namespace.js";
-import { COMMAND_EXCLUSIONS } from "../helpers/command-exclusions.js";
 import { FakeEnv } from "../helpers/fake-env.js";
-import { newRunState, withScope } from "../helpers/run-state-fixture.js";
 
 const HANDOFF_ITEM = "Producto y QA validan el flujo nuevo antes de la release";
 const COMPENSATION = "revalidar F2 contra el contrato nuevo";
@@ -395,45 +382,6 @@ describe("aw settle", () => {
     });
   });
 
-  describe("con una corrida de ejecución abierta sobre el plan", () => {
-    const openRun = async (): Promise<void> => {
-      const folder = "170-otra-plan-exec";
-      mkdirSync(join(paths.cwdSessionsDir(), folder), { recursive: true });
-      const run = withScope(newRunState("plan-exec", folder), {
-        plan: PLAN_FILE,
-        sources: ["hub"],
-      });
-      await writeFile(
-        join(paths.cwdSessionsDir(), folder, FLOW_RUN_STATE_FILE),
-        serializeRunState(run),
-      );
-    };
-
-    it("`prepare` se niega y nombra la corrida, no compite con ella", async () => {
-      publish([{ text: COMPENSATION, kind: "compensation" }]);
-      await openRun();
-
-      const prepared = await prepareSettle(fs, env, paths, PLAN_FILE, {
-        settle: ["DEC-001[0]=npm test en verde"],
-        handoff: [],
-        pending: [],
-      });
-
-      expect(prepared.status).toBe("failed");
-      if (prepared.status !== "failed") return;
-      expect(prepared.failure.code).toBe("SETTLE_RUN_OPEN");
-      expect(prepared.failure.action).toContain("aw flow advance --code 170-otra-plan-exec");
-    });
-
-    it("pero `list` sigue funcionando: leer nunca compite", async () => {
-      publish([{ text: COMPENSATION, kind: "compensation" }]);
-      await openRun();
-
-      const listed = await listSettle(fs, env, paths, PLAN_FILE);
-      expect(listed.status).toBe("listed");
-    });
-  });
-
   describe("el registro del comando", () => {
     it("está en la lista canónica y en el grupo de orquestación, junto a reseal y amend", () => {
       expect(ALL_COMMANDS.map((command) => command.name)).toContain("settle");
@@ -441,11 +389,6 @@ describe("aw settle", () => {
       const group = groups.find((candidate) => candidate.commands.includes("settle"));
       expect(group?.commands).toContain("reseal");
       expect(group?.commands).toContain("amend");
-    });
-
-    it("declara por qué no abre recorrido, nombrando el molde que sigue", () => {
-      const exclusion = COMMAND_EXCLUSIONS.find((entry) => entry.command === "settle");
-      expect(exclusion?.reason).toContain("reseal");
     });
   });
 });
@@ -718,131 +661,6 @@ describe("aw settle — las trampas que la relectura encontró", () => {
     expect(prepared.status).toBe("failed");
     if (prepared.status !== "failed") return;
     expect(prepared.failure.message).toContain("otra cosa vieja");
-  });
-
-  it("una corrida TERMINADA no bloquea: es el workspace para el que existe el comando", async () => {
-    publishBoth();
-    const folder = "170-vieja-plan-exec";
-    mkdirSync(join(paths.cwdSessionsDir(), folder), { recursive: true });
-    // Una corrida cuyo recorrido se agotó y cuya sesión nadie cerró.
-    let run = withScope(newRunState("plan-exec", folder), {
-      plan: PLAN_A,
-      sources: ["hub"],
-    });
-    for (const decision of journeyOfFlow("plan-exec")) {
-      run = applyTransition(run, decision.id);
-    }
-    await writeFile(
-      join(paths.cwdSessionsDir(), folder, FLOW_RUN_STATE_FILE),
-      serializeRunState(run),
-    );
-
-    const prepared = await prepareSettle(fs, env, paths, PLAN_A, {
-      settle: ["DEC-001[0]=corrí A"],
-      handoff: [],
-      pending: [],
-    });
-
-    expect(prepared.status).toBe("prepared");
-  });
-
-  it("la corrida detenida en una invocación se nombra por su directiva, no por el comando crudo", async () => {
-    // En una frontera de EJECUCIÓN la proyección devuelve la invocación sellada
-    // —`aw worktree list …`— porque eso es lo que continúa la corrida desde
-    // adentro. Ofrecida a un tercero como la salida de este plan sería un
-    // comando que no hace lo que la frase dice: hay que correrlo y devolver su
-    // salida real. El tercero va a la directiva, que la vuelve a mostrar.
-    publishBoth();
-    const folder = "174-en-ejecucion-plan-exec";
-    mkdirSync(join(paths.cwdSessionsDir(), folder), { recursive: true });
-    let run = withScope(newRunState("plan-exec", folder), {
-      plan: PLAN_A,
-      sources: ["hub"],
-    });
-    for (const decision of journeyOfFlow("plan-exec")) {
-      if (decision.id === "plan-exec.branch-precondition") break;
-      run = applyTransition(run, decision.id);
-    }
-    await writeFile(
-      join(paths.cwdSessionsDir(), folder, FLOW_RUN_STATE_FILE),
-      serializeRunState(run),
-    );
-
-    const prepared = await prepareSettle(fs, env, paths, PLAN_A, {
-      settle: ["DEC-001[0]=corrí A"],
-      handoff: [],
-      pending: [],
-    });
-
-    expect(prepared.status).toBe("failed");
-    if (prepared.status !== "failed") return;
-    expect(prepared.failure.action).toContain(`aw flow advance --code ${folder}`);
-    expect(prepared.failure.action).not.toContain("aw worktree list");
-  });
-
-  it("una corrida de OTRO flujo no bloquea: ninguna fija un plan", async () => {
-    // El defecto que esto fija: `scope` nace nulo y sólo lo fija la declaración
-    // de alcance de `plan-exec`, así que mirarlo antes del flujo volvía «corrida
-    // ilegible» a toda sesión de `quick`, `spec-refine` o `plan-new` — y dueña
-    // de TODO plan que nadie más nombrara. Con una sesión abierta cualquiera,
-    // `aw settle` quedaba inservible en el workspace normal.
-    publishBoth();
-    const folder = "172-otra-cosa-quick";
-    mkdirSync(join(paths.cwdSessionsDir(), folder), { recursive: true });
-    await writeFile(
-      join(paths.cwdSessionsDir(), folder, FLOW_RUN_STATE_FILE),
-      serializeRunState(newRunState("quick", folder)),
-    );
-
-    const prepared = await prepareSettle(fs, env, paths, PLAN_A, {
-      settle: ["DEC-001[0]=corrí A"],
-      handoff: [],
-      pending: [],
-    });
-
-    expect(prepared.status).toBe("prepared");
-  });
-
-  it("una corrida de ejecución SIN plan fijado sí bloquea, y lo dice por lo que es", async () => {
-    publishBoth();
-    const folder = "173-sin-alcance-plan-exec";
-    mkdirSync(join(paths.cwdSessionsDir(), folder), { recursive: true });
-    await writeFile(
-      join(paths.cwdSessionsDir(), folder, FLOW_RUN_STATE_FILE),
-      serializeRunState(newRunState("plan-exec", folder)),
-    );
-
-    const prepared = await prepareSettle(fs, env, paths, PLAN_A, {
-      settle: ["DEC-001[0]=corrí A"],
-      handoff: [],
-      pending: [],
-    });
-
-    expect(prepared.status).toBe("failed");
-    if (prepared.status !== "failed") return;
-    expect(prepared.failure.code).toBe("SETTLE_RUN_OPEN");
-    // La mitad segura, pero nombrada de verdad: su estado se lee perfectamente.
-    expect(prepared.failure.message).toContain("todavía no fijó su plan");
-    expect(prepared.failure.message).not.toContain("no se puede leer");
-  });
-
-  it("una corrida ILEGIBLE sí bloquea: no se puede descartar que tenga el plan", async () => {
-    publishBoth();
-    const folder = "171-roto-plan-exec";
-    mkdirSync(join(paths.cwdSessionsDir(), folder), { recursive: true });
-    await writeFile(join(paths.cwdSessionsDir(), folder, FLOW_RUN_STATE_FILE), "{ roto");
-
-    const prepared = await prepareSettle(fs, env, paths, PLAN_A, {
-      settle: ["DEC-001[0]=corrí A"],
-      handoff: [],
-      pending: [],
-    });
-
-    expect(prepared.status).toBe("failed");
-    if (prepared.status !== "failed") return;
-    expect(prepared.failure.code).toBe("SETTLE_RUN_OPEN");
-    expect(prepared.failure.message).toContain(folder);
-    expect(prepared.failure.message).toContain("no se puede leer");
   });
 
   it("una spec cuyo nombre no expone slug se rechaza en vez de informar «no debe nada»", async () => {

@@ -10,11 +10,6 @@ import {
   legacyBaseDigest,
   matchTextSeal,
 } from "../../src/domain/proposal.js";
-import {
-  custodyCompleteness,
-  custodyDigest,
-  sealCustody,
-} from "../../src/domain/session/custody.js";
 
 describe("sellos de documentos y fin de línea", () => {
   const lf = "# Plan\n\n- [ ] tarea\n";
@@ -32,30 +27,6 @@ describe("sellos de documentos y fin de línea", () => {
     expect(matchTextSeal(legacyBaseDigest(crlf), crlf)).toBe("legacy");
     expect(matchTextSeal(legacyBaseDigest(crlf), `${crlf}otra línea`)).toBeNull();
     expect(matchTextSeal(baseDigest(lf), lf.replace("tarea", "otra"))).toBeNull();
-  });
-
-  it("una custodia antigua sobre CRLF sigue íntegra sin reescribir su sello", () => {
-    const sealed = sealCustody({
-      subject: { kind: "session", key: "001-sellos" },
-      subjectPath: "/tmp/001-sellos",
-      created: "2026-09-27",
-      artifacts: [
-        {
-          path: "docs/plans/001-plan.md",
-          role: "input",
-          before: {
-            existed: true,
-            digest: legacyBaseDigest(crlf),
-            bytes: Buffer.byteLength(crlf),
-            content: crlf,
-          },
-        },
-      ],
-    });
-    const { digest: _newDigest, ...body } = sealed;
-    const old = { ...sealed, digest: custodyDigest(body, true) };
-    expect(old.digest).not.toBe(sealed.digest);
-    expect(custodyCompleteness(old)).toEqual({ complete: true, gaps: [] });
   });
 
   it("un baseline exacto anterior sobre CRLF permanece alineado", () => {

@@ -1,29 +1,15 @@
 import { join } from "node:path";
 import type { FileSystemPort } from "../../ports/file-system.js";
 import type { GitPort } from "../../ports/git.js";
-import { approvalDigest } from "../doc-flow/doc-digest.js";
+import { sessionModelLeftovers } from "../../runtime/hub-resolution.js";
 import { withPlanState } from "../doc-flow/doc-flow-service.js";
+import { withCwdLock } from "../lock-service.js";
 import { scanMarkdown } from "../markdown.js";
 import { parsePhases } from "../parsers/phases.js";
 import { type PlanStateValue, isPlanStateValue, parsePlanStatus } from "../parsers/plan-status.js";
 import { parseTasks } from "../parsers/tasks.js";
 import type { PathsService } from "../paths-service.js";
 import { commitPaths } from "../plan-run/commit-paths.js";
-import {
-  appendPublications,
-  publicationsFromHistory,
-  publicationsLedgerFile,
-} from "../publications-ledger.js";
-
-/**
- * What the session model left in a hub; the migration removes all of it.
- *
- * `compactions/` is not here: the documents model writes it too.
- */
-export function sessionModelResidue(paths: PathsService): string[] {
-  const ns = `.${paths.namespace}`;
-  return [`${ns}/sessions`, `${ns}/HISTORY.md`, `${ns}/claims.jsonl`];
-}
 
 export type PlanMappingKind = "unchanged" | "deduced" | "needs-answer";
 
@@ -39,41 +25,12 @@ export interface PlanMapping {
   choices: PlanStateValue[];
 }
 
-export interface SessionMigrationPreview {
-  action: "sessions-preview";
-  plans: PlanMapping[];
-  /** Folders of `.<ns>/sessions/` without `.closed`: each needs the person's word. */
-  active_sessions: string[];
-  /** Hub-relative paths the migration deletes. */
-  residue: string[];
-  /** What the person approves together with their answers. */
-  digest: string;
-  next: string;
-}
-
-export interface SessionMigrationAnswers {
-  plans?: Record<string, PlanStateValue>;
-  /** Each active session acknowledged as abandoned (its changes stay in git status). */
-  sessions?: Record<string, "abandon">;
-}
-
-export interface SessionMigrationFailure {
-  code: string;
-  message: string;
-  action: string;
-}
-
-export type SessionMigrationResult<T> =
-  | { ok: true; value: T }
-  | { ok: false; failure: SessionMigrationFailure };
-
 /**
- * The correspondence of ID01, deduced from each plan alone: `open` with no box
- * ticked is `ready`, `open` with some ticked is `in-progress`; `done` (with or
+ * The correspondence of a session-model state, deduced from each plan alone:
+ * `open` with no box ticked is `ready`, `open` with some ticked is `in-progress`; `done` (with or
  * without its legacy suffix) stays `done` only when its boxes agree. Everything
  * else — `open` with every box ticked, `done` with open boxes, an unreadable
- * value — is a question for the person (AC-18): the migration never invents a
- * state.
+ * value — is left for the person: the migration never invents a state.
  */
 export function mapPlanState(file: string, text: string): PlanMapping {
   const status = parsePlanStatus(text);
@@ -88,7 +45,7 @@ export function mapPlanState(file: string, text: string): PlanMapping {
     : { ...base, to: null, kind: "needs-answer", reason: answer.reason, choices: answer.choices };
 }
 
-/** ID01's correspondence for a session-model value; `to: null` asks the person. */
+/** The correspondence for a session-model value; `to: null` leaves it to the person. */
 function legacyMapping(
   declared: string,
   tasks: { total: number; closed: number },
@@ -143,163 +100,131 @@ async function activeSessions(fs: FileSystemPort, paths: PathsService): Promise<
   return out.sort();
 }
 
-/** The preview: every plan's correspondence, the active sessions and the residue. Writes nothing. */
-export async function previewSessionMigration(
-  fs: FileSystemPort,
-  paths: PathsService,
-): Promise<SessionMigrationPreview> {
-  const root = paths.hubDir();
-  const plans = (await readPlans(fs, root)).map(({ file, text }) => mapPlanState(file, text));
-  const active = await activeSessions(fs, paths);
-  const residue: string[] = [];
-  for (const rel of sessionModelResidue(paths)) {
-    if (await fs.exists(join(root, rel))) residue.push(rel);
-  }
-  const digest = approvalDigest({
-    plans: plans.map((plan) => `${plan.file}:${plan.from}:${plan.to ?? "?"}`).join("\n"),
-    sessions: active.join("\n"),
-    residue: residue.join("\n"),
-  });
-  return {
-    action: "sessions-preview",
-    plans,
-    active_sessions: active,
-    residue,
-    digest,
-    next: `aw hub-migrate --documents --apply --approval ${digest} < respuestas.json`,
-  };
+export interface SessionCleanup {
+  action: "legacy-clean";
+  /** Whether anything was written: false with `--dry-run`. */
+  written: boolean;
+  /** Hub-relative residue paths deleted (or that `--dry-run` would delete). */
+  removed: string[];
+  /** Session folders without `.closed`: deleted with the rest; their changes stay in git. */
+  open_runs: string[];
+  /** Plans whose session-model state was rewritten to the single state field. */
+  plans: { file: string; from: string; to: PlanStateValue }[];
+  /** Plans whose state could not be deduced: left as they are, for the person. */
+  unresolved: { file: string; from: string; reason: string; choices: PlanStateValue[] }[];
+  /** The one commit of the cleanup, or `null` when git had nothing to commit. */
+  commit: { hash: string; message: string; paths: string[] } | null;
 }
 
+export type SessionCleanupResult =
+  | { ok: true; value: SessionCleanup }
+  | { ok: false; failure: { code: string; message: string; action: string } };
+
+const CLEANUP_MESSAGE = "chore: limpia los restos del modelo de sesiones del hub";
+
 /**
- * Applies the migration with the person's answers: every doubtful plan and
- * every active session must be answered, and the approval must be the one the
- * preview showed — otherwise nothing is written. It normalizes the plans,
- * deletes the residue, marks the hub and names the ONE commit `--commit` makes.
+ * Deletes the session model's residue in one call: `sessions/`, `HISTORY.md`
+ * and `claims.jsonl`, rewrites each plan whose session-model state deduces to
+ * one value, and commits exactly those paths when git tracks them. A plan
+ * whose state cannot be deduced stays as it is and is reported; nothing is
+ * invented. With `dryRun` it only says what it would do.
  */
-export async function applySessionMigration(
+export async function cleanSessionResidue(
   fs: FileSystemPort,
   git: GitPort | undefined,
   paths: PathsService,
-  input: { approval: string; answers: SessionMigrationAnswers },
-): Promise<
-  SessionMigrationResult<{
-    action: "sessions-apply";
-    plans: { file: string; to: PlanStateValue }[];
-    removed: string[];
-    /** What `--commit` will commit, in one call. */
-    commit: { message: string; paths: string[] } | null;
-    next: string | null;
-  }>
-> {
-  const preview = await previewSessionMigration(fs, paths);
-  if (preview.digest !== input.approval) {
-    return refuse(
-      "HUB_MIGRATION_STALE",
-      "el hub cambió desde la vista previa: la aprobación ya no vale",
-      "corré 'aw hub-migrate --documents' otra vez y aprobá su digest",
-    );
-  }
-  const missing = preview.plans.filter(
-    (plan) =>
-      plan.kind === "needs-answer" &&
-      !plan.choices.includes(input.answers.plans?.[plan.file] as PlanStateValue),
-  );
-  const unanswered = preview.active_sessions.filter(
-    (folder) => input.answers.sessions?.[folder] !== "abandon",
-  );
-  if (missing.length > 0 || unanswered.length > 0) {
-    return refuse(
-      "HUB_MIGRATION_ANSWER_REQUIRED",
-      [
-        ...missing.map(
-          (plan) => `${plan.file}: elegí ${plan.choices.join(" | ")} (${plan.reason})`,
-        ),
-        ...unanswered.map(
-          (folder) => `sesión activa ${folder}: cerrala con 30.1.0 antes, o respondé "abandon"`,
-        ),
-      ].join(" · "),
-      'respondé cada caso por stdin: {"plans": {"<plan>": "<estado>"}, "sessions": {"<carpeta>": "abandon"}}',
-    );
-  }
+  options: { dryRun?: boolean } = {},
+): Promise<SessionCleanupResult> {
   const root = paths.hubDir();
-  const written: { file: string; to: PlanStateValue }[] = [];
-  for (const plan of preview.plans) {
-    if (plan.kind === "unchanged") continue;
-    const to = plan.to ?? (input.answers.plans?.[plan.file] as PlanStateValue);
-    const absolute = join(root, plan.file);
-    await fs.writeText(absolute, normalizePlan(await fs.readText(absolute), to));
-    written.push({ file: plan.file, to });
-  }
-  await carryPublications(fs, paths, preview.residue);
-  for (const rel of preview.residue) await fs.remove(join(root, rel));
-  await markMigrated(fs, paths);
-  const paths_ =
-    git === undefined ? [] : await changedUnder(git, root, written, preview.residue, paths);
-  const commit = paths_.length === 0 ? null : { message: MIGRATION_MESSAGE, paths: paths_ };
-  return {
-    ok: true,
-    value: {
-      action: "sessions-apply",
-      plans: written,
-      removed: preview.residue,
-      commit,
-      next: commit === null ? null : "aw hub-migrate --documents --commit",
-    },
+  const mappings = (await readPlans(fs, root)).map(({ file, text }) => ({
+    mapping: mapPlanState(file, text),
+    text,
+  }));
+  const rewrites = mappings.filter(({ mapping }) => mapping.kind === "deduced");
+  const unresolved = mappings
+    .filter(({ mapping }) => mapping.kind === "needs-answer")
+    .map(({ mapping }) => ({
+      file: mapping.file,
+      from: mapping.from,
+      reason: mapping.reason,
+      choices: mapping.choices,
+    }));
+  const removed = await sessionModelLeftovers(fs, root, paths.namespace);
+  const plans = rewrites.map(({ mapping }) => ({
+    file: mapping.file,
+    from: mapping.from,
+    to: mapping.to as PlanStateValue,
+  }));
+  const base = {
+    action: "legacy-clean" as const,
+    removed,
+    open_runs: await activeSessions(fs, paths),
+    plans,
+    unresolved,
   };
+  if (options.dryRun === true)
+    return { ok: true, value: { ...base, written: false, commit: null } };
+
+  const cleaned = await withCwdLock(fs, paths, async () => {
+    for (const { mapping, text } of rewrites) {
+      await fs.writeText(
+        join(root, mapping.file),
+        normalizePlan(text, mapping.to as PlanStateValue),
+      );
+    }
+    for (const rel of removed) await fs.remove(join(root, rel));
+    const touched = [...rewrites.map(({ mapping }) => mapping.file), ...removed];
+    return git === undefined ? null : await commitCleanup(git, fs, paths, touched);
+  });
+  if (cleaned !== null && "error" in cleaned) {
+    return {
+      ok: false,
+      failure: {
+        code: "LOCK_BUSY",
+        message: cleaned.error,
+        action: "esperá a que termine la operación en curso y reintentá",
+      },
+    };
+  }
+  return { ok: true, value: { ...base, written: true, commit: cleaned } };
 }
 
-const MIGRATION_MESSAGE = "chore: migra el hub al modelo sin sesiones (agent-workflow 31.0.0)";
-
-/** Commits the migration's own changes in the hub, in one call. */
-export async function commitSessionMigration(
+/**
+ * Commits the cleanup's own changes in the hub — the plans it rewrote and the
+ * residue it deleted, nothing else the tree carries — or `null` when git has
+ * nothing of those to commit.
+ */
+async function commitCleanup(
   git: GitPort,
   fs: FileSystemPort,
   paths: PathsService,
-): Promise<SessionMigrationResult<{ action: "sessions-commit"; hash: string }>> {
+  touched: readonly string[],
+): Promise<SessionCleanup["commit"]> {
   const root = paths.hubDir();
-  const changed = (await git.dirtyPaths(root)).map((entry) => entry.path);
-  const done = await commitPaths(git, fs, {
-    ...hubTarget(root),
-    message: MIGRATION_MESSAGE,
-    paths: changed.filter((path) => isMigrationPath(path, paths)),
-  });
-  return done.ok
-    ? { ok: true, value: { action: "sessions-commit", hash: done.value.hash } }
-    : { ok: false, failure: done.failure };
-}
-
-/** The migration reads and commits git-root-relative paths at the hub root, as before spec 067. */
-function hubTarget(root: string) {
-  return { source: "hub", checkout: root, prefix: "" };
-}
-
-function isMigrationPath(path: string, paths: PathsService): boolean {
-  const ns = `.${paths.namespace}/`;
-  return (
-    /^docs\/plans\/\d{3,}-plan-.+\.md$/.test(path) ||
-    path === `${ns}agent-workflow.json` ||
-    path === `${ns}publications.jsonl` ||
-    sessionModelResidue(paths).some((rel) => path === rel || path.startsWith(`${rel}/`))
+  if (!(await git.isGitRepo(root))) return null;
+  const prefix = (await git.repoPrefix(root)) ?? "";
+  const gitRoot = join(
+    root,
+    ...prefix
+      .split("/")
+      .filter(Boolean)
+      .map(() => ".."),
   );
-}
-
-async function changedUnder(
-  git: GitPort,
-  root: string,
-  written: readonly { file: string }[],
-  residue: readonly string[],
-  paths: PathsService,
-): Promise<string[]> {
-  const wanted = new Set(written.map((plan) => plan.file));
-  return (await git.dirtyPaths(root))
+  const changed = (await git.dirtyPaths(gitRoot))
     .map((entry) => entry.path)
-    .filter(
-      (path) =>
-        wanted.has(path) ||
-        path === `.${paths.namespace}/agent-workflow.json` ||
-        path === `.${paths.namespace}/publications.jsonl` ||
-        residue.some((rel) => path === rel || path.startsWith(`${rel}/`)),
-    );
+    .filter((path) => path.startsWith(prefix))
+    .map((path) => path.slice(prefix.length))
+    .filter((path) => touched.some((rel) => path === rel || path.startsWith(`${rel}/`)));
+  if (changed.length === 0) return null;
+  const done = await commitPaths(git, fs, {
+    source: "hub",
+    checkout: root,
+    prefix,
+    message: CLEANUP_MESSAGE,
+    paths: changed,
+  });
+  if (!done.ok) throw new Error(done.failure.message);
+  return { hash: done.value.hash, message: done.value.message, paths: done.value.paths };
 }
 
 /** The single state value; a legacy suffix's date survives as `> Cierre:`. */
@@ -325,35 +250,4 @@ function firstOpenTask(text: string): string {
     if (match?.[1]) return match[1].replace(/\s*_\([^)]*\)_\s*$/, "").trim();
   }
   return "validación final y cierre del plan";
-}
-
-/**
- * The publications `HISTORY.md` recorded move to the ledger before the file goes,
- * so a number published and deleted stays spent after the migration.
- */
-async function carryPublications(
-  fs: FileSystemPort,
-  paths: PathsService,
-  residue: readonly string[],
-): Promise<void> {
-  const history = `.${paths.namespace}/HISTORY.md`;
-  if (!residue.includes(history)) return;
-  const rows = publicationsFromHistory(await fs.readText(join(paths.hubDir(), history)));
-  await appendPublications(fs, publicationsLedgerFile(paths), rows);
-}
-
-async function markMigrated(fs: FileSystemPort, paths: PathsService): Promise<void> {
-  const marker = paths.cwdMarkerFile();
-  let data: Record<string, unknown> = { agent_workflow: 1, namespace: paths.namespace };
-  try {
-    data = JSON.parse(await fs.readText(marker)) as Record<string, unknown>;
-  } catch {
-    // An unreadable marker is rewritten whole.
-  }
-  data.model = "documents";
-  await fs.writeText(marker, `${JSON.stringify(data, null, 2)}\n`);
-}
-
-function refuse<T>(code: string, message: string, action: string): SessionMigrationResult<T> {
-  return { ok: false, failure: { code, message, action } };
 }

@@ -5,7 +5,6 @@ import { functionalSpecDigest } from "../../src/application/parsers/spec-functio
 import { parseSpecRelation } from "../../src/application/parsers/spec-relation.js";
 import { PathsService } from "../../src/application/paths-service.js";
 import { type DecisionNote, NOTE_SCHEMA } from "../../src/domain/decision-note.js";
-import { FLOW_RUN_STATE_FILE, serializeRunState } from "../../src/domain/flow/run-state.js";
 import { baseDigest } from "../../src/domain/proposal.js";
 import { normalizeNamespace } from "../../src/runtime/namespace.js";
 import { FakeEnv } from "../helpers/fake-env.js";
@@ -15,7 +14,6 @@ import {
   OWING_TEXT,
   seedExecutedPlanOwingCompensation,
 } from "../helpers/plan-obligation-fixtures.js";
-import { newRunState, withScope } from "../helpers/run-state-fixture.js";
 
 const fakeEnv = new FakeEnv("/home", "/cwd");
 const NOW = new Date(2026, 6, 29, 12, 0, 0);
@@ -890,26 +888,9 @@ describe("una cadena ilegible deja el plan sin cerrar, nombrando el archivo", ()
 // puede y no decía por dónde. Lo que se fija es que la salida existe siempre y
 // que es la correcta de las dos según haya o no una corrida abierta.
 describe("el ítem de un plan con compensación vigente siempre trae comando", () => {
-  const OWING_SESSION = "144-deuda-plan-exec";
-
   function owing(): MemFs {
     const fs = new MemFs();
-    fs.file("/cwd/.workflow/sessions/.keep", "");
     seedExecutedPlanOwingCompensation(fs);
-    return fs;
-  }
-
-  /** Una sesión activa con una corrida de `plan-exec` fija sobre este plan. */
-  function withOpenRun(fs: MemFs, folder = OWING_SESSION): MemFs {
-    fs.file(
-      `/cwd/.workflow/sessions/${folder}/SESSION.md`,
-      "# SESSION\n\n## Objective\nejecutar\n\n## Type\nexec\n",
-    );
-    const run = withScope(newRunState("plan-exec", folder), {
-      plan: OWING_PLAN,
-      sources: ["hub"],
-    });
-    fs.file(`/cwd/.workflow/sessions/${folder}/${FLOW_RUN_STATE_FILE}`, serializeRunState(run));
     return fs;
   }
 
@@ -928,27 +909,6 @@ describe("el ítem de un plan con compensación vigente siempre trae comando", (
     expect(item.detail.obligation).toBe(true);
     expect(item.command).toBe(`aw settle prepare ${OWING_PLAN}`);
     expect(item.action.kind).toBe("continue");
-  });
-
-  it("una sesión abierta de OTRO flujo no se vuelve la dueña del plan", async () => {
-    const fs = owing();
-    fs.file(
-      "/cwd/.workflow/sessions/900-otra-cosa-quick/SESSION.md",
-      "# SESSION\n\n## Objective\notra cosa\n\n## Type\nquick\n",
-    );
-    fs.file(
-      `/cwd/.workflow/sessions/900-otra-cosa-quick/${FLOW_RUN_STATE_FILE}`,
-      serializeRunState(newRunState("quick", "900-otra-cosa-quick")),
-    );
-
-    const out = await index(fs);
-    const plan = out.plans.find((p) => p.file === OWING_PLAN);
-    const item = out.pipeline.find((row) => row.file === OWING_PLAN);
-
-    // Ninguna corrida de otro flujo fija un plan, así que ninguna lo tiene: el
-    // tablero mandaba a adoptar la corrida de un tercero para saldar este plan.
-    expect(plan?.holding_run).toBeNull();
-    expect(item?.command).toBe(`aw settle prepare ${OWING_PLAN}`);
   });
 
   it("con la cadena ilegible el tablero nombra la reparación, no una fase", async () => {
@@ -975,16 +935,14 @@ describe("el ítem de un plan con compensación vigente siempre trae comando", (
   });
 
   it("ninguna fila del tablero queda sin comando por reconciliación", async () => {
-    for (const fs of [owing(), withOpenRun(owing())]) {
-      const out = await index(fs);
-      for (const item of out.pipeline) {
-        // Ningún código de bloqueo del tablero habla de reconciliación: la
-        // situación dejó de ser un bloqueo y pasó a ser una salida.
-        const blocked = item.action.kind === "blocked" ? item.action.code : "";
-        expect(blocked).not.toContain("RECONCILIATION");
-      }
-      const item = out.pipeline.find((row) => row.file === OWING_PLAN);
-      expect(item?.command).not.toBeNull();
+    const out = await index(owing());
+    for (const item of out.pipeline) {
+      // Ningún código de bloqueo del tablero habla de reconciliación: la
+      // situación dejó de ser un bloqueo y pasó a ser una salida.
+      const blocked = item.action.kind === "blocked" ? item.action.code : "";
+      expect(blocked).not.toContain("RECONCILIATION");
     }
+    const item = out.pipeline.find((row) => row.file === OWING_PLAN);
+    expect(item?.command).not.toBeNull();
   });
 });

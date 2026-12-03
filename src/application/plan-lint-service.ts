@@ -98,7 +98,7 @@ function actionFor(
     case "PLAN_FINAL_VALIDATION_SPLIT":
       return `reuní build y tests de esa fuente en una sola viñeta de Validación final — ${then}`;
     case "PLAN_STATUS_UNMIGRATED":
-      return `el hub sigue en el modelo de sesiones: migralo con '${HUB_MIGRATE_COMMAND}', que normaliza el estado de cada plan con tu confirmación`;
+      return `el hub sigue en el modelo de sesiones: migralo con '${HUB_MIGRATE_COMMAND}', que normaliza el estado de cada plan que se puede deducir`;
     case "PLAN_STATUS_INVALID":
       return `escribí bajo el título '> Estado: draft | ready | in-progress | done | abandoned', sin sufijos — ${then}`;
     case "PLAN_NEXT_STEP_MISSING":

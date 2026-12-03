@@ -34,7 +34,7 @@ import {
 import type { FileSystemPort } from "../ports/file-system.js";
 import type { PathsService } from "./paths-service.js";
 
-/** Lives next to HISTORY.md, claims.jsonl and cut-intents.jsonl. */
+/** Lives next to cut-intents.jsonl and doc-branches.jsonl. */
 const LEDGER_FILE = "release-passes.jsonl";
 const LEDGER_VERSION = 1;
 

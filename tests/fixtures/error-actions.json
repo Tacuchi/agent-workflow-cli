@@ -62,12 +62,6 @@
       "reason": "las fuentes a declarar son de la persona"
     },
     {
-      "file": "src/application/amend-service.ts",
-      "text": "aw amend list <documento>",
-      "class": "usage",
-      "reason": "forma de uso: el valor es la entrada de quien invoca, no una acción del error"
-    },
-    {
       "file": "src/application/git-flow-service.ts",
       "text": "aw set-working-branch ${source.alias} <rama>",
       "class": "not-determinable",
@@ -174,60 +168,6 @@
       "text": "aw doctor prepare --select <hallazgo-archivo>",
       "class": "not-determinable",
       "reason": "qué hallazgo reparar lo elige la persona y el digest sale de prepare"
-    },
-    {
-      "file": "src/domain/flow/authority.ts",
-      "text": "aw session-create --type quick --name <slug>",
-      "class": "interpolated",
-      "reason": "bindAction escribe el slug de la corrida en la recuperación; el objetivo sigue siendo de la persona"
-    },
-    {
-      "file": "src/domain/flow/authority.ts",
-      "text": "aw flow advance; si sólo leíste la base, retirá la señal con aw flow retract --session <código>",
-      "class": "interpolated",
-      "reason": "bindAction escribe el código de la sesión de la corrida en la recuperación"
-    },
-    {
-      "file": "src/domain/flow/authority.ts",
-      "text": "aw session-create --type refine --name <slug>",
-      "class": "interpolated",
-      "reason": "bindAction escribe el slug de la corrida en la recuperación; el objetivo sigue siendo de la persona"
-    },
-    {
-      "file": "src/domain/flow/authority.ts",
-      "text": "aw session-load --code <NNN>",
-      "class": "interpolated",
-      "reason": "en la recuperación, bindAction escribe el código de la sesión de la corrida; la atribución de session-load.reopen sólo documenta la forma"
-    },
-    {
-      "file": "src/domain/flow/authority.ts",
-      "text": "aw session-create --type exec --name <slug>",
-      "class": "interpolated",
-      "reason": "bindAction escribe el slug de la corrida en la recuperación; el objetivo sigue siendo de la persona"
-    },
-    {
-      "file": "src/domain/flow/authority.ts",
-      "text": "aw flow recover --session <código>",
-      "class": "interpolated",
-      "reason": "bindAction escribe el código de la sesión de la corrida en la recuperación"
-    },
-    {
-      "file": "src/domain/flow/authority.ts",
-      "text": "aw worktree ensure --source <alias>",
-      "class": "not-determinable",
-      "reason": "la recuperación vale para cualquier fuente del scope; cuál falta se ve al leer las unidades"
-    },
-    {
-      "file": "src/domain/flow/authority.ts",
-      "text": "aw flow prove --source <alias>",
-      "class": "not-determinable",
-      "reason": "la recuperación vale para cualquier fuente del scope; cuál falta se ve al leer las unidades"
-    },
-    {
-      "file": "src/domain/flow/authority.ts",
-      "text": "aw status --spec <NNN>",
-      "class": "not-determinable",
-      "reason": "plan-new puede correr sin spec; la recuperación no liga un número que la corrida no tiene"
     },
     {
       "file": "src/application/doc-flow/doc-flow-service.ts",

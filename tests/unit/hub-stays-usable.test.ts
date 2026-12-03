@@ -1,8 +1,8 @@
-// Guardar un documento o publicar un bundle deja el hub utilizable: ni
-// `next-number --publish` ni `export-scripts` dejan archivos del modelo de sesiones, así que el comando
-// siguiente corre sin HUB_MIGRATION_REQUIRED.
+// Guardar un documento o publicar un bundle deja el hub limpio: ni
+// `next-number --publish` ni `export-scripts` dejan archivos del modelo de sesiones
+// ni un registro propio, así que el comando siguiente corre sin avisos de restos.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type DocFlowHub, dataOf, docFlowHub } from "../helpers/doc-flow-hub.js";
@@ -28,13 +28,13 @@ describe("next-number --publish y export-scripts dejan el hub utilizable", () =>
     expect(hub.sessionResidue()).toEqual([]);
     const status = hub.aw(["status"]);
     expect(status.status, JSON.stringify(status.json)).toBe(0);
-    expect(JSON.stringify(status.json)).not.toContain("HUB_MIGRATION_REQUIRED");
+    expect(JSON.stringify(status.json)).not.toContain("HUB_SESSION_LEFTOVERS");
   };
 
   const publish = (folder: string, name: string, content: string) =>
     ok(hub.aw(["next-number", folder, "--publish", name], content));
 
-  it("guardar en docs/ y export-scripts completo, sin HUB_MIGRATION_REQUIRED", () => {
+  it("guardar en docs/ y export-scripts completo, sin restos ni registros", () => {
     publish("docs/research", "research-comparar-motores", "# A\n");
     usable();
     publish("docs/insumos", "notas", "# B\n");
@@ -69,15 +69,21 @@ describe("next-number --publish y export-scripts dejan el hub utilizable", () =>
     ok(hub.aw(["export-scripts", "apply"], raw));
     usable();
 
-    const ledger = readFileSync(join(hub.root, ".workflow/publications.jsonl"), "utf8");
-    expect(ledger).toContain(`${unit}/bundle.json`);
+    expect(existsSync(join(hub.root, ".workflow/publications.jsonl"))).toBe(false);
+    expect(existsSync(join(hub.root, unit, "bundle.json"))).toBe(true);
     expect(existsSync(join(hub.root, unit, ".aw-consumed"))).toBe(false);
   });
 
-  it("un hub con sessions/ sigue recibiendo HUB_MIGRATION_REQUIRED", () => {
+  it("un hub con sessions/ corre igual y recibe el aviso que nombra la limpieza", () => {
     mkdirSync(join(hub.root, ".workflow/sessions/001-x-quick"), { recursive: true });
     const status = hub.aw(["status"]);
-    expect(status.status).toBe(1);
-    expect((status.json.error as { code: string }).code).toBe("HUB_MIGRATION_REQUIRED");
+    expect(status.status, JSON.stringify(status.json)).toBe(0);
+    const warnings = dataOf(status.json).warnings as { code: string; action: string }[];
+    expect(warnings).toContainEqual(
+      expect.objectContaining({
+        code: "HUB_SESSION_LEFTOVERS",
+        action: expect.stringContaining("aw hub-migrate --documents"),
+      }),
+    );
   });
 });

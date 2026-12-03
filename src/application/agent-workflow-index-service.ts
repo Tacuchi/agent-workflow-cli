@@ -8,7 +8,6 @@ import {
   DEFAULT_CORE_DOCS_CANON,
 } from "../domain/docs-canon.js";
 import { type EffectiveContract, composeEffectiveContract } from "../domain/effective-contract.js";
-import type { AssuranceStatus } from "../domain/flow/route.js";
 import {
   type BaselineAlignment,
   type PlanBaselineSeal,
@@ -17,6 +16,7 @@ import {
   legacySpecBaselineDigest,
   specBaselineDigest,
 } from "../domain/lineage.js";
+import type { AssuranceStatus } from "../domain/plan-run-shapes.js";
 import {
   type ExitContext,
   type PlanReconciliation,
@@ -26,7 +26,6 @@ import {
 import type { EnvPort } from "../ports/env.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import type { GitPort } from "../ports/git.js";
-import { type SlotState, sanctionedActionFor } from "./claims-recovery.js";
 import { type CutIntentRead, readCutIntents, readingForPlan } from "./cut-intent-ledger.js";
 import { localDateIso } from "./dates.js";
 import { noteIndexPath, readNoteIndex } from "./decision-note-service.js";
@@ -55,7 +54,6 @@ import {
 import { type ParsedTasks, parseTasks } from "./parsers/tasks.js";
 import type { PathsService } from "./paths-service.js";
 import { resumePointOf } from "./plan-current-point.js";
-import type { HoldingRun } from "./plan-open-run.js";
 import {
   type DeclaredPlanPass,
   planPassDeclarations,
@@ -251,14 +249,8 @@ export interface IndexedPlan {
    * used to send people back into phases already integrated.
    */
   current_point: string;
-  /**
-   * The session whose live `plan-exec` run holds this plan, or `null`.
-   *
-   * What makes the exit of a pending obligation executable: with a run it is
-   * that run's own next boundary, without one it is `aw settle`. Assigned after
-   * the runs are read, like {@link IndexedSession.units}.
-   */
-  holding_run: HoldingRun | null;
+  /** Always `null`: no run holds a plan. Kept so the payload keeps its shape. */
+  holding_run: null;
   /**
    * The production axis, derived from the pass ledger. Closure is the plan's
    * third axis; this is a fourth, and they answer different questions — a plan
@@ -498,39 +490,12 @@ export interface AgentWorkflowIndex {
    * visible fact plus the command that converges it.
    */
   pending_retirements: PendingRetirement[];
-  /**
-   * Correlatives held by a reservation or a legacy placeholder — never documents.
-   *
-   * Their own collection, deliberately OUT of `specs` and `plans`: a numbered file
-   * that only holds a reservation marker used to be counted as a plan and offered
-   * with `/w:plan-exec`, so the board invited somebody to execute a document that
-   * did not exist yet. It is not a pipeline row either — nothing here is work the
-   * user should weigh against an open plan — it is a held number, with the one
-   * action that resolves it.
-   */
-  reservations: IndexedReservation[];
-  /** Non-fatal, never silent: an unreadable `docs/` is not an empty one. */
-  reservations_error?: string;
+  /** Always empty: no number is held outside its document. Kept so the payload keeps its shape. */
+  reservations: never[];
   /** Config files that still declare a `[docs]` table, which is no longer read. */
   docs_table_ignored?: string[];
   /** Documents out of order, present only when there is at least one. */
   unsorted_docs?: UnsortedDocs;
-}
-
-export interface IndexedReservation {
-  file: string;
-  kind: SlotState["kind"];
-  correlative: string;
-  /** `null` only for a legacy placeholder: it names nobody by construction. */
-  owner: string | null;
-  /** The owner is still an active session — `null` when there is no owner. */
-  ownerActive: boolean | null;
-  /** Its bytes are still exactly its owner's marker. */
-  intact: boolean;
-  /** Already fenced by an irrevocable revocation; its release is a completion. */
-  revoked: boolean;
-  /** The single action that resolves it — resume, close, or recover. */
-  next: string;
 }
 
 export interface PendingRetirement {
@@ -571,19 +536,11 @@ export async function buildAgentWorkflowIndex(
 
   const hub = await readHub(fs, paths, cwd);
   const docs = DEFAULT_CORE_DOCS_CANON;
-  // Scanned BEFORE the documents, because it is what tells them apart: a
-  // reservation and a legacy placeholder both look like a numbered document to a
-  // filename regex, and only the ledger plus the bytes together can say which is
-  // which. Their paths are then excluded from the corpus rather than filtered out
-  // of it afterwards, so nothing downstream — pipeline, resume, the TUI — can see
-  // a held number as executable work.
-  const slotScan: { slots: SlotState[]; error?: string } = { slots: [] };
-  const heldPaths = new Set(slotScan.slots.map((slot) => slot.path));
   // `docs/` is the only record: an unreadable folder is never reported as an
   // empty board.
   for (const dir of [docs.spec, docs.plan]) await assertListable(fs, join(cwd, dir));
-  const specs = await readSpecs(fs, cwd, docs.spec, now, heldPaths);
-  const plans = await readPlans(fs, cwd, specs, docs, now, heldPaths);
+  const specs = await readSpecs(fs, cwd, docs.spec, now);
+  const plans = await readPlans(fs, cwd, specs, docs, now);
   const model = await readDocumentsModel(fs, paths, { git: input.git, specs, plans });
   const { sessions, isolation } = model;
   // One read of the pass ledger for the whole board, like the runs above: every
@@ -611,17 +568,7 @@ export async function buildAgentWorkflowIndex(
     ...(isolation.unreadable.length > 0 ? { unreadable_sources: isolation.unreadable } : {}),
     ...(isolation.error !== undefined ? { isolation_error: isolation.error } : {}),
     pending_retirements: model.pendingRetirements,
-    reservations: slotScan.slots.map((slot) => ({
-      file: slot.path,
-      kind: slot.kind,
-      correlative: slot.correlative,
-      owner: slot.owner,
-      ownerActive: slot.ownerActive,
-      intact: slot.intact,
-      revoked: slot.revoked,
-      next: sanctionedActionFor(slot),
-    })),
-    ...(slotScan.error !== undefined ? { reservations_error: slotScan.error } : {}),
+    reservations: [],
     ...(ignored.length === 0 ? {} : { docs_table_ignored: ignored }),
     ...(unsorted === null ? {} : { unsorted_docs: unsorted }),
   };
@@ -1242,7 +1189,7 @@ export function planIsPending(plan: IndexedPlan): boolean {
 
 /** The live facts the shared exit is named from, gathered where they are read. */
 function exitContextOf(plan: IndexedPlan): ExitContext {
-  return { plan: plan.file, current_point: plan.current_point, run: plan.holding_run };
+  return { plan: plan.file, current_point: plan.current_point };
 }
 
 /**
@@ -1437,12 +1384,10 @@ async function readSpecs(
   cwd: string,
   specDir: string,
   now: Date,
-  held: ReadonlySet<string> = new Set(),
 ): Promise<IndexedSpec[]> {
   const files = dedupeRefined(await listMarkdown(fs, join(cwd, specDir), SPEC_RE));
   const out: IndexedSpec[] = [];
   for (const f of files) {
-    if (held.has(relFromCwd(f.path, cwd))) continue;
     try {
       const text = await fs.readText(f.path);
       const status = resolveSpecStatus(text);
@@ -1557,7 +1502,6 @@ async function readPlans(
   specs: IndexedSpec[],
   docs: CoreDocsCanon,
   now: Date,
-  held: ReadonlySet<string> = new Set(),
 ): Promise<IndexedPlan[]> {
   const files = await listMarkdown(fs, join(cwd, docs.plan), PLAN_RE);
   const byNumber = new Map(specs.map((s) => [s.number, s]));
@@ -1620,7 +1564,6 @@ async function readPlans(
 
   const out: IndexedPlan[] = [];
   for (const f of files) {
-    if (held.has(relFromCwd(f.path, cwd))) continue;
     try {
       const text = await fs.readText(f.path);
       const seal = parsePlanBaselineSeal(text, docs.spec);

@@ -2,13 +2,12 @@ import { join } from "node:path";
 import type { CliWarning } from "../../domain/types.js";
 import type { FileSystemPort } from "../../ports/file-system.js";
 import { textDigest } from "../doc-flow/doc-digest.js";
-import { withPlanState } from "../doc-flow/doc-flow-service.js";
+import { unmigratedState, withPlanState } from "../doc-flow/doc-flow-service.js";
 import { scanMarkdown } from "../markdown.js";
 import { BATCH_EVIDENCE_HEADING, BATCH_EVIDENCE_MAX_LINES } from "../parsers/batch-evidence.js";
 import { parseExecutionBatches } from "../parsers/execution-batches.js";
 import { parsePhases } from "../parsers/phases.js";
 import { parsePlanStatus } from "../parsers/plan-status.js";
-import { HUB_MIGRATE_COMMAND } from "../plan-status-contract.js";
 
 /** One validation the batch ran: only its real output credits it. */
 export interface BatchValidation {
@@ -88,13 +87,7 @@ export async function closeBatchInPlan(
   const warnings = [...credit.warnings];
   const text = await fs.readText(absolute);
   const status = parsePlanStatus(text);
-  if (status.unmigrated !== null) {
-    return refuse(
-      "HUB_MIGRATION_REQUIRED",
-      "el plan usa el estado del modelo de sesiones",
-      `migrá el hub con '${HUB_MIGRATE_COMMAND}'`,
-    );
-  }
+  if (status.unmigrated !== null) warnings.push(unmigratedState(status.declared));
   if (CLOSED_PLAN_STATES.has(status.declared)) {
     warnings.push(closedPlanWarning(status.declared));
     return {
@@ -112,7 +105,11 @@ export async function closeBatchInPlan(
       warnings,
     };
   }
-  if (status.declared !== "ready" && status.declared !== "in-progress") {
+  if (
+    status.unmigrated === null &&
+    status.declared !== "ready" &&
+    status.declared !== "in-progress"
+  ) {
     warnings.push({
       code: "DOC_FLOW_PLAN_NOT_EXECUTABLE",
       message: `el plan está ${status.declared}: se ejecuta un plan ready o in-progress; el lote se cerró igual`,

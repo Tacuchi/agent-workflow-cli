@@ -7,7 +7,6 @@ import { functionalSpecDigest } from "../../src/application/parsers/spec-functio
 import { parsePlanBaselineSeal } from "../../src/application/parsers/spec-relation.js";
 import { PathsService } from "../../src/application/paths-service.js";
 import { resolveSkills } from "../../src/application/skills-resolver-service.js";
-import { DOCS_BOUNDARY, journeyOfFlow } from "../../src/domain/flow/authority.js";
 import { alignSpecBaseline, specBaselineDigest } from "../../src/domain/lineage.js";
 import { normalizeNamespace } from "../../src/runtime/namespace.js";
 
@@ -70,19 +69,6 @@ describe("SPEC → PLAN → QUICK con ayuda UI opcional", () => {
             exact: specBaselineDigest(authored),
           }),
         ).toEqual({ status: "aligned", digest });
-        // QUICK has no docs/ destination; both it and the plan consume functional
-        // input through ordinary gates, independently of which host helped write it.
-        expect(DOCS_BOUNDARY["spec-refine"]).toEqual(["docs/specs"]);
-        expect(DOCS_BOUNDARY["plan-exec"]).toEqual(["docs/plans"]);
-        expect(DOCS_BOUNDARY.quick).toEqual([]);
-        for (const flow of ["spec-refine", "plan-new", "plan-exec", "quick"] as const) {
-          const transitions = journeyOfFlow(flow).map((step) => step.id);
-          expect(transitions.some((id) => id.includes("design"))).toBe(false);
-          expect(transitions).toContain("chassis.route-evaluation");
-        }
-        expect(journeyOfFlow("quick").map((step) => step.id)).toContain(
-          "quick.commit-authorization",
-        );
       } finally {
         await rm(root, { recursive: true, force: true });
       }

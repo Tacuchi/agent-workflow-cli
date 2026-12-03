@@ -2,7 +2,7 @@ import { parseBatchEvidence } from "./parsers/batch-evidence.js";
 import { PLAN_STATES, parsePlanStatus } from "./parsers/plan-status.js";
 
 /** The command that turns a session-model hub into one of the new contract. */
-export const HUB_MIGRATE_COMMAND = "aw hub-migrate";
+export const HUB_MIGRATE_COMMAND = "aw hub-migrate --documents";
 
 export type PlanStatusContractCode =
   | "PLAN_STATUS_INVALID"

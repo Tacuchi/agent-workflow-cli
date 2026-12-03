@@ -1,4 +1,4 @@
-import type { PlanExecBatchRange } from "../../domain/flow/run-state.js";
+import type { PlanExecBatchRange } from "../../domain/plan-run-shapes.js";
 import { scanMarkdown } from "../markdown.js";
 import { parsePhases } from "./phases.js";
 

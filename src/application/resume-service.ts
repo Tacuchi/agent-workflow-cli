@@ -1,5 +1,4 @@
 import { coreDocumentLocations } from "../domain/docs-canon.js";
-import type { FlowRunScope } from "../domain/flow/run-state.js";
 import type { EnvPort } from "../ports/env.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import type { GitPort } from "../ports/git.js";
@@ -10,7 +9,6 @@ import {
   type PipelineAction,
   type PipelineItem,
   type PipelineItemDetail,
-  type SessionUnit,
   type UnreadableSource,
   buildAgentWorkflowIndex,
   pipelineTie,
@@ -66,21 +64,6 @@ export interface ResumeProposal {
    * plan would be explained on one surface and silently demoted on the other.
    */
   postponed?: { reason: string; waiting_on: string[] };
-  /**
-   * Isolation units this flow edits in. Present only when it took some — which
-   * is what tells two concurrent flows apart: without it `resume` proposes the
-   * same next step to both and neither learns which tree is its own.
-   */
-  units?: SessionUnit[];
-  /**
-   * The plan this run executes and the sources it may edit, when it fixed them.
-   *
-   * The other half of telling two runs apart, and the half that survives a
-   * released unit: the units say which trees are held right now, the scope says
-   * which plan the session belongs to at all. Both come from the same reading
-   * `status` projects — never a second derivation.
-   */
-  scope?: FlowRunScope;
   /**
    * Uncommitted changes in each source the plan declares, read from git when
    * the plan is `in-progress` (spec 066, AC-03): what a crash mid-batch left

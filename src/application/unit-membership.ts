@@ -2,8 +2,6 @@ import { hubKey, parseUnitPath } from "../domain/isolation-unit.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import type { HubFuente } from "./parsers/hub-block.js";
 import type { PathsService } from "./paths-service.js";
-import { readCustody } from "./session-custody-service.js";
-import { listSessionFolders } from "./session-resolver.js";
 
 /** Source of a file in its declared checkout or in one of this hub's flow units. */
 export function findOwningSource(
@@ -22,7 +20,7 @@ export function findOwningSource(
   return sources.find((source) => source.alias === identity.alias) ?? null;
 }
 
-/** Every known historical key and every sealed unit of this hub. */
+/** Every unit under this hub's key or one of its previous keys. */
 export async function hubUnitPaths(
   fs: FileSystemPort,
   paths: PathsService,
@@ -30,16 +28,9 @@ export async function hubUnitPaths(
 ): Promise<(path: string) => boolean> {
   const keys = new Set([hubKey(paths.hubDir())]);
   await addPreviousHubKeys(fs, paths, keys);
-  const owned = new Set<string>();
-  for (const session of await listSessionFolders(fs, paths.cwdSessionsDir())) {
-    const custody = await readCustody(fs, session.path);
-    if (custody.status !== "present") continue;
-    for (const source of custody.custody.sources) if (source.unit_path) owned.add(source.unit_path);
-  }
   return (path) => {
     const unit = parseUnitPath(root, path);
-    if (unit === null) return false;
-    return owned.has(path) || keys.has(unit.hubKey);
+    return unit !== null && keys.has(unit.hubKey);
   };
 }
 

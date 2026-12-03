@@ -29,7 +29,6 @@ describe("PathsService", () => {
     expect(wfPaths.hubDir()).toBe("/cwd");
     expect(wfPaths.cwdRoot()).toBe("/cwd/.workflow");
     expect(wfPaths.cwdSessionsDir()).toBe("/cwd/.workflow/sessions");
-    expect(wfPaths.cwdHistoryFile()).toBe("/cwd/.workflow/HISTORY.md");
   });
 
   it("uses different namespace correctly", () => {

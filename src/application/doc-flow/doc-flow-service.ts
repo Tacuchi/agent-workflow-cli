@@ -130,13 +130,6 @@ function positionOf(
   if (flow === "plan-exec") return execPositionOf(text);
   if (flow === "spec-refine" || flow === "plan-new") return specPositionOf(flow, text);
   const status = parsePlanStatus(text);
-  if (status.unmigrated !== null) {
-    return refuse(
-      "HUB_MIGRATION_REQUIRED",
-      `el plan declara un estado del modelo de sesiones ('${status.declared}')`,
-      `migrá el hub con '${HUB_MIGRATE_COMMAND}'`,
-    );
-  }
   const refinable =
     status.declared === "draft" || status.declared === "ready" || status.declared === "absent";
   return ok(
@@ -144,15 +137,17 @@ function positionOf(
       state: status.declared === "absent" ? "draft" : status.declared,
       next: "reformá el plan y guardalo con 'aw flow save --flow plan-refine --doc <plan>'",
     },
-    refinable
-      ? []
-      : [
-          {
-            code: "DOC_FLOW_PLAN_NOT_REFINABLE",
-            message: `el plan está ${status.declared}: plan-refine reforma un plan draft o ready`,
-            action: "un plan en ejecución sigue con /w:plan-exec; uno cerrado, con un plan nuevo",
-          },
-        ],
+    status.unmigrated !== null
+      ? [unmigratedState(status.declared)]
+      : refinable
+        ? []
+        : [
+            {
+              code: "DOC_FLOW_PLAN_NOT_REFINABLE",
+              message: `el plan está ${status.declared}: plan-refine reforma un plan draft o ready`,
+              action: "un plan en ejecución sigue con /w:plan-exec; uno cerrado, con un plan nuevo",
+            },
+          ],
   );
 }
 
@@ -189,13 +184,6 @@ function specPositionOf(
 /** Where an execution stands: the plan's state and its own re-entry point. */
 function execPositionOf(text: string): DocFlowResult<{ state: string; next: string }> {
   const status = parsePlanStatus(text);
-  if (status.unmigrated !== null) {
-    return refuse(
-      "HUB_MIGRATION_REQUIRED",
-      `el plan declara un estado del modelo de sesiones ('${status.declared}')`,
-      `migrá el hub con '${HUB_MIGRATE_COMMAND}'`,
-    );
-  }
   const executable = status.declared === "ready" || status.declared === "in-progress";
   return ok(
     {
@@ -205,16 +193,27 @@ function execPositionOf(text: string): DocFlowResult<{ state: string; next: stri
           ? `próximo paso ${status.next_step.text}`
           : "abrí el primer lote pendiente de '## Execution batches'",
     },
-    executable
-      ? []
-      : [
-          {
-            code: "DOC_FLOW_PLAN_NOT_EXECUTABLE",
-            message: `el plan está ${status.declared}: se ejecuta un plan ready o in-progress`,
-            action: "refinalo hasta ready con /w:plan-refine",
-          },
-        ],
+    status.unmigrated !== null
+      ? [unmigratedState(status.declared)]
+      : executable
+        ? []
+        : [
+            {
+              code: "DOC_FLOW_PLAN_NOT_EXECUTABLE",
+              message: `el plan está ${status.declared}: se ejecuta un plan ready o in-progress`,
+              action: "refinalo hasta ready con /w:plan-refine",
+            },
+          ],
   );
+}
+
+/** A plan still declaring a session-model state: read as it is, with the command that normalizes it. */
+export function unmigratedState(declared: string): CliWarning {
+  return {
+    code: "PLAN_STATE_UNMIGRATED",
+    message: `el plan declara un estado del modelo de sesiones ('${declared}')`,
+    action: `normalizalo con '${HUB_MIGRATE_COMMAND}', o escribí el estado a mano en '> Estado:'`,
+  };
 }
 
 /** The warning a plan-new owes when its spec has not reached ready-for-plan. */

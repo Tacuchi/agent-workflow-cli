@@ -818,27 +818,20 @@ describe("export-scripts · prepare no reserva y apply publica todo o nada", () 
     expect(await fs.exists("/cwd/docs/scripts/040-algo.sql")).toBe(true);
   });
 
-  it("un registro que falla deshace el acto, y el reintento publica con el mismo número", async () => {
+  it("publicar no anexa ningún registro: el commit del hub es la constancia", async () => {
     const fs = hub();
     const prepared = await prepare(fs, "scripts", { date: DATE });
     const raw = answer(prepared, files(prepared));
+    const appended: string[] = [];
     const append = fs.appendText.bind(fs);
     fs.appendText = async (path, content) => {
-      if (path.endsWith("publications.jsonl")) throw new Error("ledger temporalmente inaccesible");
+      appended.push(path);
       return append(path, content);
     };
-    await expect(applyExport(fs, env, paths(), { raw, prepared })).rejects.toThrow(
-      "ledger temporalmente inaccesible",
-    );
-    expect(await fs.exists(`/cwd/${unitOf(prepared)}`)).toBe(false);
-    expect(await fs.exists("/cwd/docs/scripts/040-algo.sql")).toBe(true);
-    fs.appendText = append;
-    const retry = await applyExport(fs, env, paths(), {
-      raw,
-      prepared: await restage(fs, "scripts", raw),
-    });
-    if (!retry.ok) throw new Error(retry.failure.message);
-    expect(retry.value.written).toContain(`${unitOf(prepared)}/bundle.json`);
-    expect(retry.value.warnings).toEqual([]);
+    const applied = await applyExport(fs, env, paths(), { raw, prepared });
+    if (!applied.ok) throw new Error(applied.failure.message);
+    expect(applied.value.written).toContain(`${unitOf(prepared)}/bundle.json`);
+    expect(applied.value.written.some((path) => path.includes(".workflow"))).toBe(false);
+    expect(appended).toEqual([]);
   });
 });

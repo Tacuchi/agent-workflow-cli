@@ -97,7 +97,7 @@ it("dos escrituras con tiempo distinto son idénticas, y un HISTORY.md no agrega
   expect(second.results?.map((item) => item.action)).toEqual(["unchanged"]);
   expect(await readFile(agents, "utf8")).toBe(before);
 
-  await fs.writeText(paths.cwdHistoryFile(), "# HISTORY\n");
+  await fs.writeText(join(paths.cwdRoot(), "HISTORY.md"), "# HISTORY\n");
   await runHubBlockUpsertWrite(fs, env, paths, { op: "init" });
   const after = await readFile(agents, "utf8");
   expect(after).not.toContain("Histórico:");

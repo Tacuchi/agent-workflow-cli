@@ -2,7 +2,7 @@ import type { EffectClass } from "./capability/effects.js";
 import { SELF_AUTHORIZABLE_CLASSES } from "./capability/effects.js";
 import type { DecisionNote, NoteFailure, NoteObligation, NoteScope } from "./decision-note.js";
 import type { EffectiveContract } from "./effective-contract.js";
-import type { EffectGrant } from "./flow/authorization.js";
+import type { EffectGrant } from "./plan-run-shapes.js";
 import type { LocalProposal, PreviewEntry, ProposalArtifact, ProposalBase } from "./proposal.js";
 import { destinationsOf, observedEffects, sealProposal } from "./proposal.js";
 

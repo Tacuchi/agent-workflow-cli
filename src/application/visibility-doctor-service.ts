@@ -7,8 +7,6 @@ import type { FileSystemPort } from "../ports/file-system.js";
 import { normalizePath } from "./multiroot/paths.js";
 import { readHubBlock, requireSourcePath } from "./parsers/hub-block.js";
 import { PathsService } from "./paths-service.js";
-import { readCustody } from "./session-custody-service.js";
-import { listSessionFolders } from "./session-resolver.js";
 import { hubUnitPaths } from "./unit-membership.js";
 
 export type VisibilityDriftStatus =
@@ -158,9 +156,6 @@ async function readDeclaredFuentes(
       errors.push((err as Error).message);
     }
   }
-  const unitsRoot = await fs.realPath(paths.userUnitsDir()).catch(() => paths.userUnitsDir());
-  const owns = await hubUnitPaths(fs, paths, unitsRoot);
-  await appendOwnedUnitPaths(fs, paths, owns, pathsFound);
   return { paths: pathsFound, errors };
 }
 
@@ -434,22 +429,4 @@ function buildSummary(reports: VisibilityHostReport[]): VisibilityDoctorResult["
     global_pollution: reports.filter((r) => r.status === "global-pollution").length,
     no_hub_block: reports.filter((r) => r.status === "no-hub-block").length,
   };
-}
-
-async function appendOwnedUnitPaths(
-  fs: FileSystemPort,
-  paths: PathsService,
-  owns: (path: string) => boolean,
-  pathsFound: string[],
-): Promise<void> {
-  for (const session of await listSessionFolders(fs, paths.cwdSessionsDir())) {
-    const custody = await readCustody(fs, session.path);
-    if (custody.status !== "present") continue;
-    for (const source of custody.custody.sources) {
-      const stat = source.unit_path ? await fs.lstat(source.unit_path) : null;
-      if (source.unit_path && owns(source.unit_path) && stat?.type === "dir" && !stat.isSymlink) {
-        pathsFound.push(source.unit_path);
-      }
-    }
-  }
 }
