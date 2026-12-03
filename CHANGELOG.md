@@ -12,6 +12,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `### Migration` sigue como notas libres.
 - Las versiones hasta la 25.6.1 sólo traen la sección donde se registró una ruptura conocida, y ahí no pretende ser completa.
 
+## [35.0.1] — 2026-12-03
+
+**`aw flow commit` deja de avisar retiros falsos en `docs/`, y `aw hub tidy` respeta lo que git ignora y la barra final de los enlaces a carpeta.**
+
+### Contrato
+
+Ninguno.
+
+### Fixed
+
+- `aw flow commit`: retirar o mover un documento de `docs/` ya no avisa `DELIVERABLE_REMOVAL`; el aviso queda para una spec, un plan o un archivo propio del hub, como dice la ayuda. Antes mover entera una carpeta numerada por `hub tidy` avisaba un retiro por cada `README.md` que llevaba.
+- `aw hub tidy`: lo que git ignora (por ejemplo `docs/logs/*.log`) ya no se ofrece ni se numera, y `unsorted_docs` no lo cuenta. Sin git, o si git no responde, se ofrece como antes.
+- `aw hub tidy`: un enlace a una carpeta conserva su barra final (`[core](core/)`). Antes, si el documento se movía, se reescribía sin la barra aunque apuntara al mismo lugar.
+
 ## [35.0.0] — 2026-12-03
 
 **De fijar a sugerir: `docs/` es libre, aprobar es un solo paso, la forma avisa en lugar de rechazar y el hub espera su candado. Salen el motor de flujos anterior, las sesiones, cuatro libros y `aw persist`; los comandos pasan a 23, agrupados. Cambio incompatible: actualizar la skill y `aw` juntos.**
