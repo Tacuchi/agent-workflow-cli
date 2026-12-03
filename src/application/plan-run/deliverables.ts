@@ -2,7 +2,6 @@ import {
   DOCS_FOLDER,
   FIXED_FORMS,
   HUB_OWN_FILES,
-  SCRIPTS_FOLDER,
   classifyHubPath,
   within,
 } from "../../domain/docs-order.js";
@@ -12,9 +11,8 @@ import {
  * whatever folder and with or without a number. Anything else is reported so
  * the commit can warn about it; the commit still carries it.
  *
- * A removal is expected when it takes away what the order displaces — a draft,
- * a legacy SQL, a bundle, an unsorted document — never a spec or a plan.
- * The hub's records (`records`) ride along with the act that appended to them.
+ * Any document of `docs/` may be removed or moved away, since the folder is
+ * free; only a spec, a plan or a file of the hub itself is reported.
  */
 
 /** What a commit does to a path, as git sees it against HEAD. */
@@ -22,7 +20,7 @@ export type PathChange = "new" | "edited" | "removed";
 
 export interface DeliverableViolation {
   path: string;
-  /** `outside`: a path written out of `docs/`; `removal`: a removal the order does not expect. */
+  /** `outside`: a path written out of `docs/`; `removal`: a spec, a plan or a hub file removed. */
   kind: "outside" | "removal";
   reason: string;
 }
@@ -30,7 +28,7 @@ export interface DeliverableViolation {
 /** Hub-root files a commit may edit, so a moved document's links follow it. */
 const EDITABLE_HUB_FILES: ReadonlySet<string> = new Set(["README.md", "AGENTS.md"]);
 
-/** Every hub path a commit carries that is not in `docs/`, nor a removal the order expects. */
+/** Every hub path a commit carries out of `docs/`, and every removal of a spec, a plan or a hub file. */
 export function deliverableViolations(
   changes: readonly { path: string; change: PathChange }[],
 ): DeliverableViolation[] {
@@ -61,8 +59,5 @@ function removalViolation(path: string): string | null {
     return "una spec o un plan no se retiran en un commit del hub";
   }
   if (HUB_OWN_FILES.has(path)) return "un archivo propio del hub no se retira";
-  if (within(path, SCRIPTS_FOLDER)) return null;
-  return order.kind === "unsorted"
-    ? null
-    : "solo se retira un borrador, un bundle o un documento sin ordenar";
+  return null;
 }

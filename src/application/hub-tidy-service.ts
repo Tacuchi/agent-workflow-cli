@@ -405,7 +405,11 @@ async function relink(
   const mapped = mapPath(absolute);
   if (mapped === null && docOld === docNew) return null;
   if (!(await exists(absolute))) return null;
-  const next = `${posix.relative(posix.dirname(docNew), mapped ?? absolute) || "."}${suffix}`;
+  const relative = posix.relative(posix.dirname(docNew), mapped ?? absolute) || ".";
+  // A folder link keeps its trailing slash: `posix.relative` drops it, and the
+  // link would read as changed when it points at the same place.
+  const slash = bare.endsWith("/") && !relative.endsWith("/") ? "/" : "";
+  const next = `${relative}${slash}${suffix}`;
   return next === target ? null : next;
 }
 

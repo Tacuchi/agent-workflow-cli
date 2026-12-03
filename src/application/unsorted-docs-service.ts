@@ -91,7 +91,10 @@ export async function ignoredDocsTables(
   return out;
 }
 
-/** Every unsorted unit of the hub, in path order. Never throws on an unreadable folder. */
+/**
+ * Every unsorted unit of the hub, in path order, leaving out what git ignores.
+ * Never throws on an unreadable folder.
+ */
 export async function listUnsortedDocs(
   fs: FileSystemPort,
   paths: PathsService,
@@ -111,7 +114,28 @@ export async function listUnsortedDocs(
       await walkFolder(fs, root, path, items);
     }
   }
-  return items.sort((left, right) => left.path.localeCompare(right.path));
+  const kept: UnsortedDoc[] = [];
+  for (const item of items) {
+    if (!(await ignoredDoc(git, root, item))) kept.push(item);
+  }
+  return kept.sort((left, right) => left.path.localeCompare(right.path));
+}
+
+/**
+ * A document git ignores is not the hub's to order: a log, a cache. Without git,
+ * or when it cannot answer, the document is offered, as it was before.
+ */
+async function ignoredDoc(
+  git: GitPort | undefined,
+  root: string,
+  item: UnsortedDoc,
+): Promise<boolean> {
+  if (git?.ignoredInSource === undefined) return false;
+  try {
+    return await git.ignoredInSource(root, item.kind === "dir" ? `${item.path}/` : item.path);
+  } catch {
+    return false;
+  }
 }
 
 /**

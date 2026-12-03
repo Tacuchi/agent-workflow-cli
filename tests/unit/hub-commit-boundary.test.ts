@@ -1,5 +1,5 @@
 // La frontera del commit del hub: lleva sin aviso lo nuevo en cualquier carpeta
-// de docs/, con o sin número, y retirar lo que el orden desplaza. Lo nuevo fuera
+// de docs/, con o sin número, y retirar cualquier documento de docs/. Lo nuevo fuera
 // de docs/ y retirar una spec, un plan o un archivo propio del hub salen como
 // aviso, y el commit los lleva igual.
 
@@ -97,22 +97,39 @@ describe("frontera del commit del hub", () => {
     accepted("docs/reports/viejo.md", "docs/scripts/viejo.sql", "README.md");
   });
 
-  it("acepta retirar lo que el orden desplaza y avisa al retirar specs, planes y lo numerado", () => {
+  it("acepta retirar cualquier documento de docs/ y avisa solo al retirar specs, planes y archivos del hub", () => {
     rmSync(join(hub.root, "docs/scripts/viejo.sql"));
     rmSync(join(hub.root, "docs/notas.md"));
     rmSync(join(hub.root, "docs/reports/viejo.md"));
-    accepted("docs/scripts/viejo.sql", "docs/notas.md", "docs/reports/viejo.md");
+    rmSync(join(hub.root, "docs/research/001-research-x.md"));
+    accepted(
+      "docs/scripts/viejo.sql",
+      "docs/notas.md",
+      "docs/reports/viejo.md",
+      "docs/research/001-research-x.md",
+    );
 
     rmSync(join(hub.root, "docs/specs/001-spec-x.md"));
     expect(warned("DELIVERABLE_REMOVAL", "docs/specs/001-spec-x.md")).toContain(
       "una spec o un plan no se retiran",
     );
-    rmSync(join(hub.root, "docs/research/001-research-x.md"));
-    expect(warned("DELIVERABLE_REMOVAL", "docs/research/001-research-x.md")).toContain(
-      "solo se retira",
-    );
     rmSync(join(hub.root, "CLAUDE.md"));
     expect(warned("DELIVERABLE_REMOVAL", "CLAUDE.md")).toContain("archivo propio del hub");
+  });
+
+  it("mover una carpeta con su README.md a su nombre numerado no avisa un retiro", () => {
+    write("docs/referencias/guias/README.md", "# guías\n");
+    write("docs/referencias/guias/uso.md", "# uso\n");
+    hub.checkpoint("referencias");
+    rmSync(join(hub.root, "docs/referencias/guias"), { recursive: true });
+    write("docs/referencias/001-guias/README.md", "# guías\n");
+    write("docs/referencias/001-guias/uso.md", "# uso\n");
+    accepted(
+      "docs/referencias/guias/README.md",
+      "docs/referencias/guias/uso.md",
+      "docs/referencias/001-guias/README.md",
+      "docs/referencias/001-guias/uso.md",
+    );
   });
 
   it("retirar lo que está sin número en docs/specs se acepta; una spec numerada no", () => {

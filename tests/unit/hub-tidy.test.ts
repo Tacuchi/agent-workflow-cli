@@ -48,6 +48,26 @@ describe("aw hub tidy sobre un hub real", () => {
     expect(data.untouched).toEqual([]);
   });
 
+  it("lo que git ignora en docs/ no se numera", () => {
+    write(".gitignore", "docs/logs/\n");
+    write("docs/logs/cli.log", "x\n");
+    write("docs/notas.md", "# notas\n");
+    hub.checkpoint("logs ignorados");
+    expect(moves(view()).map((move) => move.from)).toEqual(["docs/notas.md"]);
+  });
+
+  it("un enlace a una carpeta que viaja con su documento conserva la barra final", () => {
+    write("docs/referencias/guias/README.md", "# guías\n\n- [core](core/) y [uso](core/uso.md)\n");
+    write("docs/referencias/guias/core/uso.md", "# uso\n");
+    hub.checkpoint("guías");
+    const data = view("--apply");
+    expect(moves(data).map((move) => move.to)).toEqual(["docs/referencias/001-guias"]);
+    expect(data.links_updated).toEqual([]);
+    expect(read("docs/referencias/001-guias/README.md")).toBe(
+      "# guías\n\n- [core](core/) y [uso](core/uso.md)\n",
+    );
+  });
+
   it("insumos en la raíz: la vista no escribe y --apply la lleva a docs/insumos/", () => {
     write("insumos/acta.md", "# Acta\n\nVolver al [README](../README.md).\n");
     write("insumos/001-previo.md", "# Previo\n");
