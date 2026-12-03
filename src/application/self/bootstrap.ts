@@ -101,7 +101,7 @@ function buildUninstallArgs(dryRun: boolean): ParsedArgs {
   return {
     rest: [],
     plugin: {},
-    flags: new Set(dryRun ? ["--legacy", "--dry-run"] : ["--legacy"]),
+    flags: new Set(dryRun ? ["--legacy", "--dry-run"] : ["--legacy", "--confirm-all"]),
     values: new Map([["target", "all"]]),
     valuesMulti: new Map(),
   };

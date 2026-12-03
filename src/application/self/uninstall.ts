@@ -37,7 +37,7 @@ import {
   isOurOpencodePlugin,
   undeclareOpencodePlugin,
 } from "./opencode-plugin.js";
-import { updateAgentsLock } from "./uninstall-skill.js";
+import { uninstallTargetGate, updateAgentsLock } from "./uninstall-skill.js";
 
 // Synthesized `w-<command>` skills are removed for the COMMAND_SKILLS_HOSTS
 // (shared value from install-targets.ts — install/uninstall symmetric by
@@ -140,7 +140,9 @@ export async function selfUninstall(
     withHooks: args.flags.has("--with-hooks"),
     skipCommands: skillOnly || args.flags.has("--no-commands"),
   };
-  const targetArg = (args.values.get("target") ?? "all") as UninstallTargetChoice;
+  const gate = uninstallTargetGate(args, "uninstall", `every host (${ALL_TARGETS.join("|")})`);
+  if (gate !== null) return gate;
+  const targetArg = args.values.get("target") as UninstallTargetChoice;
 
   if (!TARGET_CHOICES.includes(targetArg)) {
     return {
@@ -220,6 +222,24 @@ function buildUninstallResult({
     },
     exitCode: 0,
   };
+}
+
+/**
+ * What `self uninstall --target <target>` would remove, removing nothing. The
+ * doctor proposes that uninstall only when this is not empty: a config dir
+ * agent-workflow left nothing in is not ours to clear.
+ */
+export async function plannedUninstall(
+  ctx: CliContext,
+  target: InstallTarget,
+): Promise<UninstallStep[]> {
+  return uninstallOneTarget(ctx, ctx.env.homeDir(), target, {
+    dryRun: true,
+    includeLegacy: false,
+    skillOnly: false,
+    withHooks: false,
+    skipCommands: false,
+  });
 }
 
 async function uninstallOneTarget(

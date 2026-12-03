@@ -84,14 +84,14 @@ describe("selfUninstallSkill", () => {
     await rm(workdir, { recursive: true, force: true });
   });
 
-  it("--target=all (default) removes canonical from claude+codex (no legacy unless --legacy)", async () => {
+  it("--target=all removes canonical from claude+codex (no legacy unless --legacy)", async () => {
     const fs = new RealFs();
     const ctx = buildCtx(home, fs, new FakeProcess());
     const claudeCanonical = await seedTarget(home, "claude", "w");
     const codexCanonical = await seedTarget(home, "codex", "w");
     const claudeLegacy = await seedTarget(home, "claude", "agent-workflow-manager");
 
-    const result = await selfUninstallSkill(buildArgs({}, []), ctx);
+    const result = await selfUninstallSkill(buildArgs({ target: "all" }, ["--confirm-all"]), ctx);
 
     expect(result.ok).toBe(true);
     if (result.ok && result.data) {
@@ -175,7 +175,7 @@ describe("selfUninstallSkill", () => {
       w: { source: "x", sourceUrl: "y" },
     });
 
-    const result = await selfUninstallSkill(buildArgs({}, ["--dry-run"]), ctx);
+    const result = await selfUninstallSkill(buildArgs({ target: "all" }, ["--dry-run"]), ctx);
 
     expect(result.ok).toBe(true);
     if (result.ok && result.data) {
@@ -219,7 +219,7 @@ describe("selfUninstallSkill", () => {
     expect(single.ok).toBe(true);
     expect(await fs.exists(gemini)).toBe(false);
 
-    const all = await selfUninstallSkill(buildArgs({}, []), ctx);
+    const all = await selfUninstallSkill(buildArgs({ target: "all" }, ["--confirm-all"]), ctx);
     expect(all.ok).toBe(true);
     expect(await fs.exists(opencode)).toBe(false);
     expect(await fs.exists(crush)).toBe(false);
@@ -241,7 +241,7 @@ describe("selfUninstallSkill", () => {
     const fs = new RealFs();
     const ctx = buildCtx(home, fs, new FakeProcess());
 
-    const result = await selfUninstallSkill(buildArgs({}, []), ctx);
+    const result = await selfUninstallSkill(buildArgs({ target: "all" }, ["--confirm-all"]), ctx);
 
     expect(result.ok).toBe(true);
     if (result.ok && result.data) {

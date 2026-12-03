@@ -35,13 +35,53 @@ export interface SelfUninstallSkillData {
 const ALL_TARGETS: readonly InstallTarget[] = INSTALL_TARGETS;
 const TARGET_CHOICES: readonly UninstallTargetChoice[] = [...ALL_TARGETS, "all"];
 
+/**
+ * The gate both uninstall commands share, mirror of `install-skill`'s: a
+ * destructive command never reaches every host by default. `--target` is
+ * required, and `all` needs `--confirm-all` unless it is a dry run.
+ */
+export function uninstallTargetGate(
+  args: ParsedArgs,
+  command: "uninstall" | "uninstall-skill",
+  reach: string,
+): CommandResult<never> | null {
+  const target = args.values.get("target");
+  if (target === undefined || target.trim().length === 0) {
+    return {
+      ok: false,
+      error: {
+        code: "TARGET_REQUIRED",
+        message: `--target is required. Pick a host, or 'all' with --confirm-all. Example: 'agent-workflow self ${command} --target claude'.`,
+      },
+      exitCode: 1,
+    };
+  }
+  if (target === "all" && !args.flags.has("--confirm-all") && !args.flags.has("--dry-run")) {
+    return {
+      ok: false,
+      error: {
+        code: "CONFIRM_ALL_REQUIRED",
+        message: `--target all removes from ${reach}. Pass --confirm-all to acknowledge, --dry-run to see what it would remove, or pick a specific target.`,
+      },
+      exitCode: 1,
+    };
+  }
+  return null;
+}
+
 export async function selfUninstallSkill(
   args: ParsedArgs,
   ctx: CliContext,
 ): Promise<CommandResult<SelfUninstallSkillData>> {
   const dryRun = args.flags.has("--dry-run");
   const includeLegacy = args.flags.has("--legacy");
-  const targetArg = (args.values.get("target") ?? "all") as UninstallTargetChoice;
+  const gate = uninstallTargetGate(
+    args,
+    "uninstall-skill",
+    `every install destination (${ALL_TARGETS.join("|")})`,
+  );
+  if (gate !== null) return gate;
+  const targetArg = args.values.get("target") as UninstallTargetChoice;
 
   if (!TARGET_CHOICES.includes(targetArg)) {
     return {

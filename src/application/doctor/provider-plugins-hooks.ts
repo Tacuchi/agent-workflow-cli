@@ -36,13 +36,22 @@ export const pluginsHooksProvider: DoctorProvider = {
   async run(input: DoctorProviderInput): Promise<DoctorProviderOutput> {
     const host = await runHostDoctor(input.ctx.fs, input.ctx.env, input.ctx.process);
     const participating = new Set(input.hosts.map((candidate) => candidate.target));
+    // A host without a runtime fires no hook: arming it is not a repair, and
+    // beside the uninstall the installation provider proposes for that host it
+    // would ask to install and remove at once. A retired hook of ours that is
+    // still written there stays reported.
+    const armable = new Set(
+      input.hosts
+        .filter((candidate) => candidate.status !== "residual-config")
+        .map((candidate) => candidate.target),
+    );
     const findings: DoctorFinding[] = [
       ...host.findings.map(dependencyFinding),
       ...(await reportHooksArmed(input.ctx))
-        .filter((report) => participating.has(report.target))
+        .filter((report) => armable.has(report.target))
         .map((report) => hooksArmedFinding(hostOf(input, report.target), report)),
       ...(await reportHookTemplateLosses(input.ctx))
-        .filter((loss) => participating.has(loss.target))
+        .filter((loss) => armable.has(loss.target))
         // A host that carries the whole template has nothing to say here: the
         // armed finding beside it already reports the healthy case, and a second
         // "nothing was lost" row per host would bury the ones that did lose.

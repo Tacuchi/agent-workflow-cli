@@ -170,12 +170,24 @@ describe("project-block · idempotencia y compatibilidad (AC-09, AC-10)", () => 
   it("la sección agent-workflow orienta con punteros, conserva la nota de una persona y no se duplica", () => {
     const clean = renderHubBlock(BASE);
     expect(clean).toContain(
-      "## agent-workflow\n\n- Estado y pendientes: `aw status`; cómo retomar: `aw resume`.\n- `docs/` es la zona permanente: specs, planes y entregables.\n- `.workflow/sessions/` es interno del CLI: no se edita a mano.\n",
+      "## agent-workflow\n\n- Estado y pendientes: `aw status`; cómo retomar: `aw resume`.\n- `docs/` es la zona permanente: specs, planes y entregables.\n- `.workflow/` es interno del CLI: no se edita a mano.\n",
     );
+    expect(clean).not.toContain("sessions/");
     const noted = clean.replace("no se edita a mano.\n", `no se edita a mano.\n${NOTA}\n`);
     expect(parseHubBlock(noted)?.preserved_lines).toEqual([{ slot: "agent-workflow", text: NOTA }]);
     expect(rewrite(noted)).toBe(noted);
     expect(rewrite(noted).match(/## agent-workflow/g)).toHaveLength(1);
+  });
+
+  it("un bloque anterior a la 35 suelta la línea de sesiones al reescribirse, sin tomarla por nota", () => {
+    const clean = renderHubBlock(BASE);
+    const old = clean.replace(
+      "- `.workflow/` es interno del CLI",
+      "- `.workflow/sessions/` es interno del CLI",
+    );
+    expect(old).toContain("sessions/");
+    expect(parseHubBlock(old)?.preserved_lines ?? []).toEqual([]);
+    expect(rewrite(old)).toBe(clean);
   });
 
   it("un bloque limpio no gana campos nuevos ni cambia al reescribirse", () => {

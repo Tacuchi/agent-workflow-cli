@@ -8,6 +8,7 @@ import { type DoctorFinding, doctorFindingId } from "../../domain/doctor/model.j
  * the advice over as guidance rather than inventing a second phrasing of it.
  */
 import { selfDoctor } from "../self/doctor-self.js";
+import { type UninstallStep, plannedUninstall } from "../self/uninstall.js";
 import { checkDistIntegrity, installedDistRoot } from "./dist-integrity.js";
 import type { DoctorProvider, DoctorProviderInput, DoctorProviderOutput } from "./types.js";
 import { coverage } from "./types.js";
@@ -24,7 +25,11 @@ export function createInstallationProvider(distRoot = installedDistRoot()): Doct
 
       for (const host of input.hosts) {
         const state = input.hostStates.find((candidate) => candidate.host === host.host);
-        findings.push(hostFinding(host, state?.advice ?? null));
+        const leftovers =
+          host.status === "residual-config" && !host.agent_workflow_installed
+            ? await plannedUninstall(input.ctx, host.target)
+            : [];
+        findings.push(hostFinding(host, state?.advice ?? null, leftovers));
         const target = targets.find((candidate) => candidate.target === host.target);
         if (target !== undefined) findings.push(...targetFindings(host, target));
       }
@@ -43,6 +48,7 @@ export function createInstallationProvider(distRoot = installedDistRoot()): Doct
 function hostFinding(
   host: DoctorProviderInput["hosts"][number],
   advice: string | null,
+  leftovers: readonly UninstallStep[],
 ): DoctorFinding {
   const evidence = [
     `estado del host: ${host.status}`,
@@ -91,15 +97,27 @@ function hostFinding(
       remediation: { kind: "manual", action: null, guidance },
     };
   }
+  // The config dir is the host's own: without anything of agent-workflow in it,
+  // an uninstall would remove nothing and the finding would never clear.
+  if (leftovers.length === 0) {
+    return {
+      ...base,
+      state: "healthy",
+      summary: `${host.label} dejó su carpeta de configuración sin runtime y agent-workflow no tiene nada ahí`,
+      impact: "nada de agent-workflow queda en ese host: no hay qué retirar",
+      remediation: { kind: "none", action: null, guidance: [] },
+    };
+  }
   return {
     ...base,
+    evidence: [...evidence, ...leftovers.map((step) => `resto de agent-workflow: ${step.path}`)],
     // Retirar lo residual y instalar el bundle no pueden coexistir para un mismo
     // host: el catálogo declara un host `installable` O `residual-config`, nunca
-    // los dos, así que la exclusión es del estado y no una regla que haya que
-    // recordar acá.
+    // los dos. Los hooks de un host sin runtime tampoco se proponen: ver
+    // provider-plugins-hooks.
     proposal: { op: "self.uninstall", args: { target: host.target } },
     state: "warning",
-    summary: `${host.label} dejó configuración sin un runtime que la use`,
+    summary: `${host.label} dejó configuración de agent-workflow sin un runtime que la use`,
     impact: "la configuración residual puede confundir a otras herramientas que la lean",
     remediation: { kind: "manual", action: null, guidance },
   };

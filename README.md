@@ -71,7 +71,7 @@ Semantic Versioning. Major bumps are reserved for breaking changes to commands, 
 
 ### Uninstall
 
-`aw self uninstall` removes what `self install` wrote into each host. Then remove the package with `npm uninstall -g @tacuchi/agent-workflow-cli`.
+`aw self uninstall --target <host>` removes what `self install` wrote into that host; `--target all --confirm-all` reaches every host, and `--dry-run` shows what it would remove. Then remove the package with `npm uninstall -g @tacuchi/agent-workflow-cli`.
 
 ### Platforms
 
@@ -122,7 +122,7 @@ Everything else is a command:
 | Capability | Command |
 |---|---|
 | Host coverage, skills, hooks and hub visibility | `aw doctor` |
-| Install, reinstall or uninstall the bundle in hosts; clean leftovers | `aw self install-skill --target <host\|all>`, `aw self uninstall`, `aw self clean-legacy` |
+| Install, reinstall or uninstall the bundle in hosts; clean leftovers | `aw self install-skill --target <host\|all>`, `aw self uninstall --target <host\|all>`, `aw self clean-legacy` |
 | Create the hub and declare sources | `aw hub init --source …`, `aw source add` |
 | Remove a source | `aw source remove` |
 | Hub default branches | `aw hub block --init --default-main-branch <b> --default-dev-branch <b> --default-qa-branch <b>` |

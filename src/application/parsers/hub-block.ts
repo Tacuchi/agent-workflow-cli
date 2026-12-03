@@ -304,8 +304,17 @@ export function orientationLines(namespace: string): string[] {
   return [
     "- Estado y pendientes: `aw status`; cómo retomar: `aw resume`.",
     "- `docs/` es la zona permanente: specs, planes y entregables.",
-    `- \`.${namespace}/sessions/\` es interno del CLI: no se edita a mano.`,
+    `- \`.${namespace}/\` es interno del CLI: no se edita a mano.`,
   ];
+}
+
+/**
+ * Pointers an earlier CLI wrote and this one no longer does. Recognized so a
+ * rewrite drops them instead of keeping them as a person's note: the sessions
+ * folder was retired in 35.0.0.
+ */
+function retiredOrientationLines(namespace: string): string[] {
+  return [`- \`.${namespace}/sessions/\` es interno del CLI: no se edita a mano.`];
 }
 /** Emitted by the pre-TypeScript generator for an undetectable stack. */
 const LEGACY_STACK_PLACEHOLDER = "Edita manualmente si aplica.";
@@ -426,7 +435,7 @@ function foreignSections(inner: string): PreservedLine[] {
 
 /** What a person added under `## agent-workflow`; the CLI's own pointers are re-rendered, not carried. */
 function orientationNotes(text: string, namespace: string): PreservedLine[] {
-  const own = new Set(orientationLines(namespace));
+  const own = new Set([...orientationLines(namespace), ...retiredOrientationLines(namespace)]);
   return text
     .split("\n")
     .filter((raw) => raw.trim().length > 0 && !own.has(raw.trim()))

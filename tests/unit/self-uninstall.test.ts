@@ -10,6 +10,7 @@ import {
   retiredCommandPaths,
 } from "../../src/application/self/install-skill.js";
 import type { InstallTarget } from "../../src/application/self/install-skill.js";
+import { selfUninstallSkill } from "../../src/application/self/uninstall-skill.js";
 import { selfUninstall } from "../../src/application/self/uninstall.js";
 import type { ParsedArgs } from "../../src/cli/parser.js";
 import type { CliContext } from "../../src/cli/types.js";
@@ -99,7 +100,7 @@ describe("selfUninstall (full uninstall — 8 targets, hooks, flatten sweep)", (
     // assert lo vería (antes ni se sembraba).
     expect(distinctPaths.has(skillDir(home, "kimi"))).toBe(true);
 
-    const result = await selfUninstall(buildArgs({}, []), ctx);
+    const result = await selfUninstall(buildArgs({ target: "all" }, ["--confirm-all"]), ctx);
 
     expect(result.ok).toBe(true);
     if (result.ok && result.data) {
@@ -154,7 +155,7 @@ describe("selfUninstall (full uninstall — 8 targets, hooks, flatten sweep)", (
     // Solo el dir compartido, sin sembrar oz (que comparte esa raíz).
     await seedDir(skillDir(home, "agents"));
 
-    await selfUninstall(buildArgs({}, []), ctx);
+    await selfUninstall(buildArgs({ target: "all" }, ["--confirm-all"]), ctx);
     // `oz` está en `all` y enraíza en `.agents/skills`, así que el bundle se va
     // por esa vía; lo que NO ocurre es que se atribuya a `agents`.
     const explicit = await selfUninstall(buildArgs({ target: "agents" }, []), ctx);
@@ -532,9 +533,29 @@ describe("selfUninstall (full uninstall — 8 targets, hooks, flatten sweep)", (
     }
   });
 
+  it("sin --target no desinstala nada, y --target all exige --confirm-all salvo en --dry-run", async () => {
+    const ctx = buildCtx(home, fs);
+    await seedDir(skillDir(home, "claude"));
+    const uninstall = (values: Record<string, string>, flags: string[]) =>
+      selfUninstall(buildArgs(values, flags), ctx);
+    const uninstallSkill = (values: Record<string, string>, flags: string[]) =>
+      selfUninstallSkill({ ...buildArgs(values, flags), rest: ["uninstall-skill"] }, ctx);
+
+    for (const run of [uninstall, uninstallSkill]) {
+      const missing = await run({}, []);
+      expect(missing.ok).toBe(false);
+      if (!missing.ok) expect(missing.error?.code).toBe("TARGET_REQUIRED");
+      const unconfirmed = await run({ target: "all" }, []);
+      expect(unconfirmed.ok).toBe(false);
+      if (!unconfirmed.ok) expect(unconfirmed.error?.code).toBe("CONFIRM_ALL_REQUIRED");
+      expect((await run({ target: "all" }, ["--dry-run"])).ok).toBe(true);
+      expect(await fs.exists(skillDir(home, "claude"))).toBe(true);
+    }
+  });
+
   it("is a noop when nothing is installed", async () => {
     const ctx = buildCtx(home, fs);
-    const result = await selfUninstall(buildArgs({}, []), ctx);
+    const result = await selfUninstall(buildArgs({ target: "all" }, ["--confirm-all"]), ctx);
     expect(result.ok).toBe(true);
     if (result.ok && result.data) {
       expect(result.data.status).toBe("noop");

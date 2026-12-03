@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createInstallationProvider } from "../../src/application/doctor/provider-installation.js";
+import { pluginsHooksProvider } from "../../src/application/doctor/provider-plugins-hooks.js";
 import { runDoctor } from "../../src/application/doctor/report.js";
 import type { DoctorProvider, DoctorProviderInput } from "../../src/application/doctor/types.js";
 import { coverage } from "../../src/application/doctor/types.js";
@@ -594,6 +595,47 @@ describe("runDoctor", () => {
     expect(contradiction?.state).toBe("warning");
     expect(contradiction?.summary).toContain("contradictoria");
     expect(report.verdict.exit_code).toBe(0);
+  });
+
+  /**
+   * Un host sin runtime cuya carpeta no guarda nada de agent-workflow (issue 35:
+   * `~/.gemini` con hooks vacíos): retirarlo no quitaría nada y armar sus hooks
+   * no tiene runtime que los dispare. Ninguna de las dos se propone.
+   */
+  it("una carpeta de host sin runtime y sin nada de agent-workflow no propone retirar ni armar hooks", async () => {
+    const fs = hostStateFs(home)
+      .dir(join(home, ".gemini", "config"))
+      .file(join(home, ".gemini", "settings.json"), '{"hooks": {}}')
+      .file(join(home, ".gemini", "config", "hooks.json"), "{}");
+    const report = await runDoctor(
+      makeCtx(fs, home, home),
+      { only: ["gemini"] },
+      { providers: [createInstallationProvider(), pluginsHooksProvider] },
+    );
+    const gemini = report.findings.filter((finding) => finding.host === "gemini");
+    expect(
+      gemini.find((finding) => finding.id === "gemini/installation-hosts/agent-workflow")?.state,
+    ).toBe("healthy");
+    expect(gemini.filter((finding) => finding.remediation.action !== null)).toEqual([]);
+    expect(gemini.map((finding) => finding.id)).not.toContain("gemini/plugins-hooks/hooks");
+  });
+
+  it("si agent-workflow dejó algo en un host sin runtime, propone retirarlo y nombra qué", async () => {
+    const fs = new MemFs({ lenient: true }).dir(join(home, ".claude", "commands", "w"));
+    const report = await runDoctor(
+      makeCtx(fs, home, home, new FakeProcess({ which: () => undefined })),
+      { only: ["claude-code"] },
+      { providers: [createInstallationProvider(), pluginsHooksProvider] },
+    );
+    const residual = report.findings.find(
+      (finding) => finding.id === "claude-code/installation-hosts/agent-workflow",
+    );
+    expect(residual?.state).toBe("warning");
+    expect(residual?.remediation.action?.op).toBe("self.uninstall");
+    expect(residual?.evidence.join("\n")).toContain(join(home, ".claude", "commands", "w"));
+    expect(
+      report.findings.filter((finding) => finding.remediation.action?.op === "self.install-hooks"),
+    ).toEqual([]);
   });
 
   /**

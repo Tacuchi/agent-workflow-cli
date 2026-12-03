@@ -68,9 +68,21 @@ export const selfCommand: CliCommand = {
       "install-skill": { known: INSTALL_SKILL_FLAGS, required: ["target"] },
       "install-hooks": { known: ["target", "template", "dry-run"], required: ["target"] },
       uninstall: {
-        known: ["target", "legacy", "no-commands", "skill-only", "with-hooks", "dry-run"],
+        known: [
+          "target",
+          "confirm-all",
+          "legacy",
+          "no-commands",
+          "skill-only",
+          "with-hooks",
+          "dry-run",
+        ],
+        required: ["target"],
       },
-      "uninstall-skill": { known: ["target", "legacy", "dry-run"] },
+      "uninstall-skill": {
+        known: ["target", "confirm-all", "legacy", "dry-run"],
+        required: ["target"],
+      },
       "clean-legacy": { known: ["target", "dry-run"] },
       bootstrap: { known: ["dry-run"] },
     },
@@ -157,7 +169,11 @@ export const selfCommand: CliCommand = {
         purpose:
           "Remove what install placed in one host or every host: skill, commands and, on request, hooks.",
         flags: {
-          target: { value: "<host|all>", effect: "Host to uninstall from; defaults to all." },
+          target: {
+            value: "<host|all>",
+            effect: "Host to uninstall from; all needs --confirm-all.",
+          },
+          "confirm-all": { effect: "Acknowledge that --target all removes from every host." },
           legacy: { effect: "Also remove legacy command files." },
           "no-commands": { effect: "Keep the commands." },
           "skill-only": { effect: "Remove only the skill; keeps commands and hooks." },
@@ -174,7 +190,10 @@ export const selfCommand: CliCommand = {
         flags: {
           target: {
             value: "<host|all>",
-            effect: "Host to remove the skill from; defaults to all.",
+            effect: "Host to remove the skill from; all needs --confirm-all.",
+          },
+          "confirm-all": {
+            effect: "Acknowledge that --target all removes from every install destination.",
           },
           legacy: { effect: "Also remove skills installed under legacy names." },
           "dry-run": { effect: "Report what would be removed without deleting." },
