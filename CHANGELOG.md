@@ -12,6 +12,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `### Migration` sigue como notas libres.
 - Las versiones hasta la 25.6.1 sólo traen la sección donde se registró una ruptura conocida, y ahí no pretende ser completa.
 
+## [36.0.0] — 2026-12-03
+
+**`aw self uninstall` deja de alcanzar todos los hosts por omisión, `aw doctor` deja de proponer retirar una carpeta de host que no es nuestra, y el bloque de hub deja de nombrar `.<ns>/sessions/`.**
+
+### Contrato
+
+- **Deja de valer:** `aw self uninstall` y `aw self uninstall-skill` sin `--target`, que actuaban sobre todos los hosts.
+  **Lo reemplaza:** `--target` obligatorio (`TARGET_REQUIRED`); `--target all` pide `--confirm-all` salvo con `--dry-run` (`CONFIRM_ALL_REQUIRED`), como ya hacía `self install-skill`.
+  **Qué hacer:** nombrá el host (`--target claude`) o pasá `--target all --confirm-all`.
+
+### Fixed
+
+- `aw doctor`: un host con carpeta de configuración y sin runtime ya no propone `self uninstall` cuando agent-workflow no dejó nada ahí: la acción no quitaba nada y el hallazgo no se iba. Si queda algo nuestro, lo propone y nombra las rutas.
+- `aw doctor`: a un host sin runtime ya no se le propone armar los hooks junto a retirarlo. Un hook retirado que sigue escrito ahí se sigue informando.
+- Bloque de hub: `## agent-workflow` nombra `.<ns>/` como interno del CLI en vez de `.<ns>/sessions/`, retirado en la 35.0.0. Al reescribir un bloque anterior, la línea vieja se descarta en vez de conservarse como nota.
+
 ## [35.0.1] — 2026-12-03
 
 **`aw flow commit` deja de avisar retiros falsos en `docs/`, y `aw hub tidy` respeta lo que git ignora y la barra final de los enlaces a carpeta.**
