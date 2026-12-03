@@ -16,7 +16,7 @@ Every invoked directory is a usable implicit hub. The closest ancestor with `.<n
 |---|---|---|
 | [`hub-init`](hub-init.md) | Materialize runtime or configure explicit sources | single-pass, interactive |
 | [`hub-compact`](hub-compact.md) | Review knowledge and recoverable original archives | transversal, explicit approval |
-| [`hub-tidy`](hub-tidy.md) | Number loose documents into their category and update their links | transversal, explicit approval |
+| [`hub-tidy`](hub-tidy.md) | Number loose documents in place, move root folders into `docs/` | transversal, explicit approval |
 | [`spec-new`](spec-new.md) | Generates the spec draft (`docs/specs/NNN-spec-<slug>.md`) | single-pass, no loop |
 | [`spec-refine`](spec-refine.md) | Refines the spec **in place** until it is `ready-for-plan` | starts `spec-refine-loop` |
 | [`plan-new`](plan-new.md) | Derives the executable plan (`docs/plans/PPP-plan-<slug>.md`) from the spec | starts `plan-new-loop` |
@@ -25,7 +25,7 @@ Every invoked directory is a usable implicit hub. The closest ancestor with `.<n
 | [`quick`](quick.md) | Lightweight shortcut for scoped work; never touches `docs/` | starts `quick-loop` |
 | [`doctor`](doctor.md) | Read-only diagnosis across every host + repair of what aw owns | single-pass (transversal) |
 | [`status`](status.md) | Read-only hub dashboard | single-pass (transversal) |
-| [`persist`](persist.md) | Persists in-conversation work into `docs/` (classify → `research` · spec draft · plan adoption) | single-pass (transversal) |
+| [`persist`](persist.md) | Saves in-conversation work into `docs/` (classify → `research` · spec draft · plan adoption) | single-pass (transversal) |
 | [`resume`](resume.md) | Summary (composes `/status`) + proposes how to resume pending work | single-pass (transversal) |
 | [`recall`](recall.md) | What the other hosts learned about aw: contrasted, applied, offered for saving | single-pass (transversal) |
 | [`export-scripts`](export-scripts.md) | Consolidates the SQL drafts of `docs/scripts/pendientes/` into a bundle | single-pass |

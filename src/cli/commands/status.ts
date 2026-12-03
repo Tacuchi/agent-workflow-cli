@@ -117,7 +117,7 @@ const NOTICE_TITLES: Record<StatusNoticeKind, string> = {
   "history-collision": "HISTORY: números compartidos",
   "source-unreadable": "Fuentes sin ruta",
   "isolation-error": "Unidades no verificables",
-  "docs-canon": "Configuración [docs] inválida",
+  "docs-canon": "Tabla [docs] ignorada",
   "unsorted-docs": "Documentos sin ordenar",
   "orphan-unit": "Unidades huérfanas",
   "pending-retirement": "Retiros a medias",
@@ -193,15 +193,13 @@ function hubNotices(data: StatusOutput): StatusNotice[] {
     ...(data.isolation_error === undefined
       ? []
       : [notice("isolation-error", data.isolation_error, "aw worktree list")]),
-    ...(data.docs_canon_error === undefined
-      ? []
-      : [
-          notice(
-            "docs-canon",
-            data.docs_canon_error,
-            "corregí la sección [docs] de la configuración",
-          ),
-        ]),
+    ...(data.docs_table_ignored ?? []).map((file) =>
+      notice(
+        "docs-canon",
+        `${file} declara [docs], que ya no se lee: cualquier carpeta de docs/ vale`,
+        "borrá la tabla [docs] de ese archivo",
+      ),
+    ),
     ...(data.unsorted_docs === undefined
       ? []
       : [

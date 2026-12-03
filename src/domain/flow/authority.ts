@@ -3380,30 +3380,6 @@ export const FLOW_DECISIONS: readonly FlowDecision[] = [
     attribution: CONTINUITY_ATTRIBUTION,
   },
   {
-    id: "persist.shape-classification",
-    scope: cmd("persist"),
-    title: "clasificar la forma del trabajo ya hecho en la conversación",
-    authority: "agent",
-    ownership: "cli-owned",
-    document: "commands/persist.md",
-    // Classifying is judgment and the routing table is the module's. What the CLI
-    // owns is that the classification is answered against the inventory `prepare`
-    // returned and admitted only through the digest `validate` hands back — a
-    // shape nobody may assert on their own word. That is the line this sentence
-    // draws, and it names who holds the other side of it.
-    attribution: "belong to `aw persist`",
-  },
-  {
-    id: "persist.routing",
-    scope: cmd("persist"),
-    title: "resolver destino, numeración y escritura del trabajo persistido",
-    authority: "cli",
-    ownership: "cli-owned",
-    document: "modules/PERSIST-ROUTING.md",
-    attribution: "(owned by this command)",
-    effects: ["local_additive"],
-  },
-  {
     id: "context-plan.signal-declaration",
     scope: cmd("context-plan"),
     title: "declarar qué señales observa la corrida",

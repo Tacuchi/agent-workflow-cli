@@ -117,7 +117,7 @@ export interface StatusOutput {
   unreadable_sources?: UnreadableSource[];
   isolation_error?: string;
   /** Invalid `[docs]` config: no documentary path was guessed. */
-  docs_canon_error?: string;
+  docs_table_ignored?: string[];
   /** Documents out of order, only when there is at least one. */
   unsorted_docs?: UnsortedDocs;
   counts: {
@@ -202,7 +202,9 @@ export async function statusOfIndex(
       ? { unreadable_sources: index.unreadable_sources }
       : {}),
     ...(index.isolation_error !== undefined ? { isolation_error: index.isolation_error } : {}),
-    ...(index.docs_canon_error !== undefined ? { docs_canon_error: index.docs_canon_error } : {}),
+    ...(index.docs_table_ignored !== undefined
+      ? { docs_table_ignored: index.docs_table_ignored }
+      : {}),
     ...(index.unsorted_docs !== undefined ? { unsorted_docs: index.unsorted_docs } : {}),
     counts: {
       specs: index.specs.length,

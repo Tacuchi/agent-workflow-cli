@@ -135,14 +135,6 @@ export async function runResume(
     ...(input.git !== undefined ? { git: input.git } : {}),
   });
 
-  if (index.docs_canon_error !== undefined) {
-    return {
-      status: "invalid_target",
-      target: input.target ?? "",
-      action: `el canon documental no es válido: ${index.docs_canon_error}. Corregilo antes de reanudar trabajo`,
-    };
-  }
-
   const outcome =
     input.target !== undefined ? resumeTarget(index, input.target) : resumePipeline(index);
 

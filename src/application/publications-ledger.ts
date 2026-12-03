@@ -1,18 +1,16 @@
 /**
  * The record a publication leaves in the hub, with no flow to leave it.
  *
- * `export-*` and `persist` write into `docs/` outside any directed run. What
- * they published is kept here so a number published and later deleted is never
- * handed out again: the disk alone cannot tell a deleted document from a number
- * that never existed.
+ * `export-*` write into `docs/` outside any directed run, and what they
+ * published is recorded here. Numbering no longer reads it: the folder gives
+ * the number.
  *
  * One JSON line per published path in `.<ns>/publications.jsonl`, next to the
  * release-pass ledger. Append-only, because what it records is that something
  * was published on a day — a fact a later publication does not undo.
  */
 
-import { basename, join, posix } from "node:path";
-import { leadingCorrelative } from "../domain/correlative.js";
+import { join, posix } from "node:path";
 import type { FileSystemPort } from "../ports/file-system.js";
 import { localDateIso } from "./dates.js";
 import type { PathsService } from "./paths-service.js";
@@ -37,26 +35,8 @@ export interface PublicationRow {
   /** Path inside the hub, as the publication wrote it. */
   document: string;
   date: string;
-  /** The command that published it: `persist`, `export-manuals`, … */
+  /** The command that published it: `export-scripts`, `export-manuals`, … */
   command: string;
-}
-
-/** Numbers already published in this destination, including deleted artifacts. */
-export async function publishedCorrelatives(
-  fs: FileSystemPort,
-  ledgerFile: string,
-  directory: string,
-): Promise<Set<string>> {
-  const result = new Set<string>();
-  const prefix = `${directory.replace(/\\/g, "/").replace(/\/$/, "")}/`;
-  for (const row of await readPublications(fs, ledgerFile)) {
-    const path = row.document.replace(/\\/g, "/");
-    if (!path.startsWith(prefix)) continue;
-    const name = path.slice(prefix.length).split("/")[0];
-    const number = leadingCorrelative(basename(name ?? ""));
-    if (number !== null) result.add(number);
-  }
-  return result;
 }
 
 /** Every readable row, oldest first. A missing ledger reads as empty. */

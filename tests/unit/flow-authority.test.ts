@@ -171,15 +171,14 @@ describe("registro de autoridad — forma y unicidad", () => {
       "plan-exec.commit-authorization",
       // Contracted in their own command rather than walked: they decide which
       // line a prompt joins, or fire at whatever boundary the run is standing
-      // on. Neither shape is a step of a journey. The five the closing tranche
+      // on. Neither shape is a step of a journey. The ones the closing tranche
       // added are the same shape once more — reading a conflict's intent,
-      // classifying what a conversation produced, synthesizing a report: the
+      // synthesizing a report: the
       // judgment stayed exactly where it was, and what moved is that the command
       // now decides what it is answered against.
       "resume.route-choice",
       "resume.prompt-relatedness",
       "resume.escalation-consent",
-      "persist.shape-classification",
       "context-plan.signal-declaration",
       "checkpoint-write.context-pressure-signal",
       "export.selection",

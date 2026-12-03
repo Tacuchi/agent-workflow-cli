@@ -22,6 +22,7 @@
 
 import { basename, join } from "node:path";
 import type { DecisionNote, NoteFailure, ObligationKind } from "../domain/decision-note.js";
+import { DECISIONS_FOLDER, DEFAULT_CORE_DOCS_CANON } from "../domain/docs-canon.js";
 import { type BaselineInput, composeEffectiveContract } from "../domain/effective-contract.js";
 import { legacySpecBaselineDigest, specBaselineDigest } from "../domain/lineage.js";
 import { type PlanReconciliation, reconciliationOf } from "../domain/reconciliation.js";
@@ -29,7 +30,6 @@ import { type ObligationSettlement, deriveSettlementNote } from "../domain/settl
 import type { EnvPort } from "../ports/env.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import { noteIndexPath, readNoteIndex } from "./decision-note-service.js";
-import { DEFAULT_DOCS_CANON, resolveCoreDocsCanon } from "./docs-canon-service.js";
 import { functionalSpecDigest } from "./parsers/spec-functional.js";
 import {
   parseDerivedFromPath,
@@ -330,15 +330,7 @@ async function readLineage(
   target: string,
 ): Promise<Lineage | Failed> {
   const root = await resolveHubRoot(fs, env, paths);
-  const canon = await resolveCoreDocsCanon(fs, paths);
-  if (!canon.ok) {
-    return fail(
-      "SETTLE_DOCS_CANON_INVALID",
-      `no se puede ubicar el plan: ${canon.error}`,
-      "corregí [docs] para conservar el layout canónico y volvé a leer las obligaciones",
-    );
-  }
-  const located = await locatePlanDocument(fs, root, canon.canon.plan, target, {
+  const located = await locatePlanDocument(fs, root, DEFAULT_CORE_DOCS_CANON.plan, target, {
     outside: "un saldo se lee y se publica sobre un plan, y sobre nada más",
     ambiguous: "pasá la ruta exacta del plan cuyas obligaciones querés saldar",
   });
@@ -353,7 +345,7 @@ async function readLineage(
   }
   const planPath = located.path;
 
-  const documents = await readDocuments(fs, root, planPath, canon.canon.plan);
+  const documents = await readDocuments(fs, root, planPath, DEFAULT_CORE_DOCS_CANON.plan);
   if ("failure" in documents) return documents;
   const { planText, specPath, specText, relation } = documents;
   const slug = specSlug(specPath, relation.number);
@@ -378,7 +370,7 @@ async function readLineage(
   const chain = await readNoteIndex(
     fs,
     root,
-    noteIndexPath(DEFAULT_DOCS_CANON.decision, relation.number, slug),
+    noteIndexPath(DECISIONS_FOLDER, relation.number, slug),
     { path: specPath, number: relation.number },
   );
   if (!chain.ok) return verbatim(chain.failures[0], "la cadena de decisiones no se puede leer");

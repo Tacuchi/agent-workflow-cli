@@ -142,7 +142,7 @@ With no flow command, recommend the **cheapest route that still covers the risk*
 
 - `/w:doctor` — read-only diagnosis of the aw install, skills, hooks and hub visibility across every detected host, with coverage per category and the verdict in the exit code; repairs only what is attributable to aw, over a sealed batch the person approves by digest. Backed by `aw doctor`.
 - `/w:status` — read-only hub dashboard (Done/Missing/Discarded, dates humanized in the user's language), opportunistically enriched with host context when the host exposes cheap memory. Writes nothing; backed by `aw status`.
-- `/w:persist` — persists work **already done in this conversation** (an analysis, conclusions, a plan) into `docs/`: classifies its shape and routes it — analysis/conclusions → `docs/research/` · requirement-shaped → spec draft (`spec-new` procedure) · plan-shaped → plan adoption (`plan-new` mode 4) — with `## Origin` + attribution (host · model · date) and the anti-duplicate check. Writes only `docs/`; the host→`docs/` counterpart of the flows.
+- `/w:persist` — persists work **already done in this conversation** (an analysis, conclusions, a plan) into `docs/`: classifies its shape and routes it — analysis/conclusions → `docs/research/` · requirement-shaped → spec draft (`spec-new` procedure) · plan-shaped → plan adoption (`plan-new` mode 4) — with `## Origin` + attribution (host · model · date) and the anti-duplicate check; saved with `aw next-number --publish`, in any folder of `docs/`.
 - `/w:recall` — reports what the other hosts' curated memory learned about aw (backed by `aw host-memory`, which only reads), contrasts each learning against the installed CLI and doctrine, applies what still holds in the conversation and offers to save it in the current host's own memory, with its origin mark, only after confirmation. Never writes another host's memory.
 - `/w:resume` — read-only: composes `/w:status` for a prioritized summary of pending work (aw signals + host context) and proposes how to continue via structured-choice, routed to the target command (`spec-refine` / `plan-new` / `plan-exec` / reopen); an optional document argument (spec/plan) skips the survey and gets its exact re-entry route. Writes nothing; the actionable sibling of `/w:status`.
 
@@ -156,7 +156,7 @@ The **code-editing** loops (`plan-exec-loop`, `quick-loop`) additionally apply t
 
 ### Deliverables and `export-scripts`
 
-Diagrams, manuals and reports are written by the flows straight into `docs/diagrams`, `docs/manuals` and `docs/reports` as `NNN-<tipo>-<slug>` (`aw next-number`), SQL drafts into `docs/scripts/pendientes/<trabajo>/`, and all travel in the hub commit. `/w:export-scripts` is the one export left: user-invoked, single-pass, it consolidates the drafts and the published bundles into the next numbered bundle (forwards + `00-ROLLBACK.sql`) and archives what it consumed in its `archivo/`.
+Diagrams, manuals and reports are written by the flows straight into `docs/diagrams`, `docs/manuals` and `docs/reports` as `NNN-<tipo>-<slug>` (`aw next-number`), SQL drafts into `docs/scripts/pendientes/<trabajo>/`, and all travel in the hub commit. `/w:export-scripts` is the one export left: user-invoked, single-pass, it consolidates the drafts and the published bundles into the next numbered bundle `NNN-<slug>` (forwards + `00-ROLLBACK.sql`) and deletes what it consumed.
 
 ### Host help + `.workflow/skills.toml`
 

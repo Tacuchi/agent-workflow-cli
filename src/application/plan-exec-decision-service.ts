@@ -9,6 +9,7 @@
 import { basename, join } from "node:path";
 import type { CapabilityFailure } from "../domain/capability/protocol.js";
 import type { DecisionNote, ObligationKind } from "../domain/decision-note.js";
+import { DECISIONS_FOLDER } from "../domain/docs-canon.js";
 import { type BaselineInput, composeEffectiveContract } from "../domain/effective-contract.js";
 import { legacySpecBaselineDigest, specBaselineDigest } from "../domain/lineage.js";
 import { type PlanReconciliation, reconciliationOf } from "../domain/reconciliation.js";
@@ -16,7 +17,6 @@ import { type ObligationSettlement, deriveSettlementNote } from "../domain/settl
 import type { FileSystemPort } from "../ports/file-system.js";
 import { noteIndexPath, readNoteIndex } from "./decision-note-service.js";
 import { commitDecision, prepareDecision } from "./decision-registration-service.js";
-import { DEFAULT_DOCS_CANON } from "./docs-canon-service.js";
 import { functionalSpecDigest } from "./parsers/spec-functional.js";
 import {
   parseDerivedFromPath,
@@ -109,7 +109,7 @@ export async function readLineage(
       planNumber,
       planText,
       specText,
-      indexPath: noteIndexPath(DEFAULT_DOCS_CANON.decision, relation.number, slug),
+      indexPath: noteIndexPath(DECISIONS_FOLDER, relation.number, slug),
     },
   };
 }

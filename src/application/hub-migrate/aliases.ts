@@ -8,6 +8,7 @@
  */
 
 import { join, relative } from "node:path";
+import { DEFAULT_CORE_DOCS_CANON } from "../../domain/docs-canon.js";
 import {
   type FlowRunState,
   type PlanExecBatch,
@@ -17,7 +18,6 @@ import {
 } from "../../domain/flow/run-state.js";
 import { baseDigest, canonicalEol } from "../../domain/proposal.js";
 import type { FileSystemPort } from "../../ports/file-system.js";
-import { resolveCoreDocsCanon } from "../docs-canon-service.js";
 import { parsePlanStatus } from "../parsers/plan-status.js";
 import type { PathsService } from "../paths-service.js";
 import { sealedPlanPath } from "../plan-exec-plan-diff.js";
@@ -91,12 +91,9 @@ export function planAliasRewrite(path: string, text: string): PlanAliasRewrite |
 /** Every open plan of the hub whose source declarations still name `workspace`. */
 export async function planAliasRewrites(
   fs: FileSystemPort,
-  paths: PathsService,
   hub: string,
 ): Promise<PlanAliasRewrite[]> {
-  const canon = await resolveCoreDocsCanon(fs, paths);
-  if (!canon.ok) throw new Error(canon.error);
-  const dir = join(hub, canon.canon.plan);
+  const dir = join(hub, DEFAULT_CORE_DOCS_CANON.plan);
   if (!(await fs.exists(dir))) return [];
   const rewrites: PlanAliasRewrite[] = [];
   for (const entry of await fs.list(dir)) {

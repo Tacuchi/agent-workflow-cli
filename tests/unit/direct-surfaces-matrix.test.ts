@@ -22,7 +22,6 @@ const SURFACES = [
   { name: "status", kind: "cli-complete", writes: null },
   { name: "resume", kind: "cli-complete", writes: null },
   { name: "hub-init", kind: "cli-complete", writes: ".workflow" },
-  { name: "persist", kind: "hybrid", writes: "docs/research|specs|plans" },
   { name: "export-scripts", kind: "hybrid", writes: "docs/scripts" },
 ] as const;
 
@@ -229,7 +228,7 @@ describe("C15/C16/C18 · each surface declares one destination and no session", 
 // ── cost fixture (spec 009 consumes it; no threshold is set here) ────────────
 
 describe("activation cost — recorded, not budgeted", () => {
-  it("records the wrapper bytes of the ten surfaces", async () => {
+  it("records the wrapper bytes of every surface", async () => {
     const sizes: Record<string, number> = {};
     for (const surface of SURFACES) {
       const doc = await readFile(join(SKILL_ROOT, "commands", `${surface.name}.md`), "utf8");
@@ -241,6 +240,6 @@ describe("activation cost — recorded, not budgeted", () => {
     // status+resume alone, plus 34 900 B of export manuals).
     const total = Object.values(sizes).reduce((a, b) => a + b, 0);
     expect(total).toBeLessThan(15_434 + 34_900);
-    expect(Object.keys(sizes)).toHaveLength(5);
+    expect(Object.keys(sizes)).toHaveLength(4);
   });
 });

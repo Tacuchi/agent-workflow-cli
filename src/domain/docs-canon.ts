@@ -1,16 +1,18 @@
 /**
- * The fixed core of the documentary layout.
+ * The fixed folders of the documentary graph.
  *
- * The hub may configure non-core export folders, but research, specs and
- * plans form a graph consumed by lifecycle operations. Keep their default in a
- * dependency-free domain module so every reader can name the same locations
- * without importing an application service or recreating a literal.
+ * Research, specs and plans form a graph consumed by lifecycle operations, and
+ * decision notes amend it. Their folders live in a dependency-free domain
+ * module so every reader names the same locations without recreating a literal.
  */
 export const DEFAULT_CORE_DOCS_CANON = {
   research: "docs/research",
   spec: "docs/specs",
   plan: "docs/plans",
 } as const;
+
+/** Where the decision notes that amend a spec's effective contract live. */
+export const DECISIONS_FOLDER = "docs/decisions";
 
 export type CoreDocsCategory = keyof typeof DEFAULT_CORE_DOCS_CANON;
 

@@ -1,26 +1,26 @@
-// El aviso de documentos sin ordenar: qué cuenta y qué no (AC-03, AC-04), la
-// clave `[docs] libres` (AC-12) y las superficies que lo muestran sin cambiar
-// su código de salida (AC-02, AC-05, AC-06).
+// El aviso de documentos sin ordenar: cualquier carpeta de docs/ vale y lo que
+// cuenta es el número; las carpetas de documentos de la raíz se ofrecen para
+// docs/; una tabla [docs] vieja se ignora; y las superficies lo muestran sin
+// cambiar su código de salida.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { resolveDocsLayout } from "../../src/application/docs-canon-service.js";
 import { PathsService } from "../../src/application/paths-service.js";
 import { findUnsortedDocs } from "../../src/application/unsorted-docs-service.js";
+import type { GitPort } from "../../src/ports/git.js";
 import { normalizeNamespace } from "../../src/runtime/namespace.js";
 import { type DocFlowHub, dataOf, docFlowHub } from "../helpers/doc-flow-hub.js";
 import { MemFs } from "../helpers/mem-fs.js";
 
 const paths = (): PathsService => new PathsService(normalizeNamespace("workflow"), "/home", "/cwd");
-const TOML = "/cwd/.workflow/skills.toml";
 
-async function unsorted(fs: MemFs): Promise<string[]> {
-  return ((await findUnsortedDocs(fs, paths()))?.items ?? []).map((item) => item.path);
+async function unsorted(fs: MemFs, git?: GitPort): Promise<string[]> {
+  return ((await findUnsortedDocs(fs, paths(), git))?.items ?? []).map((item) => item.path);
 }
 
 describe("qué cuenta como documento sin ordenar", () => {
-  it("cuenta cada caso de AC-03, una vez por archivo o carpeta", async () => {
+  it("cuenta lo que no tiene número, una vez por archivo o por unidad", async () => {
     const fs = new MemFs();
     for (const path of [
       "notas.md",
@@ -30,25 +30,31 @@ describe("qué cuenta como documento sin ordenar", () => {
       "docs/manuals/guia/paso.md",
       "docs/varios/a.md",
       "docs/varios/b.md",
+      "docs/insumos/grupo/001-a.md",
+      "docs/insumos/grupo/b.md",
       "docs/scripts/viejo.sql",
       "docs/scripts/pendientes/suelto.sql",
       "docs/specs/borrador.md",
+      "docs/specs/007-borrador.md",
     ]) {
       fs.file(`/cwd/${path}`, "x\n");
     }
     expect(await unsorted(fs)).toEqual([
+      "docs/insumos/grupo/b.md",
       "docs/manuals/guia",
       "docs/reports/cierre.md",
       "docs/scripts/pendientes/suelto.sql",
       "docs/scripts/viejo.sql",
+      "docs/specs/007-borrador.md",
       "docs/specs/borrador.md",
       "docs/suelto.md",
-      "docs/varios",
+      "docs/varios/a.md",
+      "docs/varios/b.md",
       "notas.md",
     ]);
   });
 
-  it("no cuenta lo ordenado, lo propio del hub ni las carpetas con contrato propio", async () => {
+  it("cualquier carpeta de docs/ vale: lo numerado está en orden donde esté", async () => {
     const fs = new MemFs();
     for (const path of [
       "AGENTS.md",
@@ -59,11 +65,12 @@ describe("qué cuenta como documento sin ordenar", () => {
       "docs/specs/001-spec-x.md",
       "docs/plans/001-plan-x.md",
       "docs/research/001-research-x.md",
-      "docs/reports/001-report-x.md",
-      "docs/reports/002-report-y/index.md",
-      "docs/reports/README.md",
-      "docs/manuals/INDEX.md",
-      "docs/diagrams/001-diagram-flujo.svg",
+      "docs/insumos/001-acta.md",
+      "docs/insumos/002-capturas/pantalla.png",
+      "docs/insumos/README.md",
+      "docs/bitacora/2026/001-enero.md",
+      "docs/001-unidad/notas.md",
+      "docs/INDEX.md",
       "docs/scripts/README.md",
       "docs/scripts/001-export-scripts-2026-07-29/01-ddl-tablas/01-t.sql",
       "docs/scripts/002-session003-legado/01-t.sql",
@@ -75,48 +82,49 @@ describe("qué cuenta como documento sin ordenar", () => {
     ]) {
       fs.file(`/cwd/${path}`, "x\n");
     }
-    expect(await findUnsortedDocs(fs, paths())).toBeNull();
+    expect(await findUnsortedDocs(fs, paths(), undefined)).toBeNull();
   });
 
-  it("una carpeta declarada libre en [docs] no se reporta ni se numera", async () => {
+  it("una tabla [docs] vieja se ignora: ni libera ni reubica carpetas", async () => {
     const fs = new MemFs();
+    fs.file("/cwd/.workflow/skills.toml", '[docs]\nlibres = ["docs/varios"]\nmanuals = "x/y"\n');
     fs.file("/cwd/docs/varios/a.md", "x\n");
-    fs.file("/cwd/docs/otros/b.md", "x\n");
-    fs.file(TOML, '[docs]\nlibres = ["docs/varios"]\n');
-    expect(await unsorted(fs)).toEqual(["docs/otros"]);
+    fs.file("/cwd/docs/guias/001-manual-uso.md", "x\n");
+    expect(await unsorted(fs)).toEqual(["docs/varios/a.md"]);
   });
 
-  it("con el canon reubicado, la categoría se lee donde el hub la tiene", async () => {
+  it("ofrece las carpetas de la raíz salvo las ocultas, docs/, las fuentes y las ignoradas", async () => {
     const fs = new MemFs();
-    fs.file(TOML, '[docs]\nmanuals = "documentacion/manuales"\n');
-    fs.file("/cwd/documentacion/manuales/001-manual-uso.md", "x\n");
-    fs.file("/cwd/documentacion/manuales/guia.md", "x\n");
-    fs.file("/cwd/docs/manuals/viejo.md", "x\n");
-    const found = await findUnsortedDocs(fs, paths());
-    expect(found?.items).toEqual([
-      expect.objectContaining({ path: "docs/manuals", kind: "dir" }),
-      {
-        path: "documentacion/manuales/guia.md",
-        kind: "file",
-        expected:
-          "documentacion/manuales/NNN-manual-<slug>.md o la carpeta documentacion/manuales/NNN-manual-<slug>/",
-      },
-    ]);
-  });
-
-  it.each([
-    ['libres = "docs/varios"', "lista de rutas"],
-    ['libres = ["notas"]', "no es una carpeta de docs/"],
-    ['libres = ["docs/.oculta"]', "no es una carpeta de docs/"],
-    ['libres = ["docs/reports"]', "se cruza con la categoría"],
-    ['libres = ["docs"]', "no es una carpeta de docs/"],
-  ])("rechaza [docs] %s", async (line, needle) => {
-    const fs = new MemFs();
-    fs.file(TOML, `[docs]\n${line}\n`);
-    const result = await resolveDocsLayout(fs, paths());
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain(needle);
-    expect(await findUnsortedDocs(fs, paths())).toBeNull();
+    fs.file(
+      "/cwd/CLAUDE.md",
+      [
+        "<!-- WORKFLOW-HUB-START -->",
+        "## Fuentes",
+        "",
+        "| Alias | Path | Rama principal |",
+        "|---|---|---|",
+        "| app | /cwd/repos/app | main |",
+        "",
+        "<!-- WORKFLOW-HUB-END -->",
+        "",
+      ].join("\n"),
+    );
+    for (const path of [
+      "insumos/acta.md",
+      "repos/app/README.md",
+      "tmp/cache.bin",
+      ".oculta/x.md",
+      "docs/001-x.md",
+    ]) {
+      fs.file(`/cwd/${path}`, "x\n");
+    }
+    const git = {
+      ignoredInSource: async (_root: string, path: string) => path === "tmp/",
+    } as unknown as GitPort;
+    const found = await findUnsortedDocs(fs, paths(), git);
+    expect(found?.items).toEqual([{ path: "insumos", kind: "dir", expected: "docs/insumos/" }]);
+    // Sin git no se distingue lo ignorado de un documento: no se ofrece ninguna.
+    expect(await unsorted(fs)).toEqual([]);
   });
 });
 
@@ -138,9 +146,19 @@ describe("las superficies avisan sin cambiar el código de salida", () => {
     }
   });
 
+  it("guardar en docs/insumos/ o en otra carpeta nueva no da aviso por la carpeta", () => {
+    write("docs/insumos/001-acta.md");
+    write("docs/entrevistas/001-cliente.md");
+    for (const args of [["status"], ["resume"], ["check-branch"]]) {
+      const result = hub.aw(args);
+      expect(result.status).toBe(0);
+      expect(JSON.stringify(result.json)).not.toContain("unsorted");
+    }
+  });
+
   it("status, resume, flow read y check-branch traen el conteo y nombran aw hub-tidy", () => {
     write("docs/notas.md");
-    write("docs/reports/cierre.md");
+    write("insumos/acta.md");
 
     const status = hub.aw(["status"]);
     expect(status.status).toBe(0);
@@ -166,6 +184,16 @@ describe("las superficies avisan sin cambiar el código de salida", () => {
     const branch = hub.aw(["check-branch"]);
     expect(branch.status).toBe(0);
     expect(dataOf(branch.json).unsorted_docs).toEqual({ count: 2, next: "aw hub-tidy" });
+  });
+
+  it("status avisa que una tabla [docs] vieja ya no se lee", () => {
+    write(".workflow/skills.toml", '[docs]\nlibres = ["docs/varios"]\n');
+    const status = hub.aw(["status"]);
+    expect(status.status).toBe(0);
+    const notices = dataOf(status.json).notices as Array<{ kind: string; next: string }>;
+    expect(notices).toContainEqual(
+      expect.objectContaining({ kind: "docs-canon", next: "borrá la tabla [docs] de ese archivo" }),
+    );
   });
 
   it("la vista humana de status y resume nombra el conteo y el comando", () => {

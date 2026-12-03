@@ -1,7 +1,6 @@
 import { join } from "node:path";
-import { coreDocumentKindForPath } from "../domain/docs-canon.js";
+import { DEFAULT_CORE_DOCS_CANON, coreDocumentKindForPath } from "../domain/docs-canon.js";
 import type { FileSystemPort } from "../ports/file-system.js";
-import { resolveCoreDocsCanon } from "./docs-canon-service.js";
 import { readHubBlock } from "./parsers/hub-block.js";
 import { type PathsService, resolveHubRootFrom } from "./paths-service.js";
 import {
@@ -127,24 +126,16 @@ export async function lintPlan(
   paths: PathsService,
   target: string,
 ): Promise<PlanLintResult> {
-  const canon = await resolveCoreDocsCanon(fs, paths);
-  if (!canon.ok) {
-    return refuse(
-      "PLAN_LINT_DOCS_CANON_INVALID",
-      `no se puede ubicar el plan: ${canon.error}`,
-      "corregí [docs] para conservar el layout canónico y volvé a correr el lint",
-    );
-  }
   const root = await resolveHubRootFrom(fs, paths);
-  const located = await locatePlanDocument(fs, root, canon.canon.plan, target);
+  const located = await locatePlanDocument(fs, root, DEFAULT_CORE_DOCS_CANON.plan, target);
   if (!located.ok) return refuse(LOCATOR_CODES[located.reason], located.message, located.action);
   // The gates judge only plan Markdown: anything else under the folder is not
   // published as a plan and cannot enter execution, so it is not linted as one.
-  if (coreDocumentKindForPath(located.path, canon.canon) !== "plan") {
+  if (coreDocumentKindForPath(located.path) !== "plan") {
     return refuse(
       "PLAN_LINT_TARGET_INVALID",
-      `'${located.path}' no es un Markdown de plan bajo '${canon.canon.plan}/'`,
-      `pasá la ruta de un plan '${canon.canon.plan}/NNN-plan-<slug>.md' o su correlativo`,
+      `'${located.path}' no es un Markdown de plan bajo '${DEFAULT_CORE_DOCS_CANON.plan}/'`,
+      `pasá la ruta de un plan '${DEFAULT_CORE_DOCS_CANON.plan}/NNN-plan-<slug>.md' o su correlativo`,
     );
   }
   const absolute = join(root, located.path);
@@ -152,7 +143,7 @@ export async function lintPlan(
     return refuse(
       "PLAN_LINT_PLAN_ABSENT",
       `'${located.path}' no existe`,
-      `verificá la ruta del plan bajo '${canon.canon.plan}/' o pasá su correlativo`,
+      `verificá la ruta del plan bajo '${DEFAULT_CORE_DOCS_CANON.plan}/' o pasá su correlativo`,
     );
   }
   let text: string;
@@ -173,7 +164,7 @@ export async function lintPlan(
     root,
     text,
     declared,
-    canon.canon.spec,
+    DEFAULT_CORE_DOCS_CANON.spec,
     paths,
   );
   const entry = planGrammarAtEntry(text, declared);

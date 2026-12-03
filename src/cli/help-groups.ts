@@ -52,7 +52,6 @@ const GROUPS: readonly CommandGroup[] = [
       // What the other hosts of the machine learned about agent-workflow, read-only:
       // the substrate `/w:recall` judges, as `status` is for `/w:status`.
       "host-memory",
-      "persist",
       "hub-tidy",
       "hub-compact",
       "stack",
@@ -176,8 +175,7 @@ export function renderGroupedCommandLines(
 export const INTENTS: readonly { intent: string; command: string }[] = [
   { intent: "what to resume", command: "resume" },
   { intent: "what is pending", command: "status" },
-  { intent: "publish a document in docs/", command: "persist" },
-  { intent: "number a new document", command: "next-number" },
+  { intent: "number or publish a document", command: "next-number" },
   { intent: "diagnose the installation", command: "doctor" },
   { intent: "consolidate SQL", command: "export-scripts" },
   { intent: "read where a flow stands", command: "flow read" },

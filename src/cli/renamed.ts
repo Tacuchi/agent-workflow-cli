@@ -19,6 +19,14 @@ const RENAMED_COMMANDS: ReadonlyMap<string, string> = new Map([
   ["auto-compact-on-close", "hook session-end"],
 ]);
 
+/**
+ * Commands retired later in favour of another command's form. Same clean cut,
+ * same answer: the old name refuses, names its replacement and runs nothing.
+ */
+const RETIRED_COMMANDS: ReadonlyMap<string, string> = new Map([
+  ["persist", "next-number <carpeta> --publish <nombre>"],
+]);
+
 const RENAMED_FLAGS: ReadonlyMap<string, string> = new Map([
   ["workspace", "hub"],
   ["proyecto", "nombre"],
@@ -47,6 +55,14 @@ function renamed(kind: "command" | "flag", name: string, replacement: string): E
  * the answer depends on the directory and `hubs.json` has already been written.
  */
 export function renamedInvocation(parsed: ParsedArgs): ErrorEnvelope | null {
+  const retired = parsed.command === undefined ? undefined : RETIRED_COMMANDS.get(parsed.command);
+  if (parsed.command !== undefined && retired !== undefined) {
+    return {
+      code: "RENAMED",
+      message: `${parsed.command} se retiró; usá ${retired}`,
+      details: { command: parsed.command, replacement: retired },
+    };
+  }
   const command = parsed.command === undefined ? undefined : RENAMED_COMMANDS.get(parsed.command);
   if (parsed.command !== undefined && command !== undefined)
     return renamed("command", parsed.command, command);

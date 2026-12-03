@@ -4,6 +4,7 @@ import {
   type ExportPrepared,
   type ExportSelection,
   applyExport,
+  bundleUnit,
   conflictingScopeFlags,
   prepareExport,
   readExportScope,
@@ -20,6 +21,10 @@ import { SCRIPTS_FINAL_STATE_CONTRACT_ANCHORS } from "../helpers/scripts-contrac
 const env = new FakeEnv("/home", "/cwd");
 const paths = (): PathsService => new PathsService(normalizeNamespace("workflow"), "/home", "/cwd");
 const DATE = "2026-07-29";
+const SLUG = "alta-algo";
+/** Where an answer naming its bundle `SLUG` writes. */
+const unitOf = (prepared: ExportPrepared): string =>
+  prepared.category === "scripts" ? bundleUnit(prepared, SLUG) : prepared.unit;
 
 function hub(): MemFs {
   const fs = new MemFs();
@@ -64,7 +69,9 @@ function answer(
     input_digest: prepared.request.input_digest,
     state: "proposed",
     scope: prepared.scope,
-    ...(prepared.category === "scripts" ? { decisions: { supersedes: [], requires: [] } } : {}),
+    ...(prepared.category === "scripts"
+      ? { slug: SLUG, decisions: { supersedes: [], requires: [] } }
+      : {}),
     artifacts: files.map(([path, content]) => ({ path, content })),
     ...over,
   });
@@ -89,7 +96,7 @@ async function restage(
 
 function dossier(prepared: ExportPrepared, extra: Array<[string, string]> = []) {
   return [
-    [`${prepared.unit}/README.md`, "# Dossier\n\nqué contiene\n"] as [string, string],
+    [`${unitOf(prepared)}/README.md`, "# Dossier\n\nqué contiene\n"] as [string, string],
     ...extra,
   ];
 }
@@ -109,27 +116,27 @@ describe("validateExport — each category enforces its own shape", () => {
     const fs = hub();
     const prepared = await prepare(fs, "scripts");
     const complete = dossier(prepared, [
-      [`${prepared.unit}/rollback/00-global/00-ROLLBACK.sql`, "-- rollback\n"],
-      [`${prepared.unit}/01-ddl-tablas/01-crear-tabla.sql`, "-- forward\n"],
-      [`${prepared.unit}/rollback/01-ddl-tablas/01-crear-tabla.rollback.sql`, "-- reverse\n"],
-      [`${prepared.unit}/01-ddl-tablas/02-indices.sql`, "-- forward\n"],
-      [`${prepared.unit}/rollback/01-ddl-tablas/02-indices.rollback.sql`, "-- reverse\n"],
+      [`${unitOf(prepared)}/rollback/00-ROLLBACK.sql`, "-- rollback\n"],
+      [`${unitOf(prepared)}/01-ddl-tablas/01-crear-tabla.sql`, "-- forward\n"],
+      [`${unitOf(prepared)}/rollback/01-ddl-tablas/01-crear-tabla.rollback.sql`, "-- reverse\n"],
+      [`${unitOf(prepared)}/01-ddl-tablas/02-indices.sql`, "-- forward\n"],
+      [`${unitOf(prepared)}/rollback/01-ddl-tablas/02-indices.rollback.sql`, "-- reverse\n"],
     ]);
     expect(validateExport(answer(prepared, complete), prepared).ok).toBe(true);
 
     const gap = dossier(prepared, [
-      [`${prepared.unit}/rollback/00-global/00-ROLLBACK.sql`, "-- rollback\n"],
-      [`${prepared.unit}/01-ddl-tablas/01-crear-tabla.sql`, "-- forward\n"],
-      [`${prepared.unit}/rollback/01-ddl-tablas/01-crear-tabla.rollback.sql`, "-- reverse\n"],
-      [`${prepared.unit}/01-ddl-tablas/03-indices.sql`, "-- forward\n"],
-      [`${prepared.unit}/rollback/01-ddl-tablas/03-indices.rollback.sql`, "-- reverse\n"],
+      [`${unitOf(prepared)}/rollback/00-ROLLBACK.sql`, "-- rollback\n"],
+      [`${unitOf(prepared)}/01-ddl-tablas/01-crear-tabla.sql`, "-- forward\n"],
+      [`${unitOf(prepared)}/rollback/01-ddl-tablas/01-crear-tabla.rollback.sql`, "-- reverse\n"],
+      [`${unitOf(prepared)}/01-ddl-tablas/03-indices.sql`, "-- forward\n"],
+      [`${unitOf(prepared)}/rollback/01-ddl-tablas/03-indices.rollback.sql`, "-- reverse\n"],
     ]);
     const broken = validateExport(answer(prepared, gap), prepared);
     if (broken.ok) throw new Error("expected a rejection");
     expect(broken.failure.message).toContain("continua");
 
     const noRollback = dossier(prepared, [
-      [`${prepared.unit}/01-ddl-tablas/01-crear-tabla.sql`, "-- forward\n"],
+      [`${unitOf(prepared)}/01-ddl-tablas/01-crear-tabla.sql`, "-- forward\n"],
     ]);
     const missing = validateExport(answer(prepared, noRollback), prepared);
     if (missing.ok) throw new Error("expected a rejection");
@@ -142,12 +149,12 @@ describe("validateExport — each category enforces its own shape", () => {
       answer(
         prepared,
         dossier(prepared, [
-          [`${prepared.unit}/rollback/00-global/00-ROLLBACK.sql`, "DROP TABLE t;"],
-          [`${prepared.unit}/01-ddl-tablas/01-tabla.sql`, "CREATE TABLE t (id int);"],
-          [`${prepared.unit}/01-ddl-tablas/01-tabla.rollback.sql`, "DROP TABLE t;"],
-          [`${prepared.unit}/rollback/01-ddl-tablas/02-otra.rollback.sql`, "DROP TABLE otra;"],
-          [`${prepared.unit}/rollback/03-suelto.sql`, "-- reverse"],
-          [`${prepared.unit}/02-raiz.sql`, "-- forward"],
+          [`${unitOf(prepared)}/rollback/00-ROLLBACK.sql`, "DROP TABLE t;"],
+          [`${unitOf(prepared)}/01-ddl-tablas/01-tabla.sql`, "CREATE TABLE t (id int);"],
+          [`${unitOf(prepared)}/01-ddl-tablas/01-tabla.rollback.sql`, "DROP TABLE t;"],
+          [`${unitOf(prepared)}/rollback/01-ddl-tablas/02-otra.rollback.sql`, "DROP TABLE otra;"],
+          [`${unitOf(prepared)}/rollback/03-suelto.sql`, "-- reverse"],
+          [`${unitOf(prepared)}/02-raiz.sql`, "-- forward"],
         ]),
       ),
       prepared,
@@ -168,13 +175,13 @@ describe("validateExport — each category enforces its own shape", () => {
     const result = validateExport(
       answer(prepared, [
         [
-          `${prepared.unit}/README.md`,
+          `${unitOf(prepared)}/README.md`,
           "# Aplicar\n\n`01-ddl-tablas/01-tabla.sql` y `falta.sql`; manifiesto `bundle.json`.",
         ],
-        [`${prepared.unit}/RUNBOOK.md`, "[Ver guía](guia.md)"],
-        [`${prepared.unit}/rollback/00-global/00-ROLLBACK.sql`, "DROP TABLE t;"],
-        [`${prepared.unit}/01-ddl-tablas/01-tabla.sql`, "CREATE TABLE t (id int);"],
-        [`${prepared.unit}/rollback/01-ddl-tablas/01-tabla.rollback.sql`, "DROP TABLE t;"],
+        [`${unitOf(prepared)}/RUNBOOK.md`, "[Ver guía](guia.md)"],
+        [`${unitOf(prepared)}/rollback/00-ROLLBACK.sql`, "DROP TABLE t;"],
+        [`${unitOf(prepared)}/01-ddl-tablas/01-tabla.sql`, "CREATE TABLE t (id int);"],
+        [`${unitOf(prepared)}/rollback/01-ddl-tablas/01-tabla.rollback.sql`, "DROP TABLE t;"],
       ]),
       prepared,
     );
@@ -188,28 +195,48 @@ describe("validateExport — each category enforces its own shape", () => {
 // ── publication ──────────────────────────────────────────────────────────────
 
 describe("applyExport — publishes the dossier as a unit, or nothing", () => {
-  it("rechaza un número publicado aunque su carpeta haya sido borrada", async () => {
-    const fs = hub();
-    const prepared = await prepare(fs, "scripts");
-    const raw = answer(
+  const bundleAnswer = (prepared: Awaited<ReturnType<typeof prepare>>) =>
+    answer(
       prepared,
       dossier(prepared, [
-        [`${prepared.unit}/rollback/00-global/00-ROLLBACK.sql`, "DROP TABLE algo;\n"],
-        [`${prepared.unit}/01-ddl-tablas/01-algo.sql`, "CREATE TABLE algo (id integer);\n"],
-        [`${prepared.unit}/rollback/01-ddl-tablas/01-algo.rollback.sql`, "DROP TABLE algo;\n"],
+        [`${unitOf(prepared)}/rollback/00-ROLLBACK.sql`, "DROP TABLE algo;\n"],
+        [`${unitOf(prepared)}/01-ddl-tablas/01-algo.sql`, "CREATE TABLE algo (id integer);\n"],
+        [`${unitOf(prepared)}/rollback/01-ddl-tablas/01-algo.rollback.sql`, "DROP TABLE algo;\n"],
       ]),
     );
+
+  it("rechaza un número que un bundle enlazado en el libro de pases ya tomó", async () => {
+    const fs = hub();
+    const prepared = await prepare(fs, "scripts");
+    const raw = bundleAnswer(prepared);
     fs.file(
-      "/cwd/.workflow/publications.jsonl",
-      `${JSON.stringify({ version: 1, document: `${prepared.unit}/README.md`, date: "2026-01-01", command: "export-scripts" })}\n`,
+      "/cwd/.workflow/release-passes.jsonl",
+      `${JSON.stringify({ version: 1, at: "2026-01-01T10:00:00Z", event: "linked", pass_version: "1.0", artifact: `docs/scripts/${prepared.next}-otro` })}\n`,
     );
     const result = await applyExport(fs, env, paths(), {
       raw,
       prepared,
       approval: approvalOf(prepared, raw),
     });
-    if (result.ok) throw new Error("expected the published number to be unavailable");
+    if (result.ok) throw new Error("expected the linked number to be unavailable");
     expect(result.failure.code).toBe("EXPORT_NUMBER_TAKEN");
+  });
+
+  it("numera como next-number: el libro de publicaciones no reserva números", async () => {
+    const fs = hub();
+    const prepared = await prepare(fs, "scripts");
+    const raw = bundleAnswer(prepared);
+    fs.file(
+      "/cwd/.workflow/publications.jsonl",
+      `${JSON.stringify({ version: 1, document: `${unitOf(prepared)}/README.md`, date: "2026-01-01", command: "export-scripts" })}\n`,
+    );
+    const result = await applyExport(fs, env, paths(), {
+      raw,
+      prepared,
+      approval: approvalOf(prepared, raw),
+    });
+    if (!result.ok) throw new Error(result.failure.message);
+    expect(result.value.written).toContain(`${unitOf(prepared)}/bundle.json`);
   });
 
   // The INDEX is the one file an export may replace, and only on purpose.
@@ -318,10 +345,10 @@ describe("el origen del bundle se compone: base, exclusiones y sello", () => {
 
   function scriptsDossier(prepared: ExportPrepared): Array<[string, string]> {
     return [
-      [`${prepared.unit}/README.md`, "# Bundle\n\nqué consolida\n"],
-      [`${prepared.unit}/rollback/00-global/00-ROLLBACK.sql`, "DROP TABLE t;\n"],
-      [`${prepared.unit}/01-ddl-tablas/01-crea.sql`, "CREATE TABLE t ();\n"],
-      [`${prepared.unit}/rollback/01-ddl-tablas/01-crea.rollback.sql`, "DROP TABLE t;\n"],
+      [`${unitOf(prepared)}/README.md`, "# Bundle\n\nqué consolida\n"],
+      [`${unitOf(prepared)}/rollback/00-ROLLBACK.sql`, "DROP TABLE t;\n"],
+      [`${unitOf(prepared)}/01-ddl-tablas/01-crea.sql`, "CREATE TABLE t ();\n"],
+      [`${unitOf(prepared)}/rollback/01-ddl-tablas/01-crea.rollback.sql`, "DROP TABLE t;\n"],
     ];
   }
 
@@ -636,9 +663,9 @@ describe("bundle.json · manifiesto derivado y aprobado por el CLI", () => {
     return answer(
       prepared,
       dossier(prepared, [
-        [`${prepared.unit}/rollback/00-global/00-ROLLBACK.sql`, "DROP TABLE legacy;"],
-        [`${prepared.unit}/01-ddl-tablas/01-legacy.sql`, "CREATE TABLE legacy (id int, c int);"],
-        [`${prepared.unit}/rollback/01-ddl-tablas/01-legacy.rollback.sql`, "DROP TABLE legacy;"],
+        [`${unitOf(prepared)}/rollback/00-ROLLBACK.sql`, "DROP TABLE legacy;"],
+        [`${unitOf(prepared)}/01-ddl-tablas/01-legacy.sql`, "CREATE TABLE legacy (id int, c int);"],
+        [`${unitOf(prepared)}/rollback/01-ddl-tablas/01-legacy.rollback.sql`, "DROP TABLE legacy;"],
       ]),
       { decisions },
     );
@@ -651,7 +678,9 @@ describe("bundle.json · manifiesto derivado y aprobado por el CLI", () => {
     const validation = validateExport(raw, prepared);
     if (!validation.ok) throw new Error(validation.failure.message);
     expect(
-      validation.value.preview.files.some((file) => file.path === `${prepared.unit}/bundle.json`),
+      validation.value.preview.files.some(
+        (file) => file.path === `${unitOf(prepared)}/bundle.json`,
+      ),
     ).toBe(true);
 
     const changed = validateExport(
@@ -667,7 +696,7 @@ describe("bundle.json · manifiesto derivado y aprobado por el CLI", () => {
       approval: validation.value.approval_digest,
     });
     if (!applied.ok) throw new Error(applied.failure.message);
-    const manifest = JSON.parse(await fs.readText(`/cwd/${prepared.unit}/bundle.json`));
+    const manifest = JSON.parse(await fs.readText(`/cwd/${unitOf(prepared)}/bundle.json`));
     expect(manifest.supersedes).toEqual([named]);
     expect(manifest.requires).toEqual([]);
     expect(manifest.origin.pending).toEqual([]);
@@ -682,16 +711,20 @@ describe("bundle.json · manifiesto derivado y aprobado por el CLI", () => {
     const prepared = await prepare(withNamedBundle(), "scripts", { from: "bundles", date: DATE });
     for (const [decisions, needle] of [
       [{ supersedes: ["999-ausente"], requires: [] }, "999-ausente"],
-      [{ supersedes: [prepared.unit.split("/").pop()], requires: [] }, "se está publicando"],
+      [{ supersedes: [unitOf(prepared).split("/").pop()], requires: [] }, "se está publicando"],
       [{ supersedes: [named], requires: [named] }, "superar y requerir"],
     ] as const) {
       const result = validateExport(proposed(prepared, decisions), prepared);
       if (result.ok) throw new Error("expected invalid dependencies");
       expect(result.failure.message).toContain(needle);
     }
-    const raw = answer(prepared, [...dossier(prepared), [`${prepared.unit}/bundle.json`, "{}"]], {
-      decisions: { supersedes: [], requires: [] },
-    });
+    const raw = answer(
+      prepared,
+      [...dossier(prepared), [`${unitOf(prepared)}/bundle.json`, "{}"]],
+      {
+        decisions: { supersedes: [], requires: [] },
+      },
+    );
     const rejected = validateExport(raw, prepared);
     if (rejected.ok) throw new Error("agent-supplied manifest must fail");
     expect(rejected.failure.message).toContain("lo genera el CLI");
@@ -762,9 +795,9 @@ describe("export-scripts · reserva de carpeta desde prepare", () => {
   const sql = "CREATE TABLE t (id int);\n";
   const files = (prepared: ExportPrepared): Array<[string, string]> =>
     dossier(prepared, [
-      [`${prepared.unit}/rollback/00-global/00-ROLLBACK.sql`, "DROP TABLE t;"],
-      [`${prepared.unit}/01-ddl-tablas/01-t.sql`, sql],
-      [`${prepared.unit}/rollback/01-ddl-tablas/01-t.rollback.sql`, "DROP TABLE t;"],
+      [`${unitOf(prepared)}/rollback/00-ROLLBACK.sql`, "DROP TABLE t;"],
+      [`${unitOf(prepared)}/01-ddl-tablas/01-t.sql`, sql],
+      [`${unitOf(prepared)}/rollback/01-ddl-tablas/01-t.rollback.sql`, "DROP TABLE t;"],
     ]);
 
   it("un prepare repetido recupera su carpeta; validate y apply consumen la marca", async () => {
@@ -772,10 +805,10 @@ describe("export-scripts · reserva de carpeta desde prepare", () => {
     const old = "/cwd/docs/scripts/002-export-scripts-2026-07-01";
     fs.file(`${old}/01-ddl-tablas/01-vieja.sql`, "CREATE TABLE vieja (id int);");
     const prepared = await prepare(fs, "scripts", { from: "bundles", date: DATE });
-    const marker = `/cwd/${prepared.unit}/.aw-reservation`;
+    const marker = `/cwd/${prepared.reservation}/.aw-reservation`;
     expect(await fs.exists(marker)).toBe(true);
     const repeated = await prepare(fs, "scripts", { from: "bundles", date: DATE });
-    expect(repeated.unit).toBe(prepared.unit);
+    expect(repeated.reservation).toBe(prepared.reservation);
     const raw = answer(prepared, files(prepared));
     const replay = await restage(fs, "scripts", raw);
     expect(replay.request.input_digest).toBe(prepared.request.input_digest);
@@ -786,7 +819,7 @@ describe("export-scripts · reserva de carpeta desde prepare", () => {
     });
     if (!applied.ok) throw new Error(applied.failure.message);
     expect(await fs.exists(marker)).toBe(false);
-    expect(applied.value.written).toContain(`${prepared.unit}/bundle.json`);
+    expect(applied.value.written).toContain(`${unitOf(prepared)}/bundle.json`);
   });
 
   it("si apply falla a mitad, el marcador de la carpeta queda para reintentar", async () => {
@@ -805,8 +838,8 @@ describe("export-scripts · reserva de carpeta desde prepare", () => {
     });
     if (applied.ok) throw new Error("expected publish failure");
     expect(applied.failure.code).toBe("PUBLISH_FAILED");
-    expect(await fs.exists(`/cwd/${prepared.unit}/.aw-reservation`)).toBe(true);
-    expect(await fs.exists(`/cwd/${prepared.unit}/README.md`)).toBe(false);
+    expect(await fs.exists(`/cwd/${prepared.reservation}/.aw-reservation`)).toBe(true);
+    expect(await fs.exists(`/cwd/${unitOf(prepared)}/README.md`)).toBe(false);
   });
 
   it("reintenta una publicación escrita cuyo registro falló sin duplicar archivos", async () => {
@@ -822,7 +855,7 @@ describe("export-scripts · reserva de carpeta desde prepare", () => {
     await expect(applyExport(fs, env, paths(), { raw, prepared, approval })).rejects.toThrow(
       "ledger temporalmente inaccesible",
     );
-    expect(await fs.exists(`/cwd/${prepared.unit}/.aw-reservation`)).toBe(true);
+    expect(await fs.exists(`/cwd/${prepared.reservation}/.aw-reservation`)).toBe(true);
     fs.appendText = append;
     const retry = await applyExport(fs, env, paths(), {
       raw,
@@ -830,7 +863,7 @@ describe("export-scripts · reserva de carpeta desde prepare", () => {
       approval,
     });
     if (!retry.ok) throw new Error(retry.failure.message);
-    expect(await fs.exists(`/cwd/${prepared.unit}/.aw-reservation`)).toBe(false);
-    expect(retry.value.written).toContain(`${prepared.unit}/bundle.json`);
+    expect(await fs.exists(`/cwd/${prepared.reservation}/.aw-reservation`)).toBe(false);
+    expect(retry.value.written).toContain(`${unitOf(prepared)}/bundle.json`);
   });
 });

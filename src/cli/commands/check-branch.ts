@@ -42,7 +42,7 @@ export const checkBranchCommand: CliCommand = {
     // A notice, never a verdict: it does not touch match nor the exit code.
     return {
       ok: true,
-      data: { ...data, ...(await unsortedNotice(ctx.fs, ctx.paths)) },
+      data: { ...data, ...(await unsortedNotice(ctx.fs, ctx.paths, ctx.git)) },
       exitCode: exit,
     };
   },

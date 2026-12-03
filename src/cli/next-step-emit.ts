@@ -62,9 +62,7 @@ function positionals(argv: readonly string[]): string[] {
 function readsStdin(argv: readonly string[]): boolean {
   const [command, action] = positionals(argv);
   if (command === "flow") return action === "submit";
-  const staged =
-    command === "persist" || command === "hub-tidy" || command?.startsWith("export-") === true;
-  return staged && (action === "validate" || action === "apply");
+  return command?.startsWith("export-") === true && (action === "validate" || action === "apply");
 }
 
 type Target = (typeof ALL_COMMANDS)[number];

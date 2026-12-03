@@ -1,5 +1,14 @@
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
+import {
+  formatCorrelative,
+  leadingCorrelative,
+  maxCorrelative,
+  nextCorrelative,
+} from "../../domain/correlative.js";
+import { SCRIPTS_FOLDER } from "../../domain/docs-order.js";
 import type { FileSystemPort } from "../../ports/file-system.js";
+import type { PathsService } from "../paths-service.js";
+import { readReleasePasses } from "../release-pass-ledger.js";
 
 const MAX_ATTEMPTS = 50;
 
@@ -58,19 +67,65 @@ export async function publishNumbered(
   throw new Error(`no se pudo publicar un ${kind} nuevo en ${dir}: correlativos ocupados`);
 }
 
-/** Every `NNN-*` entry of a folder and the highest correlative among them. */
-export async function correlativesOf(
+export interface FolderNumbering {
+  /** Whether the folder exists. */
+  exists: boolean;
+  /** Every entry name of the folder, sorted. */
+  entries: string[];
+  /** Numbers held by bundles the release-pass ledger links, on disk or not. */
+  linked: string[];
+  /** The highest number taken, `null` when none is. */
+  highest: string | null;
+  next: string;
+}
+
+/**
+ * The next number of one folder of the hub, at any depth: the highest `NNN-`
+ * entry it holds, plus one. For `docs/scripts/` the bundles the release-pass
+ * ledger links count too, so a bundle that left its folder keeps its number.
+ *
+ * The one reading every numbered write shares, so a query and the write that
+ * follows it answer the same number for the same folder.
+ */
+export async function folderNumbering(
   fs: FileSystemPort,
-  dir: string,
-): Promise<{ exists: boolean; files: string[]; highest: number }> {
-  if (!(await fs.exists(dir))) return { exists: false, files: [], highest: 0 };
-  const files: string[] = [];
-  let highest = 0;
-  for (const entry of await fs.list(dir)) {
-    const match = /^(\d{3,})-/.exec(entry.name);
-    if (!match?.[1]) continue;
-    files.push(entry.name);
-    highest = Math.max(highest, Number(match[1]));
+  paths: PathsService,
+  directory: string,
+): Promise<FolderNumbering> {
+  const root = paths.hubDir();
+  const target = isAbsolute(directory) ? directory : join(root, directory);
+  const exists = await fs.exists(target);
+  const entries = exists
+    ? (await fs.list(target)).map((entry) => entry.name).sort((a, b) => a.localeCompare(b))
+    : [];
+  const linked =
+    slashes(relative(root, target)) === SCRIPTS_FOLDER ? await linkedBundles(fs, paths) : [];
+  const taken = entries.map(leadingCorrelative).filter((n): n is string => n !== null);
+  const highest = maxCorrelative([...taken, ...linked]);
+  return {
+    exists,
+    entries,
+    linked,
+    highest,
+    next: highest === null ? formatCorrelative(1) : nextCorrelative(highest),
+  };
+}
+
+/** Numbers of the bundles the release-pass ledger links under `docs/scripts/`. */
+async function linkedBundles(fs: FileSystemPort, paths: PathsService): Promise<string[]> {
+  const numbers: string[] = [];
+  for (const event of (await readReleasePasses(fs, paths)).events) {
+    if (event.event !== "linked") continue;
+    const artifact = slashes(event.artifact);
+    if (!artifact.startsWith(`${SCRIPTS_FOLDER}/`)) continue;
+    const number = leadingCorrelative(
+      artifact.slice(SCRIPTS_FOLDER.length + 1).split("/")[0] ?? "",
+    );
+    if (number !== null) numbers.push(number);
   }
-  return { exists: true, files: files.sort(), highest };
+  return numbers;
+}
+
+function slashes(path: string): string {
+  return path.split("\\").join("/");
 }

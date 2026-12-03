@@ -1,5 +1,5 @@
-// La frontera del commit del hub: acepta las formas ordenadas de docs/, exige
-// número a lo nuevo, manda el SQL nuevo a pendientes y acepta retirar lo que el
+// La frontera del commit del hub: acepta lo nuevo en cualquier carpeta de docs/,
+// con o sin número, rechaza lo nuevo fuera de docs/ y acepta retirar lo que el
 // orden desplaza, nunca una spec, un plan ni un archivo propio del hub.
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -68,22 +68,21 @@ describe("frontera del commit del hub", () => {
     expect(accepted(...paths).paths).toHaveLength(paths.length);
   });
 
-  it("rechaza un documento nuevo sin número nombrando la forma esperada", () => {
-    write("docs/reports/notas-sueltas.md");
-    expect(refusal("docs/reports/notas-sueltas.md")).toContain(
-      "docs/reports/NNN-report-<slug>.md o la carpeta docs/reports/NNN-report-<slug>/",
-    );
-    write("docs/manuals/guia.md");
-    expect(refusal("docs/manuals/guia.md")).toContain("docs/manuals/NNN-manual-<slug>.md");
-    write("docs/plans/plan-suelto.md");
-    expect(refusal("docs/plans/plan-suelto.md")).toContain("docs/plans/NNN-plan-<slug>.md");
+  it("acepta un documento nuevo en cualquier carpeta de docs/, con o sin número", () => {
+    const paths = [
+      "docs/insumos/acta.md",
+      "docs/insumos/capturas/pantalla.png",
+      "docs/bitacora/001-inicio.md",
+      "docs/reports/notas-sueltas.md",
+      "docs/scripts/nuevo.sql",
+    ];
+    for (const path of paths) write(path);
+    expect(accepted(...paths).paths).toHaveLength(paths.length);
   });
 
-  it("rechaza un SQL nuevo en la raíz de docs/scripts/ y nombra pendientes", () => {
-    write("docs/scripts/nuevo.sql", "SELECT 2;\n");
-    expect(refusal("docs/scripts/nuevo.sql")).toContain(
-      "docs/scripts/pendientes/<trabajo>/<archivo>.sql",
-    );
+  it("rechaza lo nuevo fuera de docs/", () => {
+    write("insumos/acta.md");
+    expect(refusal("insumos/acta.md")).toContain("fuera de docs/");
   });
 
   it("acepta editar un documento ya versionado sin número, el SQL legado y el README del hub", () => {
@@ -115,16 +114,12 @@ describe("frontera del commit del hub", () => {
     accepted("docs/specs/notas.md", "docs/research/002-research-notas.md");
   });
 
-  it("con el canon reubicado y una carpeta libre, lo nuevo se juzga donde el hub lo tiene", () => {
-    write(
-      ".workflow/skills.toml",
-      '[docs]\nmanuals = "docs/guias"\nlibres = ["docs/notas-libres"]\n',
-    );
-    write("docs/guias/001-manual-uso.md");
-    write("docs/notas-libres/cualquiera.md");
-    accepted("docs/guias/001-manual-uso.md", "docs/notas-libres/cualquiera.md");
+  it("una tabla [docs] vieja se ignora: no cambia lo que se acepta", () => {
+    write(".workflow/skills.toml", '[docs]\nmanuals = "knowledge/guias"\nlibres = ["docs/x"]\n');
     write("docs/guias/suelto.md");
-    expect(refusal("docs/guias/suelto.md")).toContain("docs/guias/NNN-manual-<slug>.md");
+    accepted("docs/guias/suelto.md");
+    write("knowledge/guias/001-manual-uso.md");
+    expect(refusal("knowledge/guias/001-manual-uso.md")).toContain("fuera de docs/");
   });
 
   it("el registro de publicaciones viaja con el acto; ningún otro archivo de .workflow", () => {

@@ -1,7 +1,7 @@
 import { join } from "node:path";
+import { DEFAULT_CORE_DOCS_CANON } from "../../domain/docs-canon.js";
 import { withSpecBaseline } from "../../domain/lineage.js";
 import type { FileSystemPort } from "../../ports/file-system.js";
-import { resolveCoreDocsCanon } from "../docs-canon-service.js";
 import { parseMdSectionBilingual, scanMarkdown } from "../markdown.js";
 import { readHubBlock } from "../parsers/hub-block.js";
 import { type PlanStateValue, parsePlanStatus } from "../parsers/plan-status.js";
@@ -76,12 +76,11 @@ interface Located {
 }
 
 async function locate(fs: FileSystemPort, paths: PathsService): Promise<DocFlowResult<Located>> {
-  const canon = await resolveCoreDocsCanon(fs, paths);
-  if (!canon.ok) {
-    return refuse("DOC_FLOW_CANON_INVALID", canon.error, "corregí [docs] y volvé a intentar");
-  }
   const root = await resolveHubRootFrom(fs, paths);
-  return { ok: true, value: { root, specDir: canon.canon.spec, planDir: canon.canon.plan } };
+  return {
+    ok: true,
+    value: { root, specDir: DEFAULT_CORE_DOCS_CANON.spec, planDir: DEFAULT_CORE_DOCS_CANON.plan },
+  };
 }
 
 /**

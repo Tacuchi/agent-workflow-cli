@@ -1,4 +1,4 @@
-import { isAbsolute, join, relative } from "node:path";
+import { relative } from "node:path";
 import {
   isHarnessId,
   runHarness,
@@ -6,7 +6,8 @@ import {
   runNextNumber,
   runProfiles,
 } from "../../application/dev-only-services.js";
-import { correlativesOf } from "../../application/doc-flow/numbering.js";
+import { folderNumbering } from "../../application/doc-flow/numbering.js";
+import { isNumbered } from "../../domain/docs-order.js";
 import { HARNESSES } from "../../domain/harnesses.js";
 import type { CommandResult } from "../../domain/types.js";
 import { readRequiredStdin } from "../context-id.js";
@@ -91,7 +92,7 @@ export const nextNumberCommand: CliCommand = {
   flags: { known: ["publish", "dry-run"] },
   help: {
     purpose:
-      "Number a new document from the folder itself: compute the next NNN, or publish the document read from stdin by exclusive creation; to publish conversation work use aw persist.",
+      "Number a new document from the folder itself: compute the next NNN, or publish the document read from stdin by exclusive creation.",
     args: "<dir>",
     flags: {
       publish: {
@@ -103,7 +104,8 @@ export const nextNumberCommand: CliCommand = {
     },
     output: "{published_path, directory, exists, current_max, next, files[]}.",
     notes: [
-      "Without --publish it is a pure query. The folder is the only record of what is taken: no ledger and no reservation. --publish needs an agent-workflow hub (.workflow/agent-workflow.json) and the final content on stdin; zero bytes are refused.",
+      "The number is the highest NNN- entry of the folder named, plus one; any folder of the hub, nested or not, is numbered by its own entries. For docs/scripts the bundles linked in the release-pass ledger (release-passes.jsonl) count too. The query and --publish read exactly that, so both answer the same number for the same folder.",
+      "Without --publish it is a pure query. --publish needs an agent-workflow hub (.workflow/agent-workflow.json) and the final content on stdin; zero bytes are refused.",
     ],
   },
   async execute(args: ParsedArgs, ctx: CliContext): Promise<CommandResult> {
@@ -116,15 +118,13 @@ export const nextNumberCommand: CliCommand = {
       return fail("INVALID_INPUT", message, { error: message });
     }
     const root = ctx.paths.hubDir();
-    const absolute = isAbsolute(dir) ? dir : join(root, dir);
-    const read = await correlativesOf(ctx.fs, absolute);
-    const next = String(read.highest + 1).padStart(3, "0");
+    const read = await folderNumbering(ctx.fs, ctx.paths, dir);
     const base = {
       directory: dir,
       exists: read.exists,
-      current_max: read.highest === 0 ? null : String(read.highest).padStart(3, "0"),
-      next,
-      files: read.files,
+      current_max: read.highest,
+      next: read.next,
+      files: read.entries.filter(isNumbered),
     };
     if (publish === undefined || args.flags.has("--dry-run")) {
       return { ok: true, data: { published_path: null, ...base }, exitCode: 0 };

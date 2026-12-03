@@ -6,17 +6,17 @@ allowed-tools: ["Bash", "Read"]
 
 ## Run
 
-1. `aw export-scripts prepare --format human` (+ the flags above) → origin, material, destination, `input_digest`.
-2. Answer with one JSON — `aw export-scripts --help` publishes the envelope. Copy `scope` **verbatim**, including `scope.seal`; 3 and 4 never repeat flags. The approved `NNN` is immutable.
-3. Write JSON with the file tool; `aw export-scripts validate --format human < <file>` → preview + digest; confirm scope.
-4. `aw export-scripts apply --approval <digest> < <file>`. Rejected? Fix and revalidate.
+1. `aw export-scripts prepare --format human` (+ flags) → origin, material, destination, `input_digest`.
+2. Answer with one JSON — `aw export-scripts --help` publishes the envelope. `slug` goes at the root; copy `scope` **verbatim**, including `scope.seal`; 3 and 4 never repeat flags. The approved `NNN` is immutable.
+3. Write it with the file tool; `aw export-scripts validate --format human < <file>` → preview + digest; confirm scope.
+4. `aw export-scripts apply --approval <digest> < <file>`. Rejected? Fix, revalidate.
 
 ## What it produces
 
-- Bundle: README; forwards `01-ddl-tablas/`…`05-grants/NN-<nombre>.sql`; reverses in `rollback/<categoría>/`, global in `rollback/00-global/00-ROLLBACK.sql`.
-- `archivo/`: consumed drafts and unregistered superseded bundles, moved in the same act; never applied nor cited.
-- Nothing here executes DML/DDL: applying the bundle is a handoff to an authorized operator.
-- Never write into `docs/` with a file tool: one pass, all or nothing.
+- `docs/scripts/NNN-<slug>/`: README; forwards `NN-<categoría>/NN-<nombre>.sql`, folders from `01` in order of application; mirror `rollback/NN-<categoría>/` + `rollback/00-ROLLBACK.sql`.
+- What it consumed leaves `pendientes/`, recorded in `bundle.json`.
+- Bundle fixed in place, not yet `applied`: `aw export-scripts check <bundle>`. Applied: new bundle.
+- Nothing executes DML/DDL. Never write into `docs/` with a file tool.
 
 ## Net final state
 

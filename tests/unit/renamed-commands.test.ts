@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentWorkflowMarkerContent } from "../../src/runtime/agent-workflow-marker.js";
 
 /**
- * The names 29.0.0 retired answer RENAMED through the real binary, with their
+ * The retired names answer RENAMED through the real binary, with their
  * replacement, without a single write — in a hub and outside one (plan 086, F1).
  *
  * Run after `npm run build`: the guard lives in the entry an agent calls.
@@ -26,6 +26,11 @@ const RETIRED: { argv: string[]; replacement: string }[] = [
   { argv: ["status", "--workspace", "."], replacement: "--hub" },
   { argv: ["hub-init", "--proyecto", "x"], replacement: "--nombre" },
   { argv: ["workspace-init", "--help"], replacement: "hub-init" },
+  { argv: ["persist", "prepare"], replacement: "next-number <carpeta> --publish" },
+  {
+    argv: ["persist", "apply", "--approval", "abc"],
+    replacement: "next-number <carpeta> --publish",
+  },
 ];
 
 let root: string;

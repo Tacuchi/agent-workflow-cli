@@ -31,12 +31,12 @@
  */
 
 import { join } from "node:path";
+import { DEFAULT_CORE_DOCS_CANON } from "../domain/docs-canon.js";
 import { type SpecBaseline, formatSpecBaseline, withSpecBaseline } from "../domain/lineage.js";
 import { type LocalProposal, baseDigest, sealProposal } from "../domain/proposal.js";
 import { checkSafeRelativePath } from "../domain/safe-path.js";
 import type { EnvPort } from "../ports/env.js";
 import type { FileSystemPort } from "../ports/file-system.js";
-import { resolveCoreDocsCanon } from "./docs-canon-service.js";
 import { applyLocalProposal } from "./local-proposal.js";
 import { functionalSpecDigest, unclosedSpecFence } from "./parsers/spec-functional.js";
 import {
@@ -144,15 +144,7 @@ export async function prepareReseal(
   target: string,
 ): Promise<ResealPreparation> {
   const root = await resolveHubRoot(fs, env, paths);
-  const canon = await resolveCoreDocsCanon(fs, paths);
-  if (!canon.ok) {
-    return fail(
-      "RESEAL_DOCS_CANON_INVALID",
-      `no se puede ubicar el plan: ${canon.error}`,
-      "corregí [docs] para conservar el layout canónico y volvé a preparar el re-sello",
-    );
-  }
-  const located = await locatePlan(fs, root, canon.canon.plan, target);
+  const located = await locatePlan(fs, root, DEFAULT_CORE_DOCS_CANON.plan, target);
   if ("failure" in located) return located as Failed;
   const planPath = located.path;
 
@@ -163,11 +155,11 @@ export async function prepareReseal(
     return fail(
       "RESEAL_PLAN_ABSENT",
       `'${planPath}' no se puede leer: no hay plan al que re-sellarle el baseline`,
-      `verificá la ruta del plan bajo '${canon.canon.plan}/' y volvé a preparar el re-sello`,
+      `verificá la ruta del plan bajo '${DEFAULT_CORE_DOCS_CANON.plan}/' y volvé a preparar el re-sello`,
     );
   }
 
-  const declared = sealableSpec(planPath, planText, canon.canon.spec);
+  const declared = sealableSpec(planPath, planText, DEFAULT_CORE_DOCS_CANON.spec);
   if ("failure" in declared) return declared;
   const derived = declared.path;
 
@@ -176,7 +168,7 @@ export async function prepareReseal(
     return fail(
       "RESEAL_SPEC_ABSENT",
       `'${derived}' no está en el hub: no hay contrato vigente contra el que sellar`,
-      `restaurá la spec en '${canon.canon.spec}/' o corregí el '> Derived from …' del plan`,
+      `restaurá la spec en '${DEFAULT_CORE_DOCS_CANON.spec}/' o corregí el '> Derived from …' del plan`,
     );
   }
   let specText: string;
@@ -208,7 +200,7 @@ export async function prepareReseal(
     number: declared.number,
     digest: functionalSpecDigest(specText),
   };
-  const seal = parsePlanBaselineSeal(planText, canon.canon.spec);
+  const seal = parsePlanBaselineSeal(planText, DEFAULT_CORE_DOCS_CANON.spec);
   const preview: ResealPreview = {
     plan: planPath,
     spec: derived,

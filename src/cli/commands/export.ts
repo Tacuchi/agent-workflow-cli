@@ -1,4 +1,5 @@
 import {
+  type BundleCheck,
   type EnvironmentFilter,
   type ExportApplied,
   type ExportBase,
@@ -8,6 +9,7 @@ import {
   type ExportSelection,
   type ExportValidation,
   applyExport,
+  checkBundle,
   conflictingScopeFlags,
   prepareExport,
   readExportScope,
@@ -29,7 +31,8 @@ type ExportData =
   | ({
       stage: "apply";
       next_commit?: string;
-    } & ExportApplied);
+    } & ExportApplied)
+  | ({ stage: "check"; action?: string } & BundleCheck);
 
 const PURPOSES: Record<ExportCategory, string> = {
   diagrams:
@@ -38,7 +41,7 @@ const PURPOSES: Record<ExportCategory, string> = {
     "Export manuals to docs/manuals or [docs] manuals: an INDEX.md alone (complement), flat <slug>.md files or a numbered dossier.",
   reports: "Export one bounded report to docs/reports.",
   scripts:
-    "Consolidate SQL into a docs/scripts bundle: five forward categories plus rollbacks under rollback/; it NEVER executes SQL.",
+    "Consolidate SQL into a docs/scripts bundle NNN-<slug>: category folders numbered in the order of application, mirrored under rollback/; check revalidates a published bundle. It NEVER executes SQL.",
 };
 
 /**
@@ -64,7 +67,7 @@ const ENVELOPE_NOTES = [
 
 /** export-scripts only: the bundle manifest is the CLI's, never an artifact. */
 const SCRIPTS_ENVELOPE_NOTE =
-  "scripts: decisions {supersedes: [names], requires: [names]}. The CLI generates bundle.json from those names and every source file, and includes it in the preview and the approval; never send it in artifacts.";
+  "scripts: slug (top level, [a-z0-9-], describes the bundle; every artifact path is inside docs/scripts/<next>-<slug>/) and decisions {supersedes: [names], requires: [names]}. The CLI generates bundle.json from those names, every source file and every bundle file, and includes it in the preview and the approval; never send it in artifacts.";
 
 /**
  * The four exports are the same command with a different policy: same stages,
@@ -88,6 +91,7 @@ function exportFlags(category: ExportCategory): CommandFlags {
       },
       prepare: { known: [] },
       validate: { known: [] },
+      ...(category === "scripts" ? { check: { known: [] } } : {}),
     },
   };
 }
@@ -101,7 +105,7 @@ function exportHelp(category: ExportCategory): CommandHelp {
       source: { value: "<alias>", effect: "Only the material of this source." },
       date: {
         value: "<YYYY-MM-DD>",
-        effect: "Day that names the published unit; defaults to today.",
+        effect: "Day recorded in the bundle; defaults to today.",
       },
       ...(category === "scripts"
         ? {
@@ -127,7 +131,8 @@ function exportHelp(category: ExportCategory): CommandHelp {
       "Stages: prepare returns the request; the agent answers it; validate checks the answer and returns the approval digest; apply publishes with that digest. Each stage rebuilds the request from the hub, so material that moved meanwhile makes the answer stale. It writes ONLY to its own folder.",
       ...(category === "scripts"
         ? [
-            "Publishing moves what the bundle consumed into <bundle>/archivo/ in the same act — the drafts, keeping their work folder, the legacy loose SQL and each superseded bundle no pass of the release book registers — or moves nothing. archivo/ is never forward, rollback nor material.",
+            "Publishing deletes what the bundle consumed — the drafts of docs/scripts/pendientes/ and the legacy loose SQL — in the same act, or deletes nothing; bundle.json records each one with its digest. A superseded bundle stays where it is.",
+            "A published bundle no pass of the release book records as applied is corrected in place: edit its files and run check. Once applied somewhere, the correction goes in a new bundle.",
           ]
         : []),
     ],
@@ -142,7 +147,7 @@ function exportHelp(category: ExportCategory): CommandHelp {
         purpose:
           "Check the answer envelope from stdin and return its preview and approval digest; writes nothing.",
         output:
-          '{stage: "validate", preview {category, destination, files[] ({path, bytes}), overwrites, replacements?, mode?, moves[]? ({from, to, kind: draft|legacy-sql|bundle, registered?})}, approval_digest}.',
+          '{stage: "validate", preview {category, destination, files[] ({path, bytes}), overwrites, replacements?, mode?, removes[]? ({path, kind: draft|legacy-sql})}, approval_digest}.',
         notes: envelope,
       },
       apply: {
@@ -158,9 +163,20 @@ function exportHelp(category: ExportCategory): CommandHelp {
             : {}),
         },
         output:
-          '{stage: "apply", category, written[], moved[]? ({from, to}), next_commit (the hub commit of what was written and archived)}.',
+          '{stage: "apply", category, written[], removed[]?, next_commit (the hub commit of what was written and deleted)}.',
         notes: ["The same envelope validate accepted goes on stdin again."],
       },
+      ...(category === "scripts"
+        ? {
+            check: {
+              purpose:
+                "Revalidate a published bundle on disk, current or 34.0.1 layout, and rewrite its bundle.json with the digests of its files when no pass of the release book records it as applied; creates, moves and archives nothing else.",
+              args: "<bundle>",
+              output:
+                '{stage: "check", bundle, generation (current|legacy), problems[], applied_in[], book_unreadable, manifest (updated|current|kept), action?}. Broken shape exits 1 and writes nothing; applied, or an unreadable book, names it and suggests a new bundle without writing.',
+            },
+          }
+        : {}),
     },
   };
 }
@@ -183,12 +199,9 @@ function exportCommand(category: ExportCategory): CliCommand<ExportData> {
 
     async execute(args: ParsedArgs, ctx: CliContext): Promise<CommandResult<ExportData>> {
       const stage = args.rest[0];
+      if (stage === "check") return await runCheck(category, args, ctx);
       if (stage !== "prepare" && stage !== "validate" && stage !== "apply") {
-        return failSemantic({
-          code: "ARGS_INVALID",
-          message: `uso: aw export-${category} prepare | validate | apply --approval <digest>`,
-          ...usageAction(category),
-        });
+        return unknownStage(category);
       }
 
       // stdin FIRST on the later stages: the answer carries the scope its
@@ -218,6 +231,7 @@ function exportCommand(category: ExportCategory): CliCommand<ExportData> {
       if (data.stage === "validate") {
         return renderValidatedExport(category, data);
       }
+      if (data.stage === "check") return renderCheck(data);
       const lines = [
         `export-${category} · publicados ${data.written.length} archivo(s):`,
         ...data.written.map((w) => `  ${w}`),
@@ -226,6 +240,15 @@ function exportCommand(category: ExportCategory): CliCommand<ExportData> {
       return `${lines.join("\n")}\n`;
     },
   };
+}
+
+function unknownStage(category: ExportCategory): CommandResult<ExportData> {
+  const check = category === "scripts" ? " | check <bundle>" : "";
+  return failSemantic({
+    code: "ARGS_INVALID",
+    message: `uso: aw export-${category} prepare | validate | apply --approval <digest>${check}`,
+    ...usageAction(category),
+  });
 }
 
 /**
@@ -250,7 +273,7 @@ function renderPrepare(
     exclude_unmatched?: string[];
     environment?: EnvironmentFilter | null;
     bundle_warnings?: Array<{ code: string; bundle: string; detail: string }>;
-    archive_moves?: Array<{ from: string; to: string }>;
+    consumed?: Array<{ path: string }>;
   };
   const lines = [
     `export-${category} · prepare (${request.metrics.request_bytes} B)`,
@@ -268,7 +291,7 @@ function renderPrepare(
     ...(inventory.bundle_warnings ?? []).map(
       (warning) => `  ${warning.code} ${warning.bundle}: ${warning.detail}`,
     ),
-    ...(inventory.archive_moves ?? []).map((move) => `  Archiva    ${move.from} → ${move.to}`),
+    ...(inventory.consumed ?? []).map((file) => `  Consume    ${file.path} (se borra al publicar)`),
   ];
   if (context.detail) lines.push("", request.contract);
   return `${lines.join("\n")}\n`;
@@ -361,9 +384,9 @@ async function runApply(
     allowOverwrite: args.flags.has("--overwrite"),
   });
   if (!result.ok) return failSemantic(result.failure);
-  // The bundle travels in the hub's commit with every move of the act: the
-  // destination, and the origin when git was tracking it.
-  const paths = (await hubCommitPaths(ctx, result.value.written, result.value.moved ?? []))
+  // The bundle travels in the hub's commit with every deletion of the act,
+  // when git was tracking the deleted file.
+  const paths = (await hubCommitPaths(ctx, result.value.written, [], result.value.removed ?? []))
     .map((path) => `--path ${path}`)
     .join(" ");
   return {
@@ -408,9 +431,8 @@ function renderValidatedExport(
     `  Destino    ${data.preview.destination}`,
   ];
   for (const file of data.preview.files) lines.push(`    ${file.path} (${file.bytes} B)`);
-  for (const move of data.preview.moves ?? []) {
-    const note = move.kind === "bundle" ? " — superado, sin registro en el libro de pases" : "";
-    lines.push(`  Archiva    ${move.from} → ${move.to}${note}`);
+  for (const file of data.preview.removes ?? []) {
+    lines.push(`  Borra      ${file.path} — consumido, queda en bundle.json con su digest`);
   }
   for (const path of data.preview.replacements ??
     (data.preview.overwrites === null ? [] : [data.preview.overwrites])) {
@@ -418,4 +440,71 @@ function renderValidatedExport(
   }
   lines.push(`  Aprobación aw export-${category} apply --approval ${data.approval_digest}`, "");
   return lines.join("\n");
+}
+
+/**
+ * `check <bundle>`: a published bundle revalidated where it lies. A broken
+ * shape is the one outcome that fails; an applied bundle, or a book that cannot
+ * say, is answered with where the correction goes instead.
+ */
+async function runCheck(
+  category: ExportCategory,
+  args: ParsedArgs,
+  ctx: CliContext,
+): Promise<CommandResult<ExportData>> {
+  if (category !== "scripts") return unknownStage(category);
+  const ref = args.rest[1];
+  if (ref === undefined || args.rest.length > 2) {
+    return failSemantic({
+      code: "ARGS_INVALID",
+      message: "check recibe un bundle: su número o su ruta",
+      ...usageAction("scripts", "check"),
+    });
+  }
+  const result = await checkBundle(ctx.fs, ctx.paths, ref);
+  if (!result.ok) return failSemantic(result.failure);
+  const check = result.value;
+  const action = checkAction(check);
+  const data: ExportData = { stage: "check", ...check, ...(action === null ? {} : { action }) };
+  if (check.problems.length === 0) return { ok: true, data, exitCode: 0 };
+  return {
+    ok: false,
+    error: {
+      code: "EXPORT_BUNDLE_SHAPE_INVALID",
+      message: `${check.bundle} no tiene la forma de un bundle: ${check.problems.join("; ")}`,
+    },
+    data,
+    exitCode: 1,
+  };
+}
+
+/** Where the person goes from what `check` found; null when the bundle is in order. */
+function checkAction(check: BundleCheck): string | null {
+  if (check.book_unreadable) {
+    return `el libro de pases tiene líneas ilegibles y ${check.bundle} cuenta como aplicado, así que bundle.json no se reescribe: publicá la corrección en un bundle nuevo con aw export-scripts prepare, o arreglá el libro y volvé a correr check`;
+  }
+  if (check.applied_in.length > 0) {
+    return `${check.bundle} consta aplicado en ${check.applied_in.join(", ")}: lo que corrió ahí es lo que el bundle decía entonces; publicá la corrección en un bundle nuevo con aw export-scripts prepare`;
+  }
+  if (check.problems.length > 0) {
+    return `corregí esos archivos en su sitio y volvé a correr aw export-scripts check ${check.bundle}`;
+  }
+  return null;
+}
+
+function renderCheck(data: Extract<ExportData, { stage: "check" }>): string {
+  const manifest = {
+    updated: "actualizado con los digests de sus archivos",
+    current: "ya refleja sus archivos",
+    kept: "sin cambios",
+  }[data.manifest];
+  const lines = [
+    `export-scripts · check ${data.bundle} (forma ${data.generation === "legacy" ? "34.0.1" : "actual"})`,
+    ...data.problems.map((problem) => `  Problema   ${problem}`),
+    ...(data.applied_in.length === 0 ? [] : [`  Aplicado   ${data.applied_in.join(", ")}`]),
+    ...(data.book_unreadable ? ["  Libro      con líneas ilegibles: cuenta como aplicado"] : []),
+    `  bundle.json ${manifest}`,
+    ...(data.action === undefined ? [] : [`  Siguiente  ${data.action}`]),
+  ];
+  return `${lines.join("\n")}\n`;
 }

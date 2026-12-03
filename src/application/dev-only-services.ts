@@ -3,10 +3,8 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import {
   compareCorrelatives,
-  formatCorrelative,
   isCorrelative,
   leadingCorrelative,
-  maxCorrelative,
   nextCorrelative,
   sameCorrelative,
 } from "../domain/correlative.js";
@@ -23,12 +21,10 @@ import {
 } from "../domain/resource-policy.js";
 import type { EnvPort } from "../ports/env.js";
 import type { FileSystemPort } from "../ports/file-system.js";
-import { stampDocumentTitle } from "./doc-flow/numbering.js";
+import { folderNumbering, stampDocumentTitle } from "./doc-flow/numbering.js";
 import { withCwdLock } from "./lock-service.js";
 import { parseMdSection, parseMdValue } from "./markdown.js";
 import type { PathsService } from "./paths-service.js";
-import { publicationsLedgerFile, publishedCorrelatives } from "./publications-ledger.js";
-import { readReleasePasses } from "./release-pass-ledger.js";
 
 // ─── harness ────────────────────────────────────────────────────────────────
 
@@ -436,7 +432,6 @@ async function mintUnderLock(
   let state = await scan(fs, target, false, paths);
   if (minimum !== undefined && compareCorrelatives(state.next, minimum) < 0)
     state = { ...state, next: minimum };
-  const published = await publishedNumbers(fs, paths, target);
   if (mint.kind === "publish") {
     const matched = await matchingPublication(fs, target, state.files, mint.name, mint.bytes);
     if (matched !== null) {
@@ -453,7 +448,7 @@ async function mintUnderLock(
     const reused = await reuseReservation(fs, target, mint, state);
     if (reused !== null) return reused;
   }
-  return mintAvailableNumber(fs, target, mint, state, published);
+  return mintAvailableNumber(fs, target, mint, state);
 }
 
 async function mintAvailableNumber(
@@ -461,13 +456,11 @@ async function mintAvailableNumber(
   target: string,
   mint: Mint,
   state: NextNumberOutput,
-  published: Set<string>,
 ): Promise<NextNumberOutput> {
-  // `max + 1` and a forward probe: a number another flow took in between, or one
-  // the publications ledger remembers, is skipped.
+  // `max + 1` and a forward probe: a number another flow took in between is skipped.
   let nnn = state.next;
   for (let probe = 0; probe < MAX_CLAIM_PROBES; probe++, nnn = nextCorrelative(nnn)) {
-    const taken = published.has(nnn) ? null : await attemptAt(fs, target, mint, state, nnn);
+    const taken = await attemptAt(fs, target, mint, state, nnn);
     if (taken !== null) return taken;
   }
   throw new Error(
@@ -656,54 +649,21 @@ async function scan(
     await fs.mkdirp(target);
     created = true;
   }
-  const files: string[] = [];
-  const correlatives: string[] = [];
-  if (exists) {
-    const entries = await fs.list(target);
-    const sortedEntries = [...entries].sort((a, b) => a.name.localeCompare(b.name));
-    for (const entry of sortedEntries) {
-      files.push(entry.name);
-      const correlative = leadingCorrelative(entry.name);
-      if (correlative !== null) correlatives.push(correlative);
-    }
-  }
-  const published = await publishedNumbers(fs, paths, target);
-  const maximum = maxCorrelative([...correlatives, ...published]);
+  const numbering = await folderNumbering(fs, paths, target);
   // `current_max` is a legacy JSON number kept for callers that display it.
   // All minting itself uses `next`, which remains lossless for any digit width.
-  const currentMax = maximum === null ? 0 : Number.parseInt(maximum, 10);
   return {
     directory: normalize(target),
     exists,
     created,
-    current_max: currentMax,
-    next: maximum === null ? formatCorrelative(1) : nextCorrelative(maximum),
-    files,
+    current_max: numbering.highest === null ? 0 : Number.parseInt(numbering.highest, 10),
+    next: numbering.next,
+    files: numbering.entries,
     claimed_path: null,
     claimed_owner: null,
     published_path: null,
     claim_reused: false,
   };
-}
-
-async function publishedNumbers(
-  fs: FileSystemPort,
-  paths: PathsService,
-  target: string,
-): Promise<Set<string>> {
-  const relative = target.startsWith(`${paths.hubDir()}/`)
-    ? target.slice(paths.hubDir().length + 1).replace(/\\/g, "/")
-    : target.replace(/\\/g, "/");
-  const numbers = await publishedCorrelatives(fs, publicationsLedgerFile(paths), relative);
-  const passes = await readReleasePasses(fs, paths);
-  for (const event of passes.events) {
-    if (event.event !== "linked") continue;
-    const artifact = event.artifact.replace(/\\/g, "/");
-    if (!artifact.startsWith(`${relative}/`)) continue;
-    const number = leadingCorrelative(artifact.slice(relative.length + 1).split("/")[0] ?? "");
-    if (number !== null) numbers.add(number);
-  }
-  return numbers;
 }
 
 function hasCorrelative(name: string, wanted: string): boolean {

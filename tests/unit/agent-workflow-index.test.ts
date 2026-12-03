@@ -173,16 +173,16 @@ describe("buildAgentWorkflowIndex — the spec→plan relation drives what is un
     expect(out.specs[0]).toMatchObject({ superseded_by: "docs/specs/055-spec-nueva.md" });
     expect(out.plans[0]?.baseline.status).toBe("aligned");
   });
-  it("does not fall back to literal docs paths when [docs] is invalid", async () => {
+  it("ignores an old [docs] table and names the file that still declares it", async () => {
     const fs = hub();
     fs.file("/cwd/.workflow/skills.toml", '[docs]\nplan = "knowledge/plans"\n');
     fs.file("/cwd/docs/specs/001-spec-a.md", READY);
     fs.file("/cwd/docs/plans/001-plan-a.md", "# Plan\n\n## Tasks\n- [ ] T1\n");
 
     const out = await index(fs);
-    expect(out.docs_canon_error).toContain("todavía no admite un destino personalizado");
-    expect(out.specs).toEqual([]);
-    expect(out.plans).toEqual([]);
+    expect(out.docs_table_ignored).toEqual(["/cwd/.workflow/skills.toml"]);
+    expect(out.specs.map((spec) => spec.file)).toEqual(["docs/specs/001-spec-a.md"]);
+    expect(out.plans.map((plan) => plan.file)).toEqual(["docs/plans/001-plan-a.md"]);
   });
 
   it("drops a spec from the pipeline once a plan proves it derives from it", async () => {

@@ -15,7 +15,11 @@ export interface GraduatedBundle {
   /** Legacy per-session bundles carry the origin session; export-scripts bundles don't. */
   session_code: string | null;
   slug: string;
-  /** `export` = modern NNN-export-scripts-YYYY-MM-DD · `legacy` = old NNN-sessionNNN-slug. */
+  /**
+   * `named` = NNN-<slug>, how export-scripts names a bundle now · `export` =
+   * NNN-export-scripts-YYYY-MM-DD, how it named one until 34.0.1 · `legacy` =
+   * old NNN-sessionNNN-slug.
+   */
   kind: "export" | "legacy" | "named";
   path: string;
   forward_count: number;
@@ -35,10 +39,13 @@ export interface RegisteredOrigin {
   digest: string;
 }
 
-/** Where a bundle keeps what it consumed; never part of what it applies. */
-export const BUNDLE_ARCHIVE_DIR = "archivo";
+/**
+ * Where a bundle published up to 34.0.1 kept what it consumed; never part of
+ * what it applies. A bundle published now deletes what it consumes instead.
+ */
+const BUNDLE_ARCHIVE_DIR = "archivo";
 
-/** The files of a bundle with this extension, leaving out its `archivo/`. */
+/** The files of a bundle with this extension, leaving out the `archivo/` of an older one. */
 export async function bundleFiles(
   fs: FileSystemPort,
   bundlePath: string,
@@ -51,7 +58,7 @@ export async function bundleFiles(
   );
 }
 
-/** Modern export-scripts bundle naming (see exports/export-scripts SKILL). */
+/** How export-scripts named a bundle up to 34.0.1; it names one `NNN-<slug>` now. */
 const MODERN_BUNDLE_RE = new RegExp(
   `^(${CORRELATIVE_SOURCE})-(export-scripts-\\d{4}-\\d{2}-\\d{2})$`,
 );
@@ -246,9 +253,9 @@ export async function listPendingWork(
 }
 
 /**
- * What the bundles archived inside this one had registered: a superseded
- * bundle moved into `archivo/` stops being listed on its own, and without this
- * the SQL it had consolidated would read as unregistered and ship twice.
+ * What the bundles archived inside this one had registered: up to 34.0.1 a
+ * superseded bundle moved into `archivo/` stopped being listed on its own, and
+ * without this the SQL it had consolidated would read as unregistered and ship twice.
  */
 async function archivedRegistrations(
   fs: FileSystemPort,

@@ -21,7 +21,7 @@ afterEach(() => {
 });
 const cli = fileURLToPath(new URL("../../dist/cli/main.js", import.meta.url));
 
-it("persist apply desde el checkout resuelve el único hub incluso con marcador en HOME", () => {
+it("next-number --publish desde el checkout resuelve el único hub incluso con marcador en HOME", () => {
   root = mkdtempSync(join(tmpdir(), "aw-source-cwd-"));
   const home = join(root, "home");
   const hub = join(root, "hub");
@@ -58,27 +58,12 @@ it("persist apply desde el checkout resuelve el único hub incluso con marcador 
   expect(run(hub, ["status"]).status).toBe(0); // reads the hub without writing in source
   // A hub under the system temp folder is never registered implicitly (plan 088).
   expect(run(home, ["hubs", "scan", hub, "--apply"]).status).toBe(0);
-  const prepared = run(hub, ["persist", "prepare"]);
-  expect(prepared.status).toBe(0);
-  const request = prepared.body.request as { input_digest: string };
-  const answer = JSON.stringify({
-    version: 1,
-    operation: "persist",
-    input_digest: request.input_digest,
-    state: "proposed",
-    decisions: { category: "research", slug: "desde-fuente", mode: "new" },
-    artifacts: [
-      { path: "docs/research/001-research-desde-fuente.md", content: "# Prueba\n\nreal\n" },
-    ],
-  });
-  const validated = run(hub, ["persist", "validate"], answer);
-  expect(validated.status).toBe(0);
-  const applied = run(
+  const published = run(
     source,
-    ["persist", "apply", "--approval", validated.body.approval_digest as string],
-    answer,
+    ["next-number", "docs/research", "--publish", "research-desde-fuente.md"],
+    "# Prueba\n\nreal\n",
   );
-  expect(applied.status).toBe(0);
+  expect(published.status, JSON.stringify(published.body)).toBe(0);
   expect(readdirSync(join(hub, "docs", "research"))).toContain("001-research-desde-fuente.md");
   expect(readdirSync(source)).not.toContain(".workflow");
   expect(readdirSync(source)).not.toContain(".gitignore");

@@ -1,31 +1,25 @@
 import { createHash } from "node:crypto";
-import { basename, join, relative, sep } from "node:path";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { isCorrelative, leadingCorrelative, sameCorrelative } from "../domain/correlative.js";
+import { SCRIPTS_FOLDER } from "../domain/docs-order.js";
 import { baseDigest } from "../domain/proposal.js";
 import { FOLDER_RESERVATION_MARKER, reservationMarker } from "../domain/reservation.js";
 import type { EnvPort } from "../ports/env.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import { localDateIso } from "./dates.js";
 import { runNextNumber } from "./dev-only-services.js";
-import { resolveDocsCanon } from "./docs-canon-service.js";
+import { folderNumbering } from "./doc-flow/numbering.js";
 import { withCwdLock } from "./lock-service.js";
 import type { PathsService } from "./paths-service.js";
 import {
   appendPublications,
   publicationRows,
   publicationsLedgerFile,
-  publishedCorrelatives,
 } from "./publications-ledger.js";
 import { type ReleaseDataInput, runReleaseData } from "./release-data-service.js";
 import type { GraduatedBundle, PendingWork, StandaloneSql } from "./release-data/bundles.js";
-import {
-  BUNDLE_ARCHIVE_DIR,
-  bundleFiles,
-  listGraduatedBundles,
-  listPendingWork,
-} from "./release-data/bundles.js";
-import { collectFilesByExt } from "./release-data/common.js";
-import { derivePasses, foldersInAnyPass, readReleasePasses } from "./release-pass-ledger.js";
+import { bundleFiles, listGraduatedBundles, listPendingWork } from "./release-data/bundles.js";
+import { derivePasses, readReleasePasses } from "./release-pass-ledger.js";
 import {
   type SemanticArtifact,
   type SemanticFailure,
@@ -61,7 +55,7 @@ export const EXPORT_CATEGORIES: readonly ExportCategory[] = [
 ];
 
 interface CategoryPolicy {
-  /** The single folder this export may write, unless the hub canon moves it. */
+  /** The single folder this export may write. */
   dir: string;
   /** `dossier` = a numbered directory of files; `document` = one numbered file. */
   shape: "dossier" | "document";
@@ -71,21 +65,47 @@ interface CategoryPolicy {
   extensions: string[];
   /** A file NAME, directly under the category folder, this export may replace. */
   overwritable?: string;
+  /** The SQL bundle layout: category folders, paired rollbacks and a global rollback. */
+  layout?: "scripts";
   contract: string;
 }
 
-/** A policy whose folder is the one this hub actually publishes to. */
+/** A policy whose overwritable file is spelled as a hub-relative path. */
 interface ResolvedPolicy extends Omit<CategoryPolicy, "overwritable"> {
   /** Full hub-relative path of the overwritable file, or null. */
   overwritable: string | null;
 }
 
 /**
+ * The SQL categories, in the order a bundle applies them. A bundle numbers the
+ * folders of the categories it carries consecutively in this order.
+ */
+const SCRIPT_CATEGORY_ORDER = [
+  "ddl-tablas",
+  "ddl-funciones",
+  "migracion",
+  "inserts",
+  "grants",
+] as const;
+
+/**
+ * The two generations of bundle layout `check` recognizes. `legacy` gave every
+ * category a fixed number (`04-inserts` even alone) and kept the global
+ * rollback under `rollback/00-global/`; `current` numbers only the categories
+ * present and keeps it at the root of `rollback/`.
+ */
+export type ScriptsGeneration = "current" | "legacy";
+
+const GLOBAL_ROLLBACK: Record<ScriptsGeneration, string> = {
+  current: "rollback/00-ROLLBACK.sql",
+  legacy: "rollback/00-global/00-ROLLBACK.sql",
+};
+
+/**
  * The generated contract for `export-scripts`, also mirrored by its direct
  * command guide; a parity test checks its semantic anchors on both surfaces.
  */
-export const SCRIPTS_FINAL_STATE_CONTRACT =
-  "Un dossier con README.md y rollback/00-global/00-ROLLBACK.sql obligatorios. Forwards NN-<nombre>.sql en 01-ddl-tablas/, 02-ddl-funciones/, 03-migracion/, 04-inserts/ o 05-grants/, numerados desde 01 dentro de cada carpeta; por cada forward, rollback/<categoría>/NN-<nombre>.rollback.sql. Ningún .sql en la raíz ni directamente en rollback/. El CLI NUNCA ejecuta SQL. El bundle publica el ESTADO FINAL NETO de la secuencia, no una réplica por borrador: lo que nace y muere dentro de la secuencia se omite; lo migrado va directo a su forma final; lo que el contexto declara retirado se omite aunque ningún script lo elimine. 00-ROLLBACK.sql invierte ese ESTADO FINAL en orden seguro para las dependencias, no el reverso literal de los forwards. Reconciliá contra el código además de los borradores y la base. Excluí identidades concretas y semillas de prueba; conservá sólo objetos compartidos y necesarios para el estado final. Un bundle previo que entra al origen es MATERIAL A RECONCILIAR, no historia intocable: dos bundles que se contradicen publican el estado final neto resultante, nunca su suma cronológica. archivo/ guarda lo que el bundle consumió: no se aplica, y el README no lo cita ni recomienda un patrón que lo alcance; la guía de aplicación usa 0N-<categoría>/*.sql.";
+export const SCRIPTS_FINAL_STATE_CONTRACT = `Un dossier con README.md y ${GLOBAL_ROLLBACK.current} obligatorios. Forwards NN-<nombre>.sql en carpetas NN-<categoría>/ numeradas en orden de aplicación, consecutivas desde 01 y sólo para las categorías presentes, en este orden: ${SCRIPT_CATEGORY_ORDER.join(", ")} (un bundle con tablas e inserts usa 01-ddl-tablas/ y 02-inserts/). Los forwards se numeran desde 01 dentro de cada carpeta; por cada forward, rollback/NN-<categoría>/NN-<nombre>.rollback.sql con el mismo número de carpeta. Ningún .sql en la raíz ni directamente en rollback/ salvo 00-ROLLBACK.sql. El CLI NUNCA ejecuta SQL. El bundle publica el ESTADO FINAL NETO de la secuencia, no una réplica por borrador: lo que nace y muere dentro de la secuencia se omite; lo migrado va directo a su forma final; lo que el contexto declara retirado se omite aunque ningún script lo elimine. 00-ROLLBACK.sql invierte ese ESTADO FINAL en orden seguro para las dependencias, no el reverso literal de los forwards. Reconciliá contra el código además de los borradores y la base. Excluí identidades concretas y semillas de prueba; conservá sólo objetos compartidos y necesarios para el estado final. Un bundle previo que entra al origen es MATERIAL A RECONCILIAR, no historia intocable: dos bundles que se contradicen publican el estado final neto resultante, nunca su suma cronológica. Lo que el bundle consume (los borradores de pendientes/ y el SQL suelto) se borra al publicar y queda registrado en bundle.json con su digest.`;
 
 const POLICIES: Record<ExportCategory, CategoryPolicy> = {
   diagrams: {
@@ -115,23 +135,20 @@ const POLICIES: Record<ExportCategory, CategoryPolicy> = {
       "UN informe en Markdown que declare su audiencia y su acotación en las primeras líneas.",
   },
   scripts: {
-    dir: "docs/scripts",
+    dir: SCRIPTS_FOLDER,
     shape: "dossier",
-    required: ["rollback/00-global/00-ROLLBACK.sql", "README.md"],
+    required: ["README.md", GLOBAL_ROLLBACK.current],
     extensions: [".sql", ".md", ".json"],
+    layout: "scripts",
     contract: SCRIPTS_FINAL_STATE_CONTRACT,
   },
 };
 
 const FORWARD_MAX_BYTES = 512 * 1024;
 const LIMITS = { max_artifacts: 64, max_artifact_bytes: 4 * 1024 * 1024 };
-const SCRIPT_CATEGORIES = [
-  "01-ddl-tablas",
-  "02-ddl-funciones",
-  "03-migracion",
-  "04-inserts",
-  "05-grants",
-] as const;
+/** What names a new bundle after its number: lowercase words joined by hyphens. */
+const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const CATEGORY_FOLDER_RE = new RegExp(`^(\\d{2})-(${SCRIPT_CATEGORY_ORDER.join("|")})$`);
 const FORWARD_RE = /^(\d{2})-(?!.*\.rollback\.sql$)[^/]+\.sql$/;
 
 /**
@@ -216,20 +233,24 @@ export type ExportSelection = Partial<ExportScope>;
 export interface ExportPrepared {
   category: ExportCategory;
   request: SemanticRequest;
-  /** The folder this hub publishes the category to (canon or default). */
+  /** The folder the category publishes to. */
   dir: string;
   /** The scope this preparation resolved — echoed by the answer, never re-derived. */
   scope: ExportScope;
   /** Approved number, never reassigned by apply. */
   next: string;
+  /**
+   * Where the answer writes. For scripts it is `<dir>/<next>-<slug>`, spelled
+   * with the literal `<slug>`: the answer names the bundle, see {@link bundleUnit}.
+   */
   unit: string;
+  /** Scripts only: the folder `prepare` reserved for the number until apply publishes. */
+  reservation?: string;
   /** CLI-derived origin for a scripts manifest; absent for other categories. */
   bundleOrigin?: BundleOrigin;
   availableBundles?: string[];
-  /** Bundles no pass of the book registers: superseding one archives it. */
-  unregisteredBundles?: string[];
-  /** What publishing archives into the bundle: the drafts and legacy SQL it consumes. */
-  moves?: ArchiveMove[];
+  /** What publishing the bundle deletes: the drafts and legacy SQL it consumes. */
+  consumed?: ConsumedFile[];
   reservationOwner?: string;
   reservationMaterialDigest?: string;
   existingManuals?: string[];
@@ -239,23 +260,16 @@ interface OriginFile {
   path: string;
   digest: string;
 }
-/** A consumed SQL: where it was, where the bundle archives it and its byte digest. */
-interface ArchivedFile extends OriginFile {
-  archived: string;
-}
 interface BundleOrigin {
-  pending: ArchivedFile[];
-  standalone_sql: ArchivedFile[];
+  pending: OriginFile[];
+  standalone_sql: OriginFile[];
   bundles: Array<{ bundle: string; files: OriginFile[] }>;
 }
 
-/** One move publishing makes into the bundle's `archivo/`. */
-export interface ArchiveMove {
-  from: string;
-  to: string;
-  kind: "draft" | "legacy-sql" | "bundle";
-  /** A superseded bundle that moves is always one no pass registers. */
-  registered?: false;
+/** A SQL the bundle consumes: publishing deletes it, and `bundle.json` keeps its digest. */
+export interface ConsumedFile {
+  path: string;
+  kind: "draft" | "legacy-sql";
 }
 
 export interface ExportPreview {
@@ -266,8 +280,8 @@ export interface ExportPreview {
   overwrites: string | null;
   replacements?: string[];
   mode?: "complement" | "flat" | "regenerate";
-  /** What publishing archives, origin → destination. */
-  moves?: ArchiveMove[];
+  /** What publishing deletes, because the bundle consumed it. */
+  removes?: ConsumedFile[];
 }
 
 export interface ExportValidation {
@@ -278,8 +292,8 @@ export interface ExportValidation {
 export interface ExportApplied {
   category: ExportCategory;
   written: string[];
-  /** Every file the publication archived, from → to. */
-  moved?: Array<{ from: string; to: string }>;
+  /** Every consumed file the publication deleted. */
+  removed?: string[];
 }
 
 // ── prepare ──────────────────────────────────────────────────────────────────
@@ -294,19 +308,7 @@ export async function prepareExport(
   // the day used to rename its own destination on the next stage.
   now: () => Date = () => new Date(),
 ): Promise<SemanticParse<ExportPrepared>> {
-  const canon = await resolveDocsCanon(fs, paths, EXPORT_CATEGORIES);
-  if (!canon.ok) {
-    return {
-      ok: false,
-      failure: {
-        code: "EXPORT_DESTINATION_INVALID",
-        message: canon.error,
-        action:
-          "corregí la tabla [docs] de skills.toml, o quitala para usar el destino por defecto",
-      },
-    };
-  }
-  const policy = resolvePolicy(category, canon.canon[category]);
+  const policy = resolvePolicy(category);
   const existingManuals = await listExistingManuals(fs, paths, category, policy.dir);
   const resolved = await resolveMaterial(fs, env, paths, category, selection);
   if (!resolved.ok) return resolved;
@@ -342,12 +344,15 @@ export async function prepareExport(
   const owner = selection.reservationOwner ?? reservationOwner.owner;
   const materialDigest = selection.reservationMaterialDigest ?? semanticDigest(scriptsMaterial);
   const marker = owner === null ? null : reservationMarker(owner, materialDigest);
+  // The reserved folder holds the number until apply publishes the bundle under
+  // the name the answer gives it; it is never the bundle itself.
+  const reservationName = `export-scripts-${date}`;
   async function checkReservation(): Promise<SemanticParse<never> | null> {
     if (category === "scripts" && selection.next !== undefined) {
       const markerPath = join(
         paths.hubDir(),
         policy.dir,
-        `${selection.next}-export-scripts-${date}`,
+        `${selection.next}-${reservationName}`,
         FOLDER_RESERVATION_MARKER,
       );
       if (!(await fs.exists(markerPath)) || (await fs.readText(markerPath)) !== marker) {
@@ -375,7 +380,7 @@ export async function prepareExport(
             ? { dryRun: true }
             : {
                 claim: {
-                  name: `export-scripts-${date}`,
+                  name: reservationName,
                   owner,
                   folder: true,
                   material: materialDigest,
@@ -386,25 +391,24 @@ export async function prepareExport(
     );
   }
   const next = await reserveExportNumber();
-  const unit =
-    policy.shape === "dossier" ? `${policy.dir}/${next}-export-${category}-${date}` : policy.dir;
+  const unit = unitOf(policy, category, next, date);
   const scope = buildExportScope(selection, owner, materialDigest, date, next);
 
   scope.seal = Object.fromEntries(
     Object.entries(scope).map(([key, value]) => [key, baseDigest(JSON.stringify(value))]),
   );
 
-  const moves = category === "scripts" ? archiveMoves(paths, material, unit) : [];
+  const consumed = category === "scripts" ? consumedFiles(paths, material) : [];
 
   async function buildInventory() {
     const bundleOrigin =
-      category === "scripts" ? await manifestOrigin(fs, paths, material, moves) : undefined;
-    const allBundles =
-      category === "scripts" ? await listGraduatedBundles(fs, paths.hubDir(), paths) : [];
+      category === "scripts" ? await manifestOrigin(fs, paths, material) : undefined;
     const availableBundles =
-      category === "scripts" ? allBundles.map((bundle) => basename(bundle.path)) : undefined;
-    const registry = await unregisteredOf(fs, paths, allBundles);
-    const unregisteredBundles = registry.unregistered;
+      category === "scripts"
+        ? (await listGraduatedBundles(fs, paths.hubDir(), paths)).map((bundle) =>
+            basename(bundle.path),
+          )
+        : undefined;
     const bundleWarnings =
       category === "scripts" && selection.environment !== undefined
         ? await environmentWarnings(fs, paths, selection.environment, material.bundles)
@@ -435,22 +439,15 @@ export async function prepareExport(
         : {
             bundle_origin: bundleOrigin,
             available_bundles: availableBundles,
-            unregistered_bundles: unregisteredBundles,
-            ...(registry.unreadable
-              ? {
-                  pass_book_unreadable:
-                    "el libro de pases tiene líneas ilegibles: ningún bundle superado se archiva",
-                }
-              : {}),
-            archive_moves: moves,
+            consumed,
             bundle_warnings: bundleWarnings,
           }),
       date,
     };
 
-    return { inventory, bundleOrigin, availableBundles, unregisteredBundles };
+    return { inventory, bundleOrigin, availableBundles };
   }
-  const { inventory, bundleOrigin, availableBundles, unregisteredBundles } = await buildInventory();
+  const { inventory, bundleOrigin, availableBundles } = await buildInventory();
 
   function buildExportRequest() {
     const readSet = materialPaths(material);
@@ -475,10 +472,12 @@ export async function prepareExport(
       },
       sealed: "el material del alcance o el destino declarado de la categoría",
       scope,
-      contract: `${policy.contract} Cada pieza divisible (incluidos forwards) admite ${FORWARD_MAX_BYTES} B y se divide en más archivos; un informe, README.md, RUNBOOK.md o rollback/00-global/00-ROLLBACK.sql admite hasta ${LIMITS.max_artifact_bytes} B. Respondé artifacts con paths dentro de ${unit}${policy.overwritable === null ? "" : ` (o exactamente ${policy.overwritable})`}. El NNN aprobado es el número publicado: nunca se reasigna en apply. Copiá 'scope' TAL CUAL, incluido scope.seal, en tu respuesta.${category === "scripts" ? " Declará decisions.supersedes y decisions.requires como listas de nombres de bundles existentes; NO incluyas bundle.json: lo genera el CLI con los digests del origen y lo sella en validate." : ""}`,
+      contract: `${policy.contract} Cada pieza divisible (incluidos forwards) admite ${FORWARD_MAX_BYTES} B y se divide en más archivos; un informe, README.md, RUNBOOK.md o ${GLOBAL_ROLLBACK.current} admite hasta ${LIMITS.max_artifact_bytes} B. Respondé artifacts con paths dentro de ${unit}${policy.overwritable === null ? "" : ` (o exactamente ${policy.overwritable})`}. El NNN aprobado es el número publicado: nunca se reasigna en apply. Copiá 'scope' TAL CUAL, incluido scope.seal, en tu respuesta.${category === "scripts" ? " Declará 'slug' en la raíz de la respuesta: minúsculas, dígitos y guiones, describe el contenido del bundle y reemplaza <slug> en cada path. Declará decisions.supersedes y decisions.requires como listas de nombres de bundles existentes; NO incluyas bundle.json: lo genera el CLI con los digests del origen y de cada archivo del bundle, y lo sella en validate." : ""}`,
       inventory,
       allowedDestinations: [
-        unit,
+        // A bundle's folder is named by the answer, so its exact unit is
+        // checked once the slug is known, in validate.
+        category === "scripts" ? policy.dir : unit,
         ...(category === "manuals"
           ? [policy.dir]
           : policy.overwritable === null
@@ -506,10 +505,10 @@ export async function prepareExport(
         ...(bundleOrigin === undefined
           ? {}
           : {
+              reservation: `${policy.dir}/${next}-${reservationName}`,
               bundleOrigin,
               availableBundles: availableBundles ?? [],
-              unregisteredBundles,
-              moves,
+              consumed,
               reservationOwner: owner ?? "",
               reservationMaterialDigest: materialDigest,
             }),
@@ -517,6 +516,19 @@ export async function prepareExport(
     };
   }
   return preparedResult();
+}
+
+/** Where an answer writes: a bundle spells its slug as `<slug>` until the answer names it. */
+function unitOf(policy: ResolvedPolicy, category: ExportCategory, next: string, date: string) {
+  if (policy.shape === "document") return policy.dir;
+  return category === "scripts"
+    ? `${policy.dir}/${next}-<slug>`
+    : `${policy.dir}/${next}-export-${category}-${date}`;
+}
+
+/** The folder a bundle publishes to, once its answer named it. */
+export function bundleUnit(prepared: ExportPrepared, slug: string): string {
+  return `${prepared.dir}/${prepared.next}-${slug}`;
 }
 
 async function exportReservationOwner(
@@ -548,13 +560,11 @@ async function manifestOrigin(
   fs: FileSystemPort,
   paths: PathsService,
   material: ComposedMaterial,
-  moves: readonly ArchiveMove[],
 ): Promise<BundleOrigin> {
-  const archived = new Map(moves.map((move) => [move.from, move.to]));
-  const consumed = async (absolute: string): Promise<ArchivedFile> => {
-    const path = hubRelative(paths, absolute);
-    return { path, archived: archived.get(path) ?? path, digest: await byteDigest(fs, absolute) };
-  };
+  const consumed = async (absolute: string): Promise<OriginFile> => ({
+    path: hubRelative(paths, absolute),
+    digest: await byteDigest(fs, absolute),
+  });
   const pending = await Promise.all(
     material.pending.flatMap((work) => work.files).map((file) => consumed(file)),
   );
@@ -586,35 +596,17 @@ function hubRelative(paths: PathsService, absolute: string): string {
   return relative(paths.hubDir(), absolute).split(sep).join("/");
 }
 
-/**
- * Where each consumed SQL goes when the bundle is published: a draft keeps its
- * work folder under `<bundle>/archivo/`, a legacy loose SQL goes straight in.
- */
-function archiveMoves(
-  paths: PathsService,
-  material: ComposedMaterial,
-  unit: string,
-): ArchiveMove[] {
-  const archive = `${unit}/${BUNDLE_ARCHIVE_DIR}`;
-  const moves: ArchiveMove[] = [];
-  for (const work of material.pending) {
-    for (const file of work.files) {
-      const inside = relative(work.path, file).split(sep).join("/");
-      moves.push({
-        from: hubRelative(paths, file),
-        to: `${archive}/${work.name}/${inside}`,
-        kind: "draft",
-      });
-    }
-  }
-  for (const file of material.standalone) {
-    moves.push({
-      from: hubRelative(paths, file.path),
-      to: `${archive}/${file.name}`,
-      kind: "legacy-sql",
-    });
-  }
-  return moves;
+/** What publishing the bundle deletes: every draft and legacy loose SQL it consumes. */
+function consumedFiles(paths: PathsService, material: ComposedMaterial): ConsumedFile[] {
+  return [
+    ...material.pending.flatMap((work) =>
+      work.files.map((file) => ({ path: hubRelative(paths, file), kind: "draft" as const })),
+    ),
+    ...material.standalone.map((file) => ({
+      path: hubRelative(paths, file.path),
+      kind: "legacy-sql" as const,
+    })),
+  ];
 }
 
 async function sqlMaterial(
@@ -651,14 +643,12 @@ async function sqlMaterial(
   return entries.sort((a, b) => `${a.origin}/${a.path}`.localeCompare(`${b.origin}/${b.path}`));
 }
 
-/** The category's policy with the folder this hub actually publishes to. */
-function resolvePolicy(category: ExportCategory, dir: string | undefined): ResolvedPolicy {
+/** The category's policy, with its overwritable file spelled as a hub-relative path. */
+function resolvePolicy(category: ExportCategory): ResolvedPolicy {
   const { overwritable, ...base } = POLICIES[category];
-  const resolved = dir ?? base.dir;
   return {
     ...base,
-    dir: resolved,
-    overwritable: overwritable === undefined ? null : `${resolved}/${overwritable}`,
+    overwritable: overwritable === undefined ? null : `${base.dir}/${overwritable}`,
   };
 }
 
@@ -1111,18 +1101,18 @@ export function validateExport(
   if (scopeFailure !== null) return scopeFailure;
   const parsed = parseSemanticResponse(raw, prepared.request);
   if (!parsed.ok) return parsed;
+  const unit = answerUnit(raw, prepared);
+  if (!unit.ok) return unit;
 
-  const assembled = assembleExportArtifacts(parsed.value, prepared);
+  const assembled = assembleExportArtifacts(parsed.value, prepared, unit.value);
   if (!assembled.ok) return assembled;
-  const moves = exportMoves(parsed.value, prepared);
+  const removes = prepared.consumed ?? [];
 
-  // From what was prepared, never from the policy table: the folder is the
-  // hub's, and re-reading it here would let the two stages disagree.
-  const policy = resolvePolicy(prepared.category, prepared.dir);
+  const policy = resolvePolicy(prepared.category);
   const artifacts = assembled.value;
   const inUnit = artifacts.filter((a) => a.path !== policy.overwritable);
   const manual =
-    prepared.category === "manuals" ? manualShape(artifacts, policy, prepared.unit) : null;
+    prepared.category === "manuals" ? manualShape(artifacts, policy, unit.value) : null;
   const replacements =
     manual === null
       ? []
@@ -1139,7 +1129,7 @@ export function validateExport(
         : null;
   }
   const overwrites = overwrittenPath();
-  const shape = manual === null ? checkShape(inUnit, policy, prepared.unit) : manual.failure;
+  const shape = manual === null ? checkShape(inUnit, policy, unit.value) : manual.failure;
   if (shape !== null) return { ok: false, failure: shape };
   if (invalidReportPath(policy, inUnit, prepared.next)) {
     return {
@@ -1153,47 +1143,53 @@ export function validateExport(
     value: {
       preview: {
         category: prepared.category,
-        destination: manual !== null && manual.mode !== "regenerate" ? policy.dir : prepared.unit,
+        destination: manual !== null && manual.mode !== "regenerate" ? policy.dir : unit.value,
         files: artifacts.map((a) => ({
           path: a.path,
           bytes: Buffer.byteLength(a.content, "utf8"),
         })),
         overwrites,
         ...(manual === null ? {} : { mode: manual.mode, replacements }),
-        ...(moves.length === 0 ? {} : { moves }),
+        ...(removes.length === 0 ? {} : { removes }),
       },
-      approval_digest: approvalDigest({
-        ...parsed.value,
-        artifacts,
-        ...(moves.length === 0 ? {} : { moves }),
-      }),
+      approval_digest: approvalDigest({ ...parsed.value, artifacts }),
     },
   };
 }
 
 /**
- * Everything publishing archives: the drafts and legacy SQL `prepare` sealed,
- * plus each superseded bundle no pass of the book registers.
+ * The folder this answer publishes to. A bundle is named by the answer's
+ * `slug`, so a missing or malformed one is the answer's to fix.
  */
-function exportMoves(
-  response: { decisions?: Record<string, unknown> },
-  prepared: ExportPrepared,
-): ArchiveMove[] {
-  if (prepared.category !== "scripts") return [];
-  const decisions = readBundleDecisions(response, prepared);
-  const unregistered = new Set(prepared.unregisteredBundles ?? []);
-  const superseded = decisions.ok
-    ? decisions.value.supersedes.filter((name) => unregistered.has(name))
-    : [];
-  return [
-    ...(prepared.moves ?? []),
-    ...superseded.map((name) => ({
-      from: `${prepared.dir}/${name}`,
-      to: `${prepared.unit}/${BUNDLE_ARCHIVE_DIR}/${name}`,
-      kind: "bundle" as const,
-      registered: false as const,
-    })),
-  ];
+function answerUnit(raw: string, prepared: ExportPrepared): SemanticParse<string> {
+  if (prepared.category !== "scripts") return { ok: true, value: prepared.unit };
+  const slug = envelopeSlug(raw);
+  if (typeof slug === "string" && SLUG_RE.test(slug)) {
+    return { ok: true, value: bundleUnit(prepared, slug) };
+  }
+  return {
+    ok: false,
+    failure: {
+      code: "EXPORT_SLUG_INVALID",
+      message:
+        slug === undefined
+          ? "falta 'slug' en la respuesta: es lo que nombra el bundle después de su número"
+          : `'slug' ${JSON.stringify(slug)} no tiene la forma [a-z0-9-]: minúsculas, dígitos y guiones`,
+      action: `agregá 'slug' en la raíz de la respuesta (por ejemplo "alta-clientes") y escribí cada path dentro de ${prepared.dir}/${prepared.next}-<slug>/ con ese mismo slug`,
+    },
+  };
+}
+
+/** The `slug` an answer declares at its top level; `undefined` when it declares none. */
+function envelopeSlug(raw: string): unknown {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>).slug
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function manualShape(
@@ -1226,16 +1222,26 @@ function manualShape(
 function assembleExportArtifacts(
   response: { artifacts?: SemanticArtifact[]; decisions?: Record<string, unknown> },
   prepared: ExportPrepared,
+  unit: string,
 ): SemanticParse<SemanticArtifact[]> {
   const artifacts = response.artifacts ?? [];
   if (prepared.category !== "scripts") return { ok: true, value: artifacts };
-  if (artifacts.some((a) => a.path === `${prepared.unit}/bundle.json`)) {
+  const outside = artifacts.filter((a) => !a.path.startsWith(`${unit}/`)).map((a) => a.path);
+  if (outside.length > 0) {
+    return {
+      ok: false,
+      failure: reject(
+        `${outside.join(", ")} cae(n) fuera de ${unit}/: cada path usa el número y el slug de la respuesta`,
+      ),
+    };
+  }
+  if (artifacts.some((a) => a.path === `${unit}/bundle.json`)) {
     return {
       ok: false,
       failure: reject("bundle.json lo genera el CLI; no lo incluyas en artifacts"),
     };
   }
-  const decisions = readBundleDecisions(response, prepared);
+  const decisions = readBundleDecisions(response, prepared, unit);
   if (!decisions.ok) return decisions;
   const lists = decisions.value;
   const overlap = lists.supersedes.filter((name) => lists.requires.includes(name));
@@ -1249,14 +1255,34 @@ function assembleExportArtifacts(
     supersedes: lists.supersedes,
     requires: lists.requires,
     origin: prepared.bundleOrigin ?? { pending: [], standalone_sql: [], bundles: [] },
+    files: bundleFileDigests(
+      artifacts.map((a) => ({
+        path: a.path.slice(unit.length + 1),
+        bytes: Buffer.from(a.content, "utf8"),
+      })),
+    ),
   };
   return {
     ok: true,
-    value: [
-      ...artifacts,
-      { path: `${prepared.unit}/bundle.json`, content: `${JSON.stringify(manifest, null, 2)}\n` },
-    ],
+    value: [...artifacts, { path: `${unit}/bundle.json`, content: manifestText(manifest) }],
   };
+}
+
+/** What `bundle.json` records of the bundle's own files: each one's byte digest, by path. */
+function bundleFileDigests(
+  files: ReadonlyArray<{ path: string; bytes: Uint8Array }>,
+): OriginFile[] {
+  return files
+    .filter((file) => file.path !== "bundle.json")
+    .map((file) => ({
+      path: file.path,
+      digest: `sha256:${createHash("sha256").update(file.bytes).digest("hex")}`,
+    }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+}
+
+function manifestText(manifest: unknown): string {
+  return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
 function checkShape(
@@ -1274,8 +1300,9 @@ function checkShape(
     const failure = checkArtifactShape(artifact, policy, unit);
     if (failure !== null) return failure;
   }
-  if (policy.required.includes("rollback/00-global/00-ROLLBACK.sql")) {
-    return checkScriptsStructure(artifacts, unit);
+  if (policy.layout === "scripts") {
+    const failures = scriptsStructureFailures(artifacts, unit, "current");
+    return failures.length === 0 ? null : reject(failures.join("; "));
   }
   for (const required of policy.required) {
     if (!names.includes(required)) return reject(`falta '${required}' en el dossier`);
@@ -1283,30 +1310,30 @@ function checkShape(
   return null;
 }
 
-/** Check all structural errors together, including broken citations in delivery instructions. */
-function checkScriptsStructure(
-  artifacts: SemanticArtifact[],
+/** Every structural error of a bundle together, including broken citations in its guides. */
+function scriptsStructureFailures(
+  artifacts: readonly SemanticArtifact[],
   unit: string,
-): SemanticFailure | null {
+  generation: ScriptsGeneration,
+): string[] {
   const names = new Set(artifacts.map((a) => a.path.slice(unit.length + 1)));
-  // The CLI generates this file in the next phase; agents must not supply it.
+  // The CLI generates this file; agents must not supply it.
   names.add("bundle.json");
-  const failures = [
-    ...["README.md", "rollback/00-global/00-ROLLBACK.sql"]
+  return [
+    ...["README.md", GLOBAL_ROLLBACK[generation]]
       .filter((required) => !names.has(required))
       .map((required) => `falta '${required}' en el dossier`),
-    ...scriptLayoutFailures(names),
+    ...scriptLayoutFailures(names, generation),
     ...scriptCitationFailures(artifacts, unit, names),
   ];
-  return failures.length === 0 ? null : reject(failures.join("; "));
 }
 
-function scriptLayoutFailures(names: ReadonlySet<string>): string[] {
+function scriptLayoutFailures(names: ReadonlySet<string>, generation: ScriptsGeneration): string[] {
   const failures: string[] = [];
   const forwards = new Set<string>();
   const reverses = new Set<string>();
   for (const name of names) {
-    const classified = classifyScriptPath(name);
+    const classified = classifyScriptPath(name, generation);
     if (classified.kind === "forward") forwards.add(name);
     if (classified.kind === "reverse") reverses.add(classified.forward);
     if (classified.kind === "invalid") failures.push(classified.why);
@@ -1319,23 +1346,37 @@ function scriptLayoutFailures(names: ReadonlySet<string>): string[] {
   for (const reverse of reverses) {
     if (!forwards.has(reverse)) failures.push(`rollback huérfano para '${reverse}'`);
   }
-  return [...failures, ...scriptNumberingFailures(forwards)];
+  return [
+    ...failures,
+    ...folderSequenceFailures(forwards, generation),
+    ...scriptNumberingFailures(forwards),
+  ];
+}
+
+/**
+ * A category folder of this generation: `legacy` fixed each category's number,
+ * `current` takes any two digits and leaves the sequence to
+ * {@link folderSequenceFailures}.
+ */
+function isCategoryFolder(folder: string, generation: ScriptsGeneration): boolean {
+  const match = CATEGORY_FOLDER_RE.exec(folder);
+  if (match === null) return false;
+  if (generation === "current") return true;
+  const category = match[2] as (typeof SCRIPT_CATEGORY_ORDER)[number];
+  return Number(match[1]) === SCRIPT_CATEGORY_ORDER.indexOf(category) + 1;
 }
 
 function classifyScriptPath(
   path: string,
+  generation: ScriptsGeneration,
 ):
   | { kind: "forward" | "other" }
   | { kind: "reverse"; forward: string }
   | { kind: "invalid"; why: string } {
-  if (!path.endsWith(".sql") || path === "rollback/00-global/00-ROLLBACK.sql")
-    return { kind: "other" };
+  if (!path.endsWith(".sql") || path === GLOBAL_ROLLBACK[generation]) return { kind: "other" };
   if (path.startsWith("rollback/")) {
-    const match =
-      /^rollback\/(01-ddl-tablas|02-ddl-funciones|03-migracion|04-inserts|05-grants)\/(\d{2}-[^/]+)\.rollback\.sql$/.exec(
-        path,
-      );
-    return match
+    const match = /^rollback\/([^/]+)\/(\d{2}-[^/]+)\.rollback\.sql$/.exec(path);
+    return match?.[1] !== undefined && isCategoryFolder(match[1], generation)
       ? { kind: "reverse", forward: `${match[1]}/${match[2]}.sql` }
       : { kind: "invalid", why: `'${path}' no es un rollback acoplado válido` };
   }
@@ -1343,7 +1384,8 @@ function classifyScriptPath(
   if (
     extra === undefined &&
     filename !== undefined &&
-    SCRIPT_CATEGORIES.includes(folder as (typeof SCRIPT_CATEGORIES)[number]) &&
+    folder !== undefined &&
+    isCategoryFolder(folder, generation) &&
     FORWARD_RE.test(filename)
   )
     return { kind: "forward" };
@@ -1353,16 +1395,43 @@ function classifyScriptPath(
   };
 }
 
+/**
+ * The category folders of a current bundle, numbered 01.. in the order of
+ * application with no gap and no category twice.
+ */
+function folderSequenceFailures(
+  forwards: ReadonlySet<string>,
+  generation: ScriptsGeneration,
+): string[] {
+  if (generation === "legacy") return [];
+  const folders = [...new Set([...forwards].map((name) => name.split("/")[0] ?? ""))];
+  const categoryOf = (folder: string) => folder.slice(3) as (typeof SCRIPT_CATEGORY_ORDER)[number];
+  const categories = folders.map(categoryOf);
+  const repeated = categories.filter((category, i) => categories.indexOf(category) !== i);
+  if (repeated.length > 0) {
+    return [`la categoría ${[...new Set(repeated)].join(", ")} ocupa más de una carpeta`];
+  }
+  const present = [...folders].sort();
+  const expected = SCRIPT_CATEGORY_ORDER.filter((category) => categories.includes(category)).map(
+    (category, i) => `${String(i + 1).padStart(2, "0")}-${category}`,
+  );
+  if (present.join(",") === expected.join(",")) return [];
+  return [
+    `carpetas de categoría ${present.join(", ")}: en orden de aplicación, consecutivas desde 01, son ${expected.join(", ")}`,
+  ];
+}
+
 function scriptNumberingFailures(forwards: ReadonlySet<string>): string[] {
   const failures: string[] = [];
-  for (const category of SCRIPT_CATEGORIES) {
+  const folders = [...new Set([...forwards].map((name) => name.split("/")[0] ?? ""))].sort();
+  for (const folder of folders) {
     const numbers = [...forwards]
-      .filter((name) => name.startsWith(`${category}/`))
-      .map((name) => Number.parseInt(name.slice(category.length + 1, category.length + 3), 10))
+      .filter((name) => name.startsWith(`${folder}/`))
+      .map((name) => Number.parseInt(name.slice(folder.length + 1, folder.length + 3), 10))
       .sort((a, b) => a - b);
     if (numbers.some((n, i) => n !== i + 1))
       failures.push(
-        `numeración de forwards no continua desde 01 en ${category}: ${numbers.join(", ")}`,
+        `numeración de forwards no continua desde 01 en ${folder}: ${numbers.join(", ")}`,
       );
   }
   return failures;
@@ -1377,49 +1446,12 @@ function scriptCitationFailures(
   for (const artifact of artifacts) {
     const name = artifact.path.slice(unit.length + 1);
     if (name !== "README.md" && !/(^|\/)RUNBOOK\.md$/i.test(name)) continue;
-    failures.push(...archiveReferenceFailures(name, artifact.content));
     for (const citation of citedBundleFiles(artifact.content)) {
       if (!names.has(citation))
         failures.push(`${name} cita '${citation}' que no existe en el bundle`);
     }
   }
   return failures;
-}
-
-/**
- * What the delivery guide may never point at: a file of `archivo/`, or a glob
- * whose first folder could be `archivo` (`*\/*.sql`, `**\/*.sql`).
- */
-function archiveReferenceFailures(name: string, text: string): string[] {
-  const failures: string[] = [];
-  for (const match of text.matchAll(/`([^`]+)`|\[[^\]]+\]\(([^)]+)\)/g)) {
-    const raw = match[1] ?? match[2] ?? "";
-    for (const token of raw.split(/\s+/)) {
-      const clean = token.replace(/^['"(]+|['",;)]+$/g, "").replace(/^\.\//, "");
-      if (/(^|\/)archivo\//.test(clean)) {
-        failures.push(`${name} cita '${clean}': lo archivado no se aplica`);
-      } else if (clean.endsWith(".sql") && clean.includes("/") && reachesArchive(clean)) {
-        failures.push(
-          `${name} recomienda '${clean}', que también alcanza archivo/; usá 0N-<categoría>/*.sql`,
-        );
-      }
-    }
-  }
-  return failures;
-}
-
-function reachesArchive(glob: string): boolean {
-  const first = glob.split("/")[0] ?? "";
-  if (!/[*?[]/.test(first)) return false;
-  const pattern = first
-    .replace(/[.+^${}()|\\]/g, "\\$&")
-    .replace(/\*+/g, ".*")
-    .replace(/\?/g, ".");
-  try {
-    return new RegExp(`^${pattern}$`).test(BUNDLE_ARCHIVE_DIR);
-  } catch {
-    return true;
-  }
 }
 
 function citedBundleFiles(text: string): string[] {
@@ -1482,25 +1514,25 @@ export async function applyExport(
 
   const parsed = parseSemanticResponse(input.raw, input.prepared.request);
   if (!parsed.ok) return parsed;
-  const assembled = assembleExportArtifacts(parsed.value, input.prepared);
+  const unit = answerUnit(input.raw, input.prepared);
+  if (!unit.ok) return unit;
+  const assembled = assembleExportArtifacts(parsed.value, input.prepared, unit.value);
   if (!assembled.ok) return assembled;
 
   const preview = validated.value.preview;
-  const policy = resolvePolicy(input.prepared.category, input.prepared.dir);
+  const policy = resolvePolicy(input.prepared.category);
+  const reservation = input.prepared.reservation ?? null;
   const result = await withCwdLock(fs, paths, async () => {
-    const number = input.prepared.next;
     const folderMarker =
-      input.prepared.category === "scripts"
-        ? join(paths.hubDir(), input.prepared.unit, FOLDER_RESERVATION_MARKER)
-        : null;
+      reservation === null ? null : join(paths.hubDir(), reservation, FOLDER_RESERVATION_MARKER);
     const lost = await reservationLost(fs, folderMarker, input.prepared);
     if (lost !== null) return lost;
     const numberFailure = await numberTaken(fs, paths, {
       dir: policy.dir,
       mode: preview.mode,
-      number,
-      folderMarker,
-      unit: input.prepared.unit,
+      number: input.prepared.next,
+      // The reserved folder and the bundle it becomes are this operation's own.
+      own: reservation === null ? [] : [basename(reservation), basename(unit.value)],
     });
     if (numberFailure !== null) return numberFailure;
     const artifacts = assembled.value.map((artifact) => ({
@@ -1512,15 +1544,20 @@ export async function applyExport(
     const alreadyWritten = folderMarker !== null && (await allWritten(fs, paths, artifacts));
     const written = artifacts.map((artifact) => artifact.path);
     // Under the SAME lock as the write, and inside the same act: a record that
-    // fails undoes the writes and the moves, so a retry finds the material intact.
+    // fails undoes the writes and the deletions, so a retry finds the material intact.
     const record = () => recordExportPublication(fs, paths, input.prepared, written);
-    const moves = alreadyWritten ? [] : (preview.moves ?? []);
-    const moved = await movedFiles(fs, paths, moves);
+    const removes = alreadyWritten || reservation === null ? [] : (preview.removes ?? []);
+    // What the bundle consumed is deleted by moving it aside inside the act and
+    // dropping it once the act stands: a failure puts every file back.
+    const moves = removes.map((file) => ({
+      from: file.path,
+      to: `${reservation}/${CONSUMED_ASIDE}/${file.path}`,
+    }));
     const published = await publishOnce(fs, paths, { artifacts, moves, alreadyWritten, record });
     if (published !== null) return published;
-    if (folderMarker !== null) await fs.remove(folderMarker);
-    await pruneEmptySources(fs, paths, moves);
-    return { ok: true as const, value: { written, moved } };
+    await releaseReservation(fs, paths, reservation, unit.value);
+    await pruneEmptySources(fs, paths, removes);
+    return { ok: true as const, value: { written, removed: removes.map((file) => file.path) } };
   });
 
   if ("error" in result) {
@@ -1539,12 +1576,14 @@ export async function applyExport(
     value: {
       category: input.prepared.category,
       written: result.value.written,
-      ...(result.value.moved.length === 0 ? {} : { moved: result.value.moved }),
+      ...(result.value.removed.length === 0 ? {} : { removed: result.value.removed }),
     },
   };
 }
 
-/** Each archived file, from → to; a bundle that moves whole is listed file by file. */
+/** Where, inside its reservation, an act keeps what it consumed until the act stands. */
+const CONSUMED_ASIDE = ".aw-consumed";
+
 /**
  * Writes, moves and records in one act; a retry whose bytes are already in
  * place only records. Null on success, the failure otherwise.
@@ -1554,7 +1593,7 @@ async function publishOnce(
   paths: PathsService,
   input: {
     artifacts: PublishableArtifact[];
-    moves: readonly ArchiveMove[];
+    moves: ReadonlyArray<{ from: string; to: string }>;
     alreadyWritten: boolean;
     record: () => Promise<void>;
   },
@@ -1565,10 +1604,38 @@ async function publishOnce(
   }
   const published = await publishArtifacts(fs, paths.hubDir(), input.artifacts, {
     overwrite: false,
-    moves: input.moves.map(({ from, to }) => ({ from, to })),
+    moves: input.moves,
     finish: input.record,
   });
   return published.ok ? null : published;
+}
+
+/**
+ * The reservation, once the bundle stands: what was set aside is dropped, the
+ * marker goes, and the reserved folder too unless it is the bundle itself.
+ */
+async function releaseReservation(
+  fs: FileSystemPort,
+  paths: PathsService,
+  reservation: string | null,
+  unit: string,
+): Promise<void> {
+  if (reservation === null) return;
+  const folder = join(paths.hubDir(), reservation);
+  await removeTree(fs, join(folder, CONSUMED_ASIDE));
+  await fs.remove(join(folder, FOLDER_RESERVATION_MARKER));
+  if (reservation !== unit && (await fs.exists(folder)) && (await fs.list(folder)).length === 0) {
+    await fs.remove(folder);
+  }
+}
+
+async function removeTree(fs: FileSystemPort, dir: string): Promise<void> {
+  if (!(await fs.exists(dir))) return;
+  for (const entry of await fs.list(dir)) {
+    if (entry.type === "dir") await removeTree(fs, entry.path);
+    else await fs.remove(entry.path);
+  }
+  await fs.remove(dir);
 }
 
 /** A failure when the folder's reservation no longer belongs to this operation. */
@@ -1595,7 +1662,11 @@ async function reservationLost(
   };
 }
 
-/** Why this publication's number can no longer be used, or null when it still can. */
+/**
+ * Why this publication's number can no longer be used, or null when it still can.
+ * Read exactly as `aw next-number` reads the folder: its entries plus, for
+ * `docs/scripts/`, the bundles the release-pass ledger links.
+ */
 async function numberTaken(
   fs: FileSystemPort,
   paths: PathsService,
@@ -1603,28 +1674,25 @@ async function numberTaken(
     dir: string;
     mode: string | undefined;
     number: string | undefined;
-    folderMarker: string | null;
-    unit: string;
+    /** Folder names under `dir` that carry the number and belong to this operation. */
+    own: readonly string[];
   },
 ): Promise<SemanticParse<never> | null> {
   const number = input.number;
   if (number === undefined || input.mode === "complement" || input.mode === "flat") return null;
-  const dir = join(paths.hubDir(), input.dir);
-  const entries = (await fs.exists(dir)) ? await fs.list(dir) : [];
-  const usedNumbers = await exportUsedNumbers(fs, paths, input.dir);
-  const occupant = entries.find((entry) => {
-    const found = leadingCorrelative(entry.name);
-    return found !== null && sameCorrelative(found, number);
+  const folder = await folderNumbering(fs, paths, input.dir);
+  const occupant = folder.entries.find((name) => {
+    const found = leadingCorrelative(name);
+    return found !== null && sameCorrelative(found, number) && !input.own.includes(name);
   });
-  const foreign =
-    occupant !== undefined &&
-    (input.folderMarker === null || occupant.name !== basename(input.unit));
-  if (!foreign && ![...usedNumbers].some((n) => sameCorrelative(n, number))) return null;
+  if (occupant === undefined && !folder.linked.some((n) => sameCorrelative(n, number))) {
+    return null;
+  }
   return {
     ok: false as const,
     failure: {
       code: "EXPORT_NUMBER_TAKEN",
-      message: `el correlativo ${number} ya está ocupado por '${occupant?.name ?? "una publicación registrada"}'`,
+      message: `el correlativo ${number} ya está ocupado por '${occupant ?? "un bundle enlazado en el libro de pases"}'`,
       action: "volvé a correr prepare y validate con un número nuevo",
     },
   };
@@ -1648,52 +1716,15 @@ async function allWritten(
   return same.every(Boolean);
 }
 
-/** The bundles no pass of the book registers; an unreadable book registers them all. */
-async function unregisteredOf(
-  fs: FileSystemPort,
-  paths: PathsService,
-  bundles: readonly GraduatedBundle[],
-): Promise<{ unregistered: string[]; unreadable: boolean }> {
-  if (bundles.length === 0) return { unregistered: [], unreadable: false };
-  const folders = bundles.map((bundle) => hubRelative(paths, bundle.path));
-  const registry = await foldersInAnyPass(fs, paths, folders);
-  return {
-    unregistered: bundles
-      .filter((_, index) => !registry.registered.includes(folders[index] ?? ""))
-      .map((bundle) => basename(bundle.path)),
-    unreadable: registry.unreadable,
-  };
-}
-
-async function movedFiles(
-  fs: FileSystemPort,
-  paths: PathsService,
-  moves: readonly ArchiveMove[],
-): Promise<Array<{ from: string; to: string }>> {
-  const out: Array<{ from: string; to: string }> = [];
-  for (const move of moves) {
-    if (move.kind !== "bundle") {
-      out.push({ from: move.from, to: move.to });
-      continue;
-    }
-    const root = join(paths.hubDir(), move.from);
-    for (const file of (await collectFilesByExt(fs, root, "")).sort()) {
-      const inside = relative(root, file).split(sep).join("/");
-      out.push({ from: `${move.from}/${inside}`, to: `${move.to}/${inside}` });
-    }
-  }
-  return out;
-}
-
 /** The work folders a publication emptied under `pendientes/` go too: best effort. */
 async function pruneEmptySources(
   fs: FileSystemPort,
   paths: PathsService,
-  moves: readonly ArchiveMove[],
+  removed: readonly ConsumedFile[],
 ): Promise<void> {
   const pending = join(paths.hubDir(), "docs", "scripts", "pendientes");
   const dirs = new Set(
-    moves.filter((move) => move.kind === "draft").map((move) => join(paths.hubDir(), move.from)),
+    removed.filter((file) => file.kind === "draft").map((file) => join(paths.hubDir(), file.path)),
   );
   for (const file of dirs) {
     let dir = join(file, "..");
@@ -1793,6 +1824,7 @@ function validateEchoedScope(raw: string, prepared: ExportPrepared): SemanticPar
 function readBundleDecisions(
   response: { decisions?: Record<string, unknown> },
   prepared: ExportPrepared,
+  unit: string,
 ): SemanticParse<Record<"supersedes" | "requires", string[]>> {
   const decisions = response.decisions ?? {};
   const bundles = new Set(prepared.availableBundles ?? []);
@@ -1806,7 +1838,7 @@ function readBundleDecisions(
       };
     }
     const names = value as string[];
-    if (names.includes(basename(prepared.unit)))
+    if (names.includes(basename(unit)))
       return { ok: false, failure: reject(`${key} incluye el bundle que se está publicando`) };
     const missing = names.filter((name) => !bundles.has(name));
     if (missing.length > 0)
@@ -1829,7 +1861,7 @@ function checkArtifactShape(
   const name = artifact.path.slice(unit.length + 1);
   const indivisible =
     policy.shape === "document" ||
-    ["README.md", "RUNBOOK.md", "00-ROLLBACK.sql", "rollback/00-global/00-ROLLBACK.sql"].includes(
+    ["README.md", "RUNBOOK.md", "00-ROLLBACK.sql", ...Object.values(GLOBAL_ROLLBACK)].includes(
       name,
     );
   const bytes = Buffer.byteLength(artifact.content, "utf8");
@@ -1849,20 +1881,6 @@ function checkArtifactShape(
     return reject(`'${artifact.path}' está vacío`);
   }
   return null;
-}
-
-async function exportUsedNumbers(
-  fs: FileSystemPort,
-  paths: PathsService,
-  dir: string,
-): Promise<Set<string>> {
-  const usedNumbers = await publishedCorrelatives(fs, publicationsLedgerFile(paths), dir);
-  for (const pass of (await readReleasePasses(fs, paths)).events) {
-    if (pass.event !== "linked" || !pass.artifact.startsWith(`${dir}/`)) continue;
-    const recorded = leadingCorrelative(pass.artifact.slice(dir.length + 1).split("/")[0] ?? "");
-    if (recorded !== null) usedNumbers.add(recorded);
-  }
-  return usedNumbers;
 }
 
 function buildExportScope(
@@ -1937,4 +1955,225 @@ async function recordExportPublication(
     publicationsLedgerFile(paths),
     publicationRows(written, `export-${prepared.category}`),
   );
+}
+
+// ── check: a published bundle, revalidated where it lies ─────────────────────
+
+/** What `check` found in a published bundle and what it did with its manifest. */
+export interface BundleCheck {
+  /** Hub-relative path of the bundle. */
+  bundle: string;
+  generation: ScriptsGeneration;
+  /** Every shape problem, each one its cause; empty when the shape holds. */
+  problems: string[];
+  /** Environments where a pass that links this bundle recorded it as applied. */
+  applied_in: string[];
+  /** The pass book has unreadable lines, so the bundle counts as applied. */
+  book_unreadable: boolean;
+  /** `updated` = rewritten · `current` = already matched the files · `kept` = not written. */
+  manifest: "updated" | "current" | "kept";
+}
+
+/**
+ * Revalidate a published bundle on disk with the same shape rules a new one
+ * passes, and bring its `bundle.json` up to date with the files as they are now.
+ *
+ * Correcting in place is only for a bundle no environment ran: once a pass
+ * records it as applied, what ran there is what the bundle said then, and the
+ * correction belongs in a new bundle. An unreadable book cannot say it did not
+ * run, so it counts as applied. Nothing else is created, moved or archived.
+ */
+export async function checkBundle(
+  fs: FileSystemPort,
+  paths: PathsService,
+  ref: string,
+): Promise<SemanticParse<BundleCheck>> {
+  const located = await locateBundle(fs, paths, ref);
+  if (!located.ok) return located;
+  const absolute = located.value;
+  const bundle = hubRelative(paths, absolute);
+  const files = await bundleDiskFiles(fs, absolute);
+  const generation: ScriptsGeneration = files.some((file) => file.name === GLOBAL_ROLLBACK.legacy)
+    ? "legacy"
+    : "current";
+  const artifacts = await Promise.all(
+    files
+      .filter((file) => file.name !== "bundle.json")
+      .map(async (file) => ({
+        path: `${bundle}/${file.name}`,
+        content: await fs.readText(file.absolute),
+      })),
+  );
+  const manifestPath = join(absolute, "bundle.json");
+  const manifest = await readManifest(fs, manifestPath);
+  const problems = [
+    ...bundleProblems(artifacts, bundle, generation),
+    ...("why" in manifest ? [manifest.why] : []),
+  ];
+  const ledger = await appliedEnvironments(fs, paths, bundle);
+  const found = {
+    bundle,
+    generation,
+    problems,
+    applied_in: ledger.environments,
+    book_unreadable: ledger.unreadable,
+  };
+  if (
+    problems.length > 0 ||
+    ledger.unreadable ||
+    ledger.environments.length > 0 ||
+    "why" in manifest
+  ) {
+    return { ok: true, value: { ...found, manifest: "kept" } };
+  }
+  const digests = bundleFileDigests(
+    await Promise.all(
+      files.map(async (file) => ({ path: file.name, bytes: await fs.readBytes(file.absolute) })),
+    ),
+  );
+  const text = manifestText({ ...manifest.value, files: digests });
+  const written = await withCwdLock(fs, paths, async () => {
+    if ((await fs.exists(manifestPath)) && (await fs.readText(manifestPath)) === text) {
+      return "current" as const;
+    }
+    await fs.writeText(manifestPath, text);
+    return "updated" as const;
+  });
+  if (typeof written !== "string") {
+    return {
+      ok: false,
+      failure: {
+        code: "LOCK_BUSY",
+        message: written.error,
+        action: "esperá a que termine la otra operación y volvé a correr check",
+      },
+    };
+  }
+  return { ok: true, value: { ...found, manifest: written } };
+}
+
+/** Every problem of a bundle's files at once, so one pass of corrections fixes them all. */
+function bundleProblems(
+  artifacts: readonly SemanticArtifact[],
+  unit: string,
+  generation: ScriptsGeneration,
+): string[] {
+  const policy = resolvePolicy("scripts");
+  return [
+    ...artifacts.flatMap((artifact) => {
+      const failure = checkArtifactShape(artifact, policy, unit);
+      return failure === null ? [] : [failure.message];
+    }),
+    ...scriptsStructureFailures(artifacts, unit, generation),
+  ];
+}
+
+/**
+ * The bundle a reference names: its number, or its path from the hub or from
+ * `docs/scripts/`. A folder that still holds a reservation is not published yet.
+ */
+async function locateBundle(
+  fs: FileSystemPort,
+  paths: PathsService,
+  ref: string,
+): Promise<SemanticParse<string>> {
+  const root = join(paths.hubDir(), SCRIPTS_FOLDER);
+  const folders = (await fs.exists(root))
+    ? (await fs.list(root)).filter((entry) => entry.type === "dir")
+    : [];
+  const published: string[] = [];
+  for (const folder of folders) {
+    if (leadingCorrelative(folder.name) === null) continue;
+    if (!(await fs.exists(join(folder.path, FOLDER_RESERVATION_MARKER)))) {
+      published.push(folder.name);
+    }
+  }
+  const clean = ref.trim().replace(/[\\/]+$/, "");
+  const matches = /^\d+$/.test(clean)
+    ? published.filter((name) => sameCorrelative(leadingCorrelative(name) ?? "", clean))
+    : published.filter((name) =>
+        [isAbsolute(clean) ? clean : join(paths.hubDir(), clean), join(root, clean)].includes(
+          join(root, name),
+        ),
+      );
+  if (matches.length === 1 && matches[0] !== undefined) {
+    return { ok: true, value: join(root, matches[0]) };
+  }
+  return {
+    ok: false,
+    failure: {
+      code: matches.length === 0 ? "EXPORT_BUNDLE_NOT_FOUND" : "EXPORT_BUNDLE_AMBIGUOUS",
+      message:
+        matches.length === 0
+          ? `'${ref}' no es un bundle publicado de ${SCRIPTS_FOLDER}/`
+          : `'${ref}' nombra más de un bundle: ${matches.join(", ")}`,
+      action:
+        published.length === 0
+          ? `no hay bundles publicados en ${SCRIPTS_FOLDER}/`
+          : `nombrá el bundle por su ruta o su número; hay: ${published.join(", ")}`,
+    },
+  };
+}
+
+/** A bundle's files by their path inside it, without a 34.0.1 `archivo/` or hidden files. */
+async function bundleDiskFiles(
+  fs: FileSystemPort,
+  absolute: string,
+): Promise<Array<{ name: string; absolute: string }>> {
+  return (await bundleFiles(fs, absolute, ""))
+    .map((path) => ({ name: relative(absolute, path).split(sep).join("/"), absolute: path }))
+    .filter((file) => !file.name.split("/").some((segment) => segment.startsWith(".")))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The manifest `check` rewrites, everything but `files` kept as it was. A
+ * bundle without one gets an empty origin; one that cannot be read is a
+ * problem, never something to overwrite.
+ */
+async function readManifest(
+  fs: FileSystemPort,
+  path: string,
+): Promise<{ value: Record<string, unknown> } | { why: string }> {
+  if (!(await fs.exists(path))) {
+    return {
+      value: {
+        version: 1,
+        supersedes: [],
+        requires: [],
+        origin: { pending: [], standalone_sql: [], bundles: [] },
+      },
+    };
+  }
+  try {
+    const value: unknown = JSON.parse(await fs.readText(path));
+    if (typeof value === "object" && value !== null && !Array.isArray(value)) {
+      return { value: value as Record<string, unknown> };
+    }
+  } catch {
+    // reported below
+  }
+  return { why: "bundle.json no es un objeto JSON legible: corregilo o borralo para regenerarlo" };
+}
+
+/**
+ * Where the pass book says this bundle ran: a pass that links the bundle, or a
+ * file inside it, and recorded an application. An unreadable book answers
+ * nothing, and the caller treats that as applied.
+ */
+async function appliedEnvironments(
+  fs: FileSystemPort,
+  paths: PathsService,
+  bundle: string,
+): Promise<{ unreadable: boolean; environments: string[] }> {
+  const read = await readReleasePasses(fs, paths);
+  if (read.unreadable > 0) return { unreadable: true, environments: [] };
+  const linksBundle = (artifact: string) => {
+    const clean = slashed(artifact.replaceAll("\\", "/")).replace(/\/+$/, "");
+    return clean === bundle || clean.startsWith(`${bundle}/`);
+  };
+  const environments = derivePasses(read.events)
+    .filter((pass) => pass.applications.length > 0 && pass.artifacts.some(linksBundle))
+    .flatMap((pass) => pass.applications.map((application) => application.environment));
+  return { unreadable: false, environments: [...new Set(environments)] };
 }

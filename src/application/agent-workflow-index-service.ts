@@ -2,6 +2,11 @@ import { basename, join, relative } from "node:path";
 import { type AgentWorkflowNodeId, formatNodeId } from "../domain/agent-workflow-node.js";
 import { CORRELATIVE_SOURCE, compareCorrelatives, isCorrelative } from "../domain/correlative.js";
 import type { NoteFailure } from "../domain/decision-note.js";
+import {
+  type CoreDocsCanon,
+  DECISIONS_FOLDER,
+  DEFAULT_CORE_DOCS_CANON,
+} from "../domain/docs-canon.js";
 import { type EffectiveContract, composeEffectiveContract } from "../domain/effective-contract.js";
 import type { AssuranceStatus } from "../domain/flow/route.js";
 import {
@@ -25,11 +30,6 @@ import { type SlotState, sanctionedActionFor } from "./claims-recovery.js";
 import { type CutIntentRead, readCutIntents, readingForPlan } from "./cut-intent-ledger.js";
 import { localDateIso } from "./dates.js";
 import { noteIndexPath, readNoteIndex } from "./decision-note-service.js";
-import {
-  type CoreDocsCanon,
-  DEFAULT_DOCS_CANON,
-  resolveCoreDocsCanon,
-} from "./docs-canon-service.js";
 import { humanizeRelativeEs } from "./humanize-es.js";
 import { firstNonEmptyLine, parseMdSection } from "./markdown.js";
 import {
@@ -71,7 +71,7 @@ import {
   readReleasePasses,
 } from "./release-pass-ledger.js";
 import { sourceAliasesOfPlan } from "./source-boundary-policy.js";
-import { type UnsortedDocs, findUnsortedDocs } from "./unsorted-docs-service.js";
+import { type UnsortedDocs, findUnsortedDocs, ignoredDocsTables } from "./unsorted-docs-service.js";
 
 /** How far along a session is — derived from its folder, never declared. */
 export type SessionPhase = "abierta" | "reanudada" | "cerrada" | "pausada" | "abandonada";
@@ -511,8 +511,8 @@ export interface AgentWorkflowIndex {
   reservations: IndexedReservation[];
   /** Non-fatal, never silent: an unreadable `docs/` is not an empty one. */
   reservations_error?: string;
-  /** Present when `[docs]` is invalid; readers deliberately did not guess paths. */
-  docs_canon_error?: string;
+  /** Config files that still declare a `[docs]` table, which is no longer read. */
+  docs_table_ignored?: string[];
   /** Documents out of order, present only when there is at least one. */
   unsorted_docs?: UnsortedDocs;
 }
@@ -570,8 +570,7 @@ export async function buildAgentWorkflowIndex(
   const cwd = paths.hubDir();
 
   const hub = await readHub(fs, paths, cwd);
-  const canon = await resolveCoreDocsCanon(fs, paths);
-  const docs = canon.ok ? canon.canon : null;
+  const docs = DEFAULT_CORE_DOCS_CANON;
   // Scanned BEFORE the documents, because it is what tells them apart: a
   // reservation and a legacy placeholder both look like a numbered document to a
   // filename regex, and only the ledger plus the bytes together can say which is
@@ -582,11 +581,9 @@ export async function buildAgentWorkflowIndex(
   const heldPaths = new Set(slotScan.slots.map((slot) => slot.path));
   // `docs/` is the only record: an unreadable folder is never reported as an
   // empty board.
-  if (docs !== null) {
-    for (const dir of [docs.spec, docs.plan]) await assertListable(fs, join(cwd, dir));
-  }
-  const specs = docs === null ? [] : await readSpecs(fs, cwd, docs.spec, now, heldPaths);
-  const plans = docs === null ? [] : await readPlans(fs, cwd, specs, docs, now, heldPaths);
+  for (const dir of [docs.spec, docs.plan]) await assertListable(fs, join(cwd, dir));
+  const specs = await readSpecs(fs, cwd, docs.spec, now, heldPaths);
+  const plans = await readPlans(fs, cwd, specs, docs, now, heldPaths);
   const model = await readDocumentsModel(fs, paths, { git: input.git, specs, plans });
   const { sessions, isolation } = model;
   // One read of the pass ledger for the whole board, like the runs above: every
@@ -598,7 +595,8 @@ export async function buildAgentWorkflowIndex(
   const cuts = await readCutIntents(fs, paths);
   const livePlans = new Set(plans.map((plan) => formatNodeId({ kind: "plan", key: plan.number })));
   attachProduction(specs, plans, passes);
-  const unsorted = canon.ok ? await findUnsortedDocs(fs, paths) : null;
+  const unsorted = await findUnsortedDocs(fs, paths, input.git);
+  const ignored = await ignoredDocsTables(fs, paths);
   return {
     hub,
     model: "documents",
@@ -624,7 +622,7 @@ export async function buildAgentWorkflowIndex(
       next: sanctionedActionFor(slot),
     })),
     ...(slotScan.error !== undefined ? { reservations_error: slotScan.error } : {}),
-    ...(canon.ok ? {} : { docs_canon_error: canon.error }),
+    ...(ignored.length === 0 ? {} : { docs_table_ignored: ignored }),
     ...(unsorted === null ? {} : { unsorted_docs: unsorted }),
   };
 }
@@ -1608,7 +1606,7 @@ async function readPlans(
   const chainOf = async (spec: IndexedSpec): Promise<ChainReading> => {
     const cached = chains.get(spec.number);
     if (cached !== undefined) return cached;
-    const path = noteIndexPath(DEFAULT_DOCS_CANON.decision, spec.number, spec.slug);
+    const path = noteIndexPath(DECISIONS_FOLDER, spec.number, spec.slug);
     // A chain that does not parse is NOT "no obligations", and until now the
     // code said so in a comment while doing the opposite: it fell back to an
     // empty list, so a corrupt index read as a clean slate and let a plan close

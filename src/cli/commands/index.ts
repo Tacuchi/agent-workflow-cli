@@ -30,7 +30,6 @@ import { hubTidyCommand } from "./hub-tidy.js";
 import { hubsCommand } from "./hubs.js";
 import { mergeStateCommand } from "./merge-state.js";
 import { attachMultirootCommand, detachMultirootCommand } from "./multiroot.js";
-import { persistCommand } from "./persist.js";
 import { planCommand } from "./plan.js";
 import { pluginDoctorCommand } from "./plugin-doctor.js";
 import { releasePassCommand } from "./release-pass.js";
@@ -56,7 +55,6 @@ export const ALL_COMMANDS: readonly CliCommand[] = [
   statusCommand,
   resumeCommand,
   hostMemoryCommand,
-  persistCommand,
   hubTidyCommand,
   exportScriptsCommand,
   stackCommand,

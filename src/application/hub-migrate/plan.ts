@@ -169,7 +169,7 @@ export async function planHubMigration(
     if (outcome.kind === "conflict") conflicts.push(outcome.conflict);
   }
 
-  const aliases = await planAliasRewrites(fs, paths, hub);
+  const aliases = await planAliasRewrites(fs, hub);
   const runs = await runScopeRewrites(fs, paths, lockedRuns, aliases);
   for (const conflict of runs.conflicts) {
     conflicts.push({

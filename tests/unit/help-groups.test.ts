@@ -189,12 +189,11 @@ describe("aw --help — contract once, one command per intent, dev-only apart", 
     }
   });
 
-  it("leads with seven intents, each answered by exactly one registered command", () => {
+  it("leads with six intents, each answered by exactly one registered command", () => {
     expect(INTENTS.map((row) => row.intent)).toEqual([
       "what to resume",
       "what is pending",
-      "publish a document in docs/",
-      "number a new document",
+      "number or publish a document",
       "diagnose the installation",
       "consolidate SQL",
       "read where a flow stands",

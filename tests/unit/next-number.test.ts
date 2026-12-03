@@ -6,6 +6,7 @@ import { NodeFileSystem } from "../../src/adapters/node-file-system.js";
 import { runNextNumber } from "../../src/application/dev-only-services.js";
 import { PathsService } from "../../src/application/paths-service.js";
 import { normalizeNamespace } from "../../src/runtime/namespace.js";
+import { type DocFlowHub, docFlowHub } from "../helpers/doc-flow-hub.js";
 import { FakeEnv } from "../helpers/fake-env.js";
 
 describe("runNextNumber", () => {
@@ -90,5 +91,45 @@ describe("runNextNumber", () => {
     });
     expect(after1000.current_max).toBe(1000);
     expect(after1000.next).toBe("1001");
+  });
+});
+
+describe("aw next-number: la consulta y --publish dan el mismo número", () => {
+  let hub: DocFlowHub;
+  const next = (dir: string, args: string[] = [], stdin?: string) =>
+    hub.aw(["next-number", dir, ...args], stdin).json;
+  beforeEach(() => {
+    hub = docFlowHub();
+  });
+  afterEach(() => hub.dispose());
+
+  it("en una subcarpeta anidada cuenta solo esa carpeta", () => {
+    const dir = "docs/insumos/2026/entrevistas";
+    mkdirSync(join(hub.root, dir), { recursive: true });
+    writeFileSync(join(hub.root, dir, "004-cliente.md"), "x\n");
+    writeFileSync(join(hub.root, "docs/insumos/009-otro.md"), "x\n");
+    // Un libro de publicaciones viejo ya no cuenta.
+    writeFileSync(
+      join(hub.root, ".workflow/publications.jsonl"),
+      `${JSON.stringify({ document: `${dir}/020-viejo.md` })}\n`,
+    );
+    const queried = next(dir);
+    expect(queried.next).toBe("005");
+    expect(next(dir, ["--publish", "proveedor.md"], "# Proveedor\n").published_path).toBe(
+      `${dir}/${queried.next}-proveedor.md`,
+    );
+  });
+
+  it("en docs/scripts también cuentan los bundles enlazados en el libro de pases", () => {
+    mkdirSync(join(hub.root, "docs/scripts/002-export"), { recursive: true });
+    writeFileSync(
+      join(hub.root, ".workflow/release-passes.jsonl"),
+      `${JSON.stringify({ version: 1, at: "2026-12-01T10:00:00Z", event: "linked", pass_version: "1.0", artifact: "docs/scripts/006-corregido" })}\n`,
+    );
+    const queried = next("docs/scripts");
+    expect(queried.next).toBe("007");
+    expect(next("docs/scripts", ["--publish", "nota.md"], "# Nota\n").published_path).toBe(
+      "docs/scripts/007-nota.md",
+    );
   });
 });

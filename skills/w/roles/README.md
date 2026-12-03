@@ -1,6 +1,6 @@
 # roles/ — aw orientation
 
-The only aw-owned binding role is `overview`, fulfilled by the bundled `w` skill. It is available to any loop when orientation is useful. The CLI resolves this binding from its built-in default, then `~/.workflow/skills.toml`, then `.workflow/skills.toml`. The canonical value `w` or `off` applies; unrelated names are reported without changing the file. `[docs]` has its own cascade.
+The only aw-owned binding role is `overview`, fulfilled by the bundled `w` skill. It is available to any loop when orientation is useful. The CLI resolves this binding from its built-in default, then `~/.workflow/skills.toml`, then `.workflow/skills.toml`. The canonical value `w` or `off` applies; unrelated names are reported without changing the file.
 
 ```toml
 [skills]

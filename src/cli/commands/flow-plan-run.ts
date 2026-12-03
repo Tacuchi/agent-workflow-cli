@@ -1,5 +1,4 @@
 import { localDateIso } from "../../application/dates.js";
-import { resolveDocsLayout } from "../../application/docs-canon-service.js";
 import { readHubBlock } from "../../application/parsers/hub-block.js";
 import { resolveHubRootFrom } from "../../application/paths-service.js";
 import { resolveCheckout } from "../../application/plan-run/checkout.js";
@@ -24,7 +23,6 @@ import {
   quickUnit,
 } from "../../application/plan-run/units.js";
 import { publicationsLedgerHubPath } from "../../application/publications-ledger.js";
-import { DEFAULT_DOCS_LAYOUT, type DocsLayout } from "../../domain/docs-order.js";
 import { hubKey, unitsRoot } from "../../domain/isolation-unit.js";
 import type { CommandResult } from "../../domain/types.js";
 import type { GitPort } from "../../ports/git.js";
@@ -159,9 +157,7 @@ async function commitVerb(
   }
   const where =
     alias === "hub"
-      ? await hubWhere(ctx.git, root, paths, await hubLayout(ctx), [
-          publicationsLedgerHubPath(ctx.paths),
-        ])
+      ? await hubWhere(ctx.git, root, paths, [publicationsLedgerHubPath(ctx.paths)])
       : await sourceWhere(ctx, alias, repo, chosen);
   if (!where.ok) return fail(where.failure.code, where.failure.message, where.failure.action);
   const { checkout, prefix } = where.value;
@@ -195,17 +191,11 @@ type Where =
  * repository git spells them with the hub's prefix (spec 067, ID03), and a path
  * already carrying it is refused before the deliverables boundary.
  */
-/** The hub's own layout; the default when `[docs]` is invalid, which its own notice reports. */
-async function hubLayout(ctx: CliContext): Promise<DocsLayout> {
-  const resolved = await resolveDocsLayout(ctx.fs, ctx.paths);
-  return resolved.ok ? resolved.layout : DEFAULT_DOCS_LAYOUT;
-}
 
 async function hubWhere(
   git: GitPort,
   root: string,
   paths: readonly string[],
-  layout: DocsLayout,
   records: readonly string[],
 ): Promise<Where> {
   const prefix = (await git.repoPrefix(root)) ?? "";
@@ -224,14 +214,13 @@ async function hubWhere(
   }
   const outside = deliverableViolations(
     await hubChanges(git, root, prefix, paths),
-    layout,
     new Set(records),
   );
   if (outside.length > 0) {
     return refused(
       "DELIVERABLE_OUTSIDE_DOCS",
       outside.map((item) => `${item.path}: ${item.reason}`).join(" · "),
-      "un commit del hub lleva specs, planes, research y los entregables numerados de docs/diagrams, docs/manuals y docs/reports, más bundles y docs/scripts/pendientes/<trabajo>/",
+      "un commit del hub lleva lo que vive en docs/; mové a docs/ lo que esté fuera, o dejalo fuera del commit",
     );
   }
   return { ok: true, value: { checkout: root, prefix } };

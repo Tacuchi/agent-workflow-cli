@@ -76,7 +76,7 @@ async function readVerb(
     ...(doc !== undefined ? { doc } : {}),
   });
   if (!read.ok) return fail(read.failure.code, read.failure.message, read.failure.action);
-  const unsorted = await unsortedNotice(ctx.fs, ctx.paths);
+  const unsorted = await unsortedNotice(ctx.fs, ctx.paths, ctx.git);
   return { ok: true, data: { ...read.value, ...unsorted }, exitCode: 0 };
 }
 

@@ -32,12 +32,15 @@
 
 import { join } from "node:path";
 import { normalizeCorrelativeInput } from "../domain/correlative.js";
-import { type CoreDocsCanon, coreDocumentKindForPath } from "../domain/docs-canon.js";
+import {
+  type CoreDocsCanon,
+  DEFAULT_CORE_DOCS_CANON,
+  coreDocumentKindForPath,
+} from "../domain/docs-canon.js";
 import { baseDigest, sealProposal } from "../domain/proposal.js";
 import { checkSafeRelativePath } from "../domain/safe-path.js";
 import type { EnvPort } from "../ports/env.js";
 import type { FileSystemPort } from "../ports/file-system.js";
-import { resolveCoreDocsCanon } from "./docs-canon-service.js";
 import { applyLocalProposal } from "./local-proposal.js";
 import { scanMarkdown } from "./markdown.js";
 import { parseExecutionBatches } from "./parsers/execution-batches.js";
@@ -345,33 +348,23 @@ async function resolveTarget(
   target: string,
 ): Promise<ResolvedTarget | { failure: AmendFailure }> {
   const root = await resolveHubRoot(fs, env, paths);
-  const canon = await resolveCoreDocsCanon(fs, paths);
-  if (!canon.ok) {
-    return {
-      failure: {
-        code: "AMEND_TARGET_UNKNOWN",
-        message: canon.error,
-        action: "corregí el canon documental del hub y volvé a intentar",
-      },
-    };
-  }
-  const relative = await resolveRelative(fs, root, canon.canon, target);
+  const relative = await resolveRelative(fs, root, DEFAULT_CORE_DOCS_CANON, target);
   if (relative === null || !checkSafeRelativePath(relative).ok) {
     return {
       failure: {
         code: "AMEND_TARGET_UNKNOWN",
         message: `no se pudo resolver '${target}' a una spec o un plan del hub`,
-        action: `pasá la ruta relativa del documento (${canon.canon.spec}/… o ${canon.canon.plan}/…) o su correlativo`,
+        action: `pasá la ruta relativa del documento (${DEFAULT_CORE_DOCS_CANON.spec}/… o ${DEFAULT_CORE_DOCS_CANON.plan}/…) o su correlativo`,
       },
     };
   }
-  const kind = coreDocumentKindForPath(relative, canon.canon);
+  const kind = coreDocumentKindForPath(relative);
   if (kind !== "spec" && kind !== "plan") {
     return {
       failure: {
         code: "AMEND_TARGET_UNKNOWN",
         message: `'${relative}' no es una spec ni un plan: esta vía corrige la redacción de esos dos`,
-        action: `pasá un documento bajo ${canon.canon.spec}/ o ${canon.canon.plan}/`,
+        action: `pasá un documento bajo ${DEFAULT_CORE_DOCS_CANON.spec}/ o ${DEFAULT_CORE_DOCS_CANON.plan}/`,
       },
     };
   }
