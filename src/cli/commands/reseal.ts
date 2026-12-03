@@ -1,5 +1,5 @@
 /**
- * `aw reseal`: closing a legitimate baseline divergence without walking a whole
+ * `aw doc reseal`: closing a legitimate baseline divergence without walking a whole
  * `plan-refine`.
  *
  * A CROSS-CUTTING command, like the retirement pair: it opens no AgentWorkflowFlow and
@@ -30,7 +30,7 @@ type Action = "prepare" | "apply";
 
 const ACTIONS = new Set<Action>(["prepare", "apply"]);
 
-const USAGE = "uso: reseal prepare <plan> | reseal apply <plan> --approval <digest>";
+const USAGE = "uso: aw doc reseal prepare <plan> | aw doc reseal apply <plan> --approval <digest>";
 
 /** What `prepare` answers with: the preview, and the digest that authorizes it. */
 export interface ResealPrepareOutput {
@@ -64,7 +64,7 @@ function refuse(code: string, message: string, action: string): CommandResult<Re
 }
 
 export const resealCommand: CliCommand<ResealOutput> = {
-  name: "reseal",
+  name: "doc reseal",
   flags: { known: ["approval"], actions: { prepare: { known: [] }, apply: { known: [] } } },
   help: {
     purpose:
@@ -128,7 +128,7 @@ export const resealCommand: CliCommand<ResealOutput> = {
           status: "prepared",
           digest: prepared.proposal.digest,
           preview: prepared.preview,
-          next: `aw reseal apply ${prepared.preview.plan} --approval ${prepared.proposal.digest}`,
+          next: `aw doc reseal apply ${prepared.preview.plan} --approval ${prepared.proposal.digest}`,
         },
         exitCode: 0,
       };
@@ -136,7 +136,7 @@ export const resealCommand: CliCommand<ResealOutput> = {
 
     const approval = args.values.get("approval");
     if (approval === undefined || approval.trim().length === 0) {
-      const missing = `reseal apply exige --approval <digest>: corré 'aw reseal prepare ${target}' y aprobá el digest que muestra`;
+      const missing = `doc reseal apply exige --approval <digest>: corré 'aw doc reseal prepare ${target}' y aprobá el digest que muestra`;
       return refuse("APPROVAL_REQUIRED", missing, missing);
     }
     const applied = await applyReseal(ctx.fs, ctx.env, ctx.paths, {

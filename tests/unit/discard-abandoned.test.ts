@@ -1,4 +1,4 @@
-// Spec 066, AC-13 y D09: `aw discard` marca la spec o el plan como `abandoned`
+// Spec 066, AC-13 y D09: `aw doc discard` marca la spec o el plan como `abandoned`
 // sin borrarlo y sin tocar documentos compartidos con otros planes.
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -23,7 +23,7 @@ const plan = (number: string) =>
     "",
   ].join("\n");
 
-describe("aw discard marca abandoned sin borrar", () => {
+describe("aw doc discard marca abandoned sin borrar", () => {
   let hub: DocFlowHub;
   beforeEach(() => {
     hub = docFlowHub();
@@ -38,13 +38,14 @@ describe("aw discard marca abandoned sin borrar", () => {
   afterEach(() => hub.dispose());
 
   const discard = (target: string) => {
-    const prepared = hub.aw(["discard", "prepare", target]);
+    const prepared = hub.aw(["doc", "discard", "prepare", target]);
     expect(prepared.status, JSON.stringify(prepared.json)).toBe(0);
     expect(hub.changed()).toEqual([]);
     const preview = dataOf(prepared.json);
     return {
       preview,
-      apply: () => hub.aw(["discard", "apply", target, "--approval", preview.digest as string]),
+      apply: () =>
+        hub.aw(["doc", "discard", "apply", target, "--approval", preview.digest as string]),
     };
   };
 

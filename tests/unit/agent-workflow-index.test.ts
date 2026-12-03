@@ -682,10 +682,10 @@ describe("derivePipeline — cada eslabón de la precedencia, en su orden", () =
     // plan, la salida es el comando que lo salda.
     expect(item.action).toEqual({
       kind: "continue",
-      command: `aw settle prepare ${D_PLAN}`,
+      command: `aw doc settle prepare ${D_PLAN}`,
       mode: "settlement",
     });
-    expect(item.command).toBe(`aw settle prepare ${D_PLAN}`);
+    expect(item.command).toBe(`aw doc settle prepare ${D_PLAN}`);
   });
 
   it("4 · un legacy inconsistente sigue ejecutable en modo compatible, sin afirmar baseline", async () => {
@@ -907,7 +907,7 @@ describe("el ítem de un plan con compensación vigente siempre trae comando", (
     expect(item.detail.next).toContain("COMPENSACIÓN VIGENTE por DEC-001");
     expect(item.detail.next).toContain(OWING_TEXT);
     expect(item.detail.obligation).toBe(true);
-    expect(item.command).toBe(`aw settle prepare ${OWING_PLAN}`);
+    expect(item.command).toBe(`aw doc settle prepare ${OWING_PLAN}`);
     expect(item.action.kind).toBe("continue");
   });
 

@@ -854,7 +854,7 @@ describe("git-flow service", () => {
     });
 
     expect(result.status).toBe("error");
-    expect(result.results[0]?.error).toContain("aw set-working-branch core <rama>");
+    expect(result.results[0]?.error).toContain("aw source set working-branch core <rama>");
     expect(opLog(git.calls)).toEqual([]);
     const explicit = await runGitFlow(fs, git, paths(), {
       action: "sync",

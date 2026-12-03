@@ -139,7 +139,7 @@ export class GitCliAdapter implements GitPort {
     // short — and only ever on that line, which is what made it read as a path
     // that simply does not exist (`rc/…` for `src/…`). The comment this replaces
     // called the quirk back-compat for prior consumers; there were none. Every
-    // consumer (`aw sources`, `aw check-branch`, the branch hook) shows or counts
+    // consumer (`aw source list`, `aw check-branch`, the branch hook) shows or counts
     // paths, and no test pinned it either.
     return result.stdout
       .split("\n")

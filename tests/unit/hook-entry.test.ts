@@ -46,7 +46,7 @@ describe("entrada delgada del dist construido", () => {
     const { cwd, home } = fixture();
     const hub = join(cwd, "..", "hub");
     mkdirSync(hub);
-    expect(run(hub, home, ["hub-init", "--json"]).status).toBe(0);
+    expect(run(hub, home, ["hub", "init", "--json"]).status).toBe(0);
     const places = { "en un hub": hub, "fuera de un hub": cwd, "en $HOME": home };
     for (const [place, where] of Object.entries(places)) {
       const unknown = run(where, home, ["nopecmd"]);

@@ -11,7 +11,7 @@ import { ignoredFlagWarnings, withWarnings } from "../warnings.js";
 export type SessionMigrationOutput = SessionCleanup;
 
 /**
- * `aw hub-migrate --documents`: deletes what the session model left in the hub
+ * `aw hub migrate --documents`: deletes what the session model left in the hub
  * and commits it in the same call. `--dry-run` only says what it would do.
  */
 export async function sessionsMigrationVerb(

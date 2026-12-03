@@ -485,7 +485,7 @@ describe("una obligación legada se lee contra lo que el plan ya enumera", () =>
   it("la salida marca la lectura: el tablero no la afirma como palabra de la nota", () => {
     // El peor caso es justo el que NO bloquea: un traspaso legado vuelve el plan
     // cerrable, y afirmarlo como si lo dijera la nota esconde que nadie lo
-    // ratificó. La única superficie que lo marcaba era `aw settle`.
+    // ratificó. La única superficie que lo marcaba era `aw doc settle`.
     const r = reconcile([legacy(HANDOFF_ITEM)], planWith([HANDOFF_ITEM]));
     const exit = obligationExit(r, {
       plan: PLAN.path,
@@ -537,11 +537,11 @@ describe("obligationExit — una sola salida para los tres textos", () => {
     expect(exit?.action).not.toContain("F2/T2.3");
   });
 
-  it("la salida es `aw settle`, y nunca es nada", () => {
+  it("la salida es `aw doc settle`, y nunca es nada", () => {
     const exit = obligationExit(owing(), EXIT);
 
-    expect(exit?.command).toBe(`aw settle prepare ${PLAN.path}`);
-    expect(exit?.action).toContain(`aw settle prepare ${PLAN.path}`);
+    expect(exit?.command).toBe(`aw doc settle prepare ${PLAN.path}`);
+    expect(exit?.action).toContain(`aw doc settle prepare ${PLAN.path}`);
   });
 
   it("el traspaso tiene salida y NO tiene bloqueo: son dos hechos distintos", () => {
@@ -551,7 +551,7 @@ describe("obligationExit — una sola salida para los tres textos", () => {
     expect(r.closable).toBe(true);
     expect(exit?.kind).toBe("handoff");
     expect(exit?.headline).toContain("no bloquea el cierre");
-    expect(exit?.command).toBe(`aw settle prepare ${PLAN.path}`);
+    expect(exit?.command).toBe(`aw doc settle prepare ${PLAN.path}`);
   });
 
   it("un linaje ilegible nombra su REPARACIÓN, no un punto de fase", () => {
@@ -585,7 +585,7 @@ describe("obligationExit — una sola salida para los tres textos", () => {
     expect(exit?.headline).not.toContain("retomá en");
     expect(exit?.headline).not.toContain(EXIT.current_point);
     // La salida sigue existiendo: un rechazo sin comando es una pared.
-    expect(exit?.command).toBe(`aw settle prepare ${PLAN.path}`);
+    expect(exit?.command).toBe(`aw doc settle prepare ${PLAN.path}`);
   });
 
   it("no cerrable y sin obligación nombrada es la composición, no un traspaso", () => {

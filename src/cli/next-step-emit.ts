@@ -1,4 +1,5 @@
 import { type NextStep, commandIn, nextStepOf } from "../domain/next-step.js";
+import { resolveCommandPath } from "./command-tree.js";
 import { ALL_COMMANDS } from "./commands/index.js";
 import { contractFor, isRuntimeFlag } from "./commands/unknown-flags.js";
 
@@ -76,7 +77,7 @@ function flagsPassed(tokens: readonly string[]): Set<string> {
   );
 }
 
-/** Whether the positionals left once command, action and flag values are removed cover `args`. */
+/** Whether the positionals left once action and flag values are removed cover `args`. */
 function argumentsCovered(target: Target, action: string | undefined, tokens: readonly string[]) {
   const args = action === undefined ? target.help.args : target.help.actions?.[action]?.args;
   if (args?.startsWith("<") !== true) return true;
@@ -89,7 +90,7 @@ function argumentsCovered(target: Target, action: string | undefined, tokens: re
     if (!token.startsWith("--")) bare += 1;
     else if (!token.includes("=") && takesValue(token.slice(2))) i += 1;
   }
-  return bare > (action === undefined ? 1 : 2);
+  return bare > (action === undefined ? 0 : 1);
 }
 
 /**
@@ -98,10 +99,15 @@ function argumentsCovered(target: Target, action: string | undefined, tokens: re
  * requires — a flag, one of an exclusive group, a positional — is missing.
  */
 export function fitsContract(command: string): boolean {
-  const tokens = command.split(/\s+/).slice(1);
-  const [name, maybeAction] = tokens;
-  const target = ALL_COMMANDS.find((candidate) => candidate.name === name);
+  const [first, ...rest] = command.split(/\s+/).slice(1);
+  if (first === undefined) return false;
+  const names = new Set(ALL_COMMANDS.map((candidate) => candidate.name));
+  const leading = rest.findIndex((token) => token.startsWith("-"));
+  const path = resolveCommandPath(first, leading < 0 ? rest : rest.slice(0, leading), names);
+  const target = ALL_COMMANDS.find((candidate) => candidate.name === path.name);
   if (target === undefined) return false;
+  const tokens = rest.slice(path.depth);
+  const [maybeAction] = tokens;
   const actions = target.flags.actions;
   const action =
     maybeAction !== undefined && actions?.[maybeAction] !== undefined ? maybeAction : undefined;

@@ -54,9 +54,9 @@ export interface HubBlockUpsertInput {
   pipeline?: HubPipeline;
   /** `--init`: declare fuentes from CLI flags (`--fuente alias:path[:rama]`, repeatable). */
   fuentes?: HubBlockUpsertFuente[];
-  /** When true, the declared `fuentes` REPLACE the existing ones (no merge). hub-init uses it to be authoritative and support removing sources. */
+  /** When true, the declared `fuentes` REPLACE the existing ones (no merge). `hub init` uses it to be authoritative and support removing sources. */
   replaceFuentes?: boolean;
-  /** Aliases to prune from the block: removed from `Fuentes` + `working_branches` + `qa_branches`. Used by remove-source. */
+  /** Aliases to prune from the block: removed from `Fuentes` + `working_branches` + `qa_branches`. Used by `source remove`. */
   removeAliases?: string[];
   /** Default main branch applied to fuentes that do not declare one. */
   mainBranch?: string;
@@ -140,7 +140,7 @@ export async function previewHubBlockUpsert(
   return composePayload({ ...input, verbose: true }, { results, hasError: false }, plan);
 }
 
-/** agent-workflow writes the block to AGENTS.md only; a legacy CLAUDE.md is left for `aw hub-migrate`. */
+/** agent-workflow writes the block to AGENTS.md only; a legacy CLAUDE.md is left for `aw hub migrate`. */
 function blockFiles(cwd: string): string[] {
   return [join(cwd, BLOCK_FILE)];
 }
@@ -258,7 +258,7 @@ async function portableSources(
     if (!(await sourceExistsOnHost(fs, declared))) {
       if (!existingAliases.has(source.alias))
         throw new Error(
-          `la ruta de la fuente ${source.alias} no existe en este host: ${declared}; declárala con aw add-source ${source.alias}:<ruta>`,
+          `la ruta de la fuente ${source.alias} no existe en este host: ${declared}; declárala con aw source add ${source.alias}:<ruta>`,
         );
       notMigrated.push(source.alias);
       fuentes.push({ ...source, declared_path: declared });
@@ -311,7 +311,7 @@ function prunePipeline(render: RenderHubBlockInput): string[] {
 
 /**
  * Intersect the branch surfaces with the declared sources when the caller is
- * authoritative (`replaceFuentes`). `remove-source` already purges both
+ * authoritative (`replaceFuentes`). `source remove` already purges both
  * surfaces; reconciling reaches the same block through another door, and left
  * alone it kept a working branch for a source it had just removed.
  */

@@ -41,7 +41,7 @@ it("reports the retired heading and conflicting markers without deleting or writ
   for (const suffix of ["retired-heading", "marker-conflict"]) {
     const finding = report.findings.find((f) => f.id.endsWith(suffix));
     expect(finding).toBeDefined();
-    expect(finding?.remediation.guidance.join(" ")).toContain("aw hub-migrate");
+    expect(finding?.remediation.guidance.join(" ")).toContain("aw hub migrate");
   }
   expect(await fs.exists("/hub/.workflow/workline.json")).toBe(true);
   expect(fs.writes.size).toBe(0);

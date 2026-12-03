@@ -1,5 +1,5 @@
 // Un hub del modelo de sesiones sigue funcionando con un aviso, y
-// `aw hub-migrate --documents` borra sus restos y commitea en la misma llamada:
+// `aw hub migrate --documents` borra sus restos y commitea en la misma llamada:
 // conserva specs, planes, números y relaciones, y no inventa un estado.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -32,7 +32,7 @@ const PLANS: Record<string, string> = {
   "docs/plans/014-plan-contradictorio.md": plan("014", "> Estado: open", ["x", "x"]),
 };
 
-describe("aw hub-migrate --documents", () => {
+describe("aw hub migrate --documents", () => {
   let hub: DocFlowHub;
   beforeEach(() => {
     hub = docFlowHub();
@@ -75,14 +75,14 @@ describe("aw hub-migrate --documents", () => {
     expect(status.status, JSON.stringify(status.json)).toBe(0);
     const warnings = dataOf(status.json).warnings as { code: string; action: string }[];
     const leftovers = warnings.find((warning) => warning.code === "HUB_SESSION_LEFTOVERS");
-    expect(leftovers?.action).toContain("aw hub-migrate --documents");
+    expect(leftovers?.action).toContain("aw hub migrate --documents");
     expect(JSON.stringify(status.json)).not.toContain("HUB_MIGRATION_REQUIRED");
     expect(hub.aw(["status", "--help"]).status).toBe(0);
     expect(hub.changed()).toEqual([]);
   });
 
   it("`--dry-run` dice qué borraría y qué planes reescribiría, sin escribir nada", () => {
-    const result = hub.aw(["hub-migrate", "--documents", "--dry-run"]);
+    const result = hub.aw(["hub", "migrate", "--documents", "--dry-run"]);
     expect(result.status, JSON.stringify(result.json)).toBe(0);
     const view = dataOf(result.json);
     expect(view).toMatchObject({ written: false, commit: null });
@@ -105,7 +105,7 @@ describe("aw hub-migrate --documents", () => {
     const ajeno = "docs/plans/010-plan-cerrado.md";
     writeFileSync(join(hub.root, ajeno), `${PLANS[ajeno]}\nnota sin commitear\n`);
 
-    const applied = hub.aw(["hub-migrate", "--documents"]);
+    const applied = hub.aw(["hub", "migrate", "--documents"]);
     expect(applied.status, JSON.stringify(applied.json)).toBe(0);
     const data = dataOf(applied.json);
     expect(data.written).toBe(true);
@@ -155,7 +155,7 @@ describe("aw hub-migrate --documents", () => {
     ]);
 
     // Repetirla no tiene nada que hacer.
-    const again = dataOf(hub.aw(["hub-migrate", "--documents"]).json);
+    const again = dataOf(hub.aw(["hub", "migrate", "--documents"]).json);
     expect(again).toMatchObject({ removed: [], plans: [], commit: null });
   });
 });

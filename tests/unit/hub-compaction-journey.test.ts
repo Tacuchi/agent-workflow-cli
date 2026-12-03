@@ -13,11 +13,15 @@ describe("hub compact CLI journey", () => {
     const cli = resolve(__dirname, "../../dist/cli/main.js");
     const invoke = (args: string[], input?: unknown) =>
       JSON.parse(
-        execFileSync(process.execPath, [cli, "--hub", f.root, "hub-compact", ...args, "--json"], {
-          encoding: "utf8",
-          env: { ...process.env, HOME: home, AW_NAMESPACE: "workflow" },
-          ...(input !== undefined ? { input: JSON.stringify(input) } : {}),
-        }),
+        execFileSync(
+          process.execPath,
+          [cli, "--hub", f.root, "hub", "compact", ...args, "--json"],
+          {
+            encoding: "utf8",
+            env: { ...process.env, HOME: home, AW_NAMESPACE: "workflow" },
+            ...(input !== undefined ? { input: JSON.stringify(input) } : {}),
+          },
+        ),
       );
     try {
       const parsed = parseArgv(["hub-compact", "apply", "--input-json", "-", "--approval", "seal"]);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GROUP_PURPOSES, topLevelNames } from "../../src/cli/command-tree.js";
 import { hubBlockUpsertCommand } from "../../src/cli/commands/hub-block.js";
 import { ALL_COMMANDS } from "../../src/cli/commands/index.js";
 import {
@@ -14,7 +15,7 @@ import type { CliContext } from "../../src/cli/types.js";
 describe("groupCommands", () => {
   it("omits empty groups when none of their commands are present", () => {
     const groups = groupCommands(["self"]);
-    expect(groups.map((g) => g.name)).toEqual(["Self"]);
+    expect(groups.map((g) => g.name)).toEqual(["Exports / Tools"]);
   });
 
   it("emits an 'Other' group for commands not declared in any group", () => {
@@ -24,16 +25,16 @@ describe("groupCommands", () => {
   });
 
   it("does not duplicate commands between groups", () => {
-    const allCommands = ["sessions", "session-create", "self", "plugin-doctor", "code-scan"];
+    const allCommands = ["sessions", "self", "doctor", "code-scan"];
     const groups = groupCommands(allCommands);
     const flat = groups.flatMap((g) => g.commands);
     const set = new Set(flat);
     expect(flat.length).toBe(set.size);
   });
 
-  it("places git-flow in the Sources / Branches group", () => {
-    const groups = groupCommands(["git-flow", "set-qa-branch", "self"]);
-    const sources = groups.find((g) => g.name === "Sources / Branches");
+  it("places git-flow in the Hubs / Branches group", () => {
+    const groups = groupCommands(["git-flow", "source", "self"]);
+    const sources = groups.find((g) => g.name === "Hubs / Branches");
     expect(sources?.commands).toContain("git-flow");
     // Not leaked into the catch-all Other group.
     expect(groups.find((g) => g.name === "Other")).toBeUndefined();
@@ -43,8 +44,8 @@ describe("groupCommands", () => {
 describe("renderGroupedCommandLines", () => {
   it("emits a header for each group with two-space indented commands", () => {
     const lines = renderGroupedCommandLines(["self", "status"]);
-    expect(lines).toContain("Self:");
-    expect(lines).toContain("Orchestration:");
+    expect(lines).toContain("Exports / Tools:");
+    expect(lines).toContain("Reading:");
     expect(lines).toContain("  self");
     expect(lines).toContain("  status");
   });
@@ -58,13 +59,13 @@ describe("renderGroupedCommandLines", () => {
 
   it("handles a single group cleanly", () => {
     const lines = renderGroupedCommandLines(["self"]);
-    expect(lines).toEqual(["Self:", "  self"]);
+    expect(lines).toEqual(["Exports / Tools:", "  self"]);
   });
 });
 
 describe("guard: every registered command has a real group (no 'Other')", () => {
   it("groups all commands from the canonical registry with none left in Other", () => {
-    const groups = groupCommands(ALL_COMMANDS.map((c) => c.name));
+    const groups = groupCommands(topLevelNames(ALL_COMMANDS.map((c) => c.name)));
     const other = groups.find((g) => g.name === "Other");
     expect(other, `these commands fell into Other: ${other?.commands.join(", ")}`).toBeUndefined();
   });
@@ -86,7 +87,7 @@ describe("renderGroupedCommandLines with purposes", () => {
 
   it("falls back to name-only for commands missing from the describe map", () => {
     const lines = renderGroupedCommandLines(["self"], new Map());
-    expect(lines).toEqual(["Self:", "  self"]);
+    expect(lines).toEqual(["Exports / Tools:", "  self"]);
   });
 });
 
@@ -226,9 +227,57 @@ describe("aw --help — contract once, one command per intent, dev-only apart", 
     expect(full).not.toContain("--help --all also lists");
   });
 
-  it("prints every purpose whole with --all", () => {
+  it("prints every top-level purpose whole with --all", () => {
     const full = globalHelpText(ALL_COMMANDS, "workflow", { all: true });
     expect(full).not.toContain("…");
-    for (const command of ALL_COMMANDS) expect(full).toContain(command.help.purpose);
+    for (const name of topLevelNames(ALL_COMMANDS.map((c) => c.name))) {
+      const purpose =
+        ALL_COMMANDS.find((command) => command.name === name)?.help.purpose ??
+        GROUP_PURPOSES.get(name);
+      expect(purpose, name).toBeDefined();
+      expect(full, name).toContain(purpose as string);
+    }
+  });
+
+  it("lists exactly 23 commands, grouped, and none with a space in its name", () => {
+    const section = help.slice(help.indexOf("Commands:"), help.indexOf("aw --help --all"));
+    const listed = [...section.matchAll(/^ {2}(\S+) {2,}/gm)].map((match) => match[1]);
+    const groups = [...section.matchAll(/^(\S[^:]*):$/gm)].map((match) => match[1]);
+    expect(groups).toEqual([
+      "Commands",
+      "Hub / Sources / Documents",
+      "Hubs / Branches",
+      "Reading",
+      "Orchestration",
+      "Exports / Tools",
+    ]);
+    expect(listed).toEqual([
+      "source",
+      "doc",
+      "doctor",
+      "context",
+      "multiroot",
+      "hub",
+      "hubs",
+      "git-flow",
+      "merge-state",
+      "check-branch",
+      "status",
+      "resume",
+      "host-memory",
+      "stack",
+      "skills",
+      "flow",
+      "next-number",
+      "cut-intent",
+      "release-pass",
+      "plan",
+      "export-scripts",
+      "code-scan",
+      "self",
+    ]);
+    for (const name of ["history", "history-update", "mcp", "tool"]) {
+      expect(help).not.toMatch(new RegExp(`^ {2}${name} `, "m"));
+    }
   });
 });

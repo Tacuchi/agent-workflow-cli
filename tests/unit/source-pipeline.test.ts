@@ -39,7 +39,7 @@ it("el lector distingue comando, ninguno y no declarado con acción y origen del
     {
       alias: "docs",
       build: { kind: "none", value: "ninguno" },
-      test: { kind: "undeclared", action: "aw set-pipeline docs test <comando|ninguno>" },
+      test: { kind: "undeclared", action: "aw source set pipeline docs test <comando|ninguno>" },
       origin: "AGENTS.md",
     },
   ]);

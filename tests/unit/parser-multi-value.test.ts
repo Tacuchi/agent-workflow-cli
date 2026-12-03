@@ -93,7 +93,7 @@ describe("repeated --path / --pattern route to valuesMulti", () => {
   // the parser overwrote repeated non-multi values (last-wins). Now both are
   // MULTI_VALUE_FLAGS so every occurrence is captured.
   it("collects repeated --path values into valuesMulti", () => {
-    const parsed = parseArgv(["attach-multiroot", "--path", "/repo/a", "--path", "/repo/b"]);
+    const parsed = parseArgv(["multiroot", "attach", "--path", "/repo/a", "--path", "/repo/b"]);
     expect(parsed.valuesMulti.get("path")).toEqual(["/repo/a", "/repo/b"]);
     expect(parsed.values.has("path")).toBe(false);
   });

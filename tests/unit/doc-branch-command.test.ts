@@ -34,7 +34,7 @@ function args(action: string, values: Record<string, string>): ParsedArgs {
   };
 }
 
-describe("aw doc-branch show|set", () => {
+describe("aw doc branch show|set", () => {
   let root: string;
   let repo: string;
   let origin: string;

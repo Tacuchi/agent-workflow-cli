@@ -330,7 +330,7 @@ export async function declaringHubs(
  *
  * Read only so the walk-up can answer HUB_MIGRATION_REQUIRED instead of
  * HUB_UNRESOLVED about a hub that exists: those hubs never resolve as hubs
- * until `aw hub-migrate --apply` runs in them.
+ * until `aw hub migrate --apply` runs in them.
  */
 export async function legacyDeclaringHubs(
   fs: FileSystemPort,

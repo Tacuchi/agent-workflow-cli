@@ -161,7 +161,7 @@ describe("project-block · idempotencia y compatibilidad (AC-09, AC-10)", () => 
       ],
     });
     expect(withLocal).toContain(
-      "| app | (local) |  |\n\nRutas `(local)`: viven en `.workflow/local.json` de cada máquina; `aw sources` las muestra.",
+      "| app | (local) |  |\n\nRutas `(local)`: viven en `.workflow/local.json` de cada máquina; `aw source list` las muestra.",
     );
     expect(rewrite(withLocal)).toBe(withLocal);
     expect(rewrite(rewrite(withLocal)).match(/Rutas `\(local\)`/g)).toHaveLength(1);

@@ -13,11 +13,11 @@ import type { CliContext } from "../types.js";
 type DiscardOutput = DiscardPreview | DiscardApplied;
 
 const USAGE =
-  "uso: aw discard prepare <spec:NNN|plan:PPP|ruta> | aw discard apply <objetivo> --approval <digest>";
+  "uso: aw doc discard prepare <spec:NNN|plan:PPP|ruta> | aw doc discard apply <objetivo> --approval <digest>";
 
-/** `aw discard`: the spec or plan becomes `abandoned`; nothing is deleted (spec 066, D09). */
+/** `aw doc discard`: the spec or plan becomes `abandoned`; nothing is deleted (spec 066, D09). */
 export const discardCommand: CliCommand<DiscardOutput> = {
-  name: "discard",
+  name: "doc discard",
   flags: { known: ["approval"], actions: { prepare: { known: [] }, apply: { known: [] } } },
   help: {
     purpose:
@@ -59,8 +59,8 @@ export const discardCommand: CliCommand<DiscardOutput> = {
     if (approval === undefined || approval.trim() === "") {
       return failSemantic({
         code: "APPROVAL_REQUIRED",
-        message: "discard apply exige --approval <digest>",
-        action: `corré 'aw discard prepare ${target}' y aprobá el digest que muestra`,
+        message: "doc discard apply exige --approval <digest>",
+        action: `corré 'aw doc discard prepare ${target}' y aprobá el digest que muestra`,
       });
     }
     const applied = await applyDiscard(ctx.fs, ctx.env, ctx.paths, {

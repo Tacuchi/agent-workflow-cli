@@ -8,23 +8,51 @@ import type { ErrorEnvelope } from "./render.js";
  * name for the hub alive. Refusing it with the replacement is what keeps a
  * script or a host written for 28.x from failing in silence.
  */
-const RENAMED_COMMANDS: ReadonlyMap<string, string> = new Map([
-  ["workspace-init", "hub-init"],
-  ["workspace-move", "hub-move"],
+export const RENAMED_COMMANDS: ReadonlyMap<string, string> = new Map([
+  ["workspace-init", "hub init"],
+  ["workspace-move", "hub move"],
   ["workspace-commit", "hub-commit"],
-  ["workspace-migrate", "hub-migrate"],
-  ["project-md-upsert", "hub-block"],
+  ["workspace-migrate", "hub migrate"],
+  ["project-md-upsert", "hub block"],
   ["session-resume", "session-load"],
   ["resume-summary", "hook post-compact"],
   ["auto-compact-on-close", "hook session-end"],
 ]);
 
 /**
- * Commands retired later in favour of another command's form. Same clean cut,
- * same answer: the old name refuses, names its replacement and runs nothing.
+ * Commands retired later in favour of another command's form, most of them
+ * gathered under a group (`hub-tidy` is `hub tidy`). Same clean cut, same
+ * answer: the old name refuses, names its replacement and runs nothing,
+ * whatever subcommand follows it.
  */
-const RETIRED_COMMANDS: ReadonlyMap<string, string> = new Map([
+export const RETIRED_COMMANDS: ReadonlyMap<string, string> = new Map([
   ["persist", "next-number <carpeta> --publish <nombre>"],
+  ["sources", "source list"],
+  ["add-source", "source add"],
+  ["remove-source", "source remove"],
+  ["set-working-branch", "source set working-branch"],
+  ["set-qa-branch", "source set qa-branch"],
+  ["set-exception-branch", "source set exception-branch"],
+  ["set-edit-mode", "source set edit-mode"],
+  ["set-pipeline", "source set pipeline"],
+  ["discard", "doc discard"],
+  ["amend", "doc amend"],
+  ["reseal", "doc reseal"],
+  ["settle", "doc settle"],
+  ["doc-branch", "doc branch"],
+  ["plugin-doctor", "doctor plugin"],
+  ["host-doctor", "doctor host"],
+  ["visibility", "doctor visibility"],
+  ["context-budget", "context budget"],
+  ["context-plan", "context plan"],
+  ["attach-multiroot", "multiroot attach"],
+  ["detach-multiroot", "multiroot detach"],
+  ["hub-init", "hub init"],
+  ["hub-move", "hub move"],
+  ["hub-tidy", "hub tidy"],
+  ["hub-compact", "hub compact"],
+  ["hub-block", "hub block"],
+  ["hub-migrate", "hub migrate"],
 ]);
 
 /**
@@ -32,7 +60,7 @@ const RETIRED_COMMANDS: ReadonlyMap<string, string> = new Map([
  * `<command> <subcommand>` as typed. Same clean cut: the old spelling runs
  * nothing and names its replacement. One row per retired subcommand.
  */
-const RETIRED_SUBCOMMANDS: ReadonlyMap<string, string> = new Map([
+export const RETIRED_SUBCOMMANDS: ReadonlyMap<string, string> = new Map([
   ["flow propose-commit", "flow commit"],
   ["export-scripts validate", "export-scripts apply --dry-run"],
 ]);

@@ -104,7 +104,7 @@ describe("skills/w/commands/doctor.md · los techos del presupuesto", () => {
 
   it("ata su context-plan al bundle del plugin y no re-deriva ninguna decisión del CLI", () => {
     expect(raw).toContain(
-      'aw context-plan --command doctor --signal <s> --root "${CLAUDE_PLUGIN_ROOT}/skills/w"',
+      'aw context plan --command doctor --signal <s> --root "${CLAUDE_PLUGIN_ROOT}/skills/w"',
     );
     // Los dos enlaces canónicos de structured-choice, y ningún módulo nuevo.
     expect(raw).toContain("../loops/CHASSIS.md#structured-choice-design--batching");
@@ -231,7 +231,7 @@ describe("el binding no rompe las invocaciones que el documento enseña", () => 
   });
 
   it("el binding no duplica el flag ni toca lo que no declara", () => {
-    // `aw context-plan --command doctor` lleva la palabra `doctor` y NO es una
+    // `aw context plan --command doctor` lleva la palabra `doctor` y NO es una
     // invocación de este comando: atarla dejaría un `--host` en medio de otro
     // comando. Y un documento que ya trajera `--host` recibiría dos.
     //
@@ -244,8 +244,8 @@ describe("el binding no rompe las invocaciones que el documento enseña", () => 
     const bound = bindHostInvocations(body, "claude");
 
     expect(bound).not.toContain("--host claude-code --host");
-    expect(bound).toContain("aw context-plan --command doctor --signal <s>");
-    expect(bound).not.toContain("aw context-plan --host");
+    expect(bound).toContain("aw context plan --command doctor --signal <s>");
+    expect(bound).not.toContain("aw context plan --host");
     // Las invocaciones del recorrido quedan atadas: una por cada paso que llama
     // al CLI, y ninguna más.
     const invocations = [...bound.matchAll(/aw doctor --host claude-code/g)];

@@ -36,7 +36,7 @@ const PURPOSES: Record<ExportCategory, string> = {
   diagrams:
     "Export a diagram dossier (README plus textual sources in any notation) to docs/diagrams.",
   manuals:
-    "Export manuals to docs/manuals or [docs] manuals: an INDEX.md alone (complement), flat <slug>.md files or a numbered dossier.",
+    "Export manuals to docs/manuals: an INDEX.md alone (complement), flat <slug>.md files or a numbered dossier.",
   reports: "Export one bounded report to docs/reports.",
   scripts:
     "Consolidate SQL into a docs/scripts bundle NNN-<slug>: category folders numbered in the order of application, mirrored under rollback/; check revalidates a published bundle. It NEVER executes SQL.",

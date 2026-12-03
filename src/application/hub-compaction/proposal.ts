@@ -139,7 +139,7 @@ function renderView(request: CompactionInput, inventory: HubInventory): string {
         "",
         ...item.references.map((path) => {
           const original = inventory.entries.find((e) => e.path === path);
-          return `- [${path}](../../${path}) · sha256:${original?.sha256} · original: aw hub-compact inspect ${compactionId(request)} --path ${JSON.stringify(path)}`;
+          return `- [${path}](../../${path}) · sha256:${original?.sha256} · original: aw hub compact inspect ${compactionId(request)} --path ${JSON.stringify(path)}`;
         }),
         "",
       );

@@ -96,9 +96,9 @@ function applyCommand(
   plan: HubMigrationPlan,
   keep: KeepChoice | undefined,
 ): { next: string | null; choices: string[] } {
-  if (keep !== undefined) return { next: `aw hub-migrate --apply --keep ${keep}`, choices: [] };
+  if (keep !== undefined) return { next: `aw hub migrate --apply --keep ${keep}`, choices: [] };
   if (plan.block_divergence !== null) return { next: null, choices: [...KEEP_COMMANDS] };
-  return { next: "aw hub-migrate --apply", choices: [] };
+  return { next: "aw hub migrate --apply", choices: [] };
 }
 
 export function renderMigrationPreview(preview: HubMigrationPreview): string {

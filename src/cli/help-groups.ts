@@ -1,14 +1,14 @@
+import { GROUP_PURPOSES, childrenOf, topLevelNames } from "./command-tree.js";
 import type { FlagContract } from "./commands/unknown-flags.js";
 import type { CliCommand, FlagHelp, HelpContract } from "./registry.js";
 
-// Help grouping for `aw --help` (Propuesta 002 G4 H-06). Commands are organized by
-// family so users can scan by intent (sources, orchestration, exports,
-// orchestration helpers, etc.) instead of one long alphabetical list.
+// Help grouping for `aw --help`: the top-level names by family, so an agent
+// scans by intent instead of one long alphabetical list. A name with
+// subcommands (`hub`, `source`) is listed once; its own help lists the rest.
 //
-// Adding a new command? Decide which family it belongs to and append it to the
-// matching group below. Any registered command NOT listed here falls into the
-// catch-all "Other" section — the `help-groups` guard test fails if that happens,
-// so every command must have a real home.
+// Adding a new top-level command? Append it to the matching group below. Any
+// registered name NOT listed here falls into the catch-all "Other" section —
+// the registry guard test fails if that happens, so every name has a real home.
 
 export interface CommandGroup {
   name: string;
@@ -20,112 +20,26 @@ const DEV_ONLY_GROUP = "Dev-only";
 
 const GROUPS: readonly CommandGroup[] = [
   {
-    name: "Sources / Branches",
-    commands: [
-      "hub-init",
-      "hub-move",
-      "hubs",
-      "sources",
-      "doc-branch",
-      "set-working-branch",
-      "set-qa-branch",
-      "set-exception-branch",
-      "set-edit-mode",
-      "set-pipeline",
-      "remove-source",
-      "add-source",
-      "git-flow",
-      "merge-state",
-      "attach-multiroot",
-      "detach-multiroot",
-      "visibility",
-      "check-branch",
-    ],
+    name: "Hub / Sources / Documents",
+    commands: ["source", "doc", "doctor", "context", "multiroot", "hub"],
+  },
+  {
+    name: "Hubs / Branches",
+    commands: ["hubs", "git-flow", "merge-state", "check-branch"],
+  },
+  {
+    name: "Reading",
+    commands: ["status", "resume", "host-memory", "stack", "skills"],
   },
   {
     name: "Orchestration",
-    // next-number is a core helper (the bundle skills call it for NNN
-    // correlatives), not dev-only; skills diagnoses owned capabilities.
-    commands: [
-      "status",
-      "resume",
-      // What the other hosts of the machine learned about agent-workflow, read-only:
-      // the substrate `/w:recall` judges, as `status` is for `/w:status`.
-      "host-memory",
-      "hub-tidy",
-      "hub-compact",
-      "stack",
-      "skills",
-      // The stateless flow verbs: each call derives its position from the
-      // document and git; approvals travel in the conversation as digests.
-      "flow",
-      "next-number",
-      // The order and grouping a person meant for a cut of plans, declared once
-      // and corrected by declaring again. It sits beside the board it reorders
-      // because it is the only input the board's recommendation takes from a
-      // human, and it constrains nothing: deviating is warned about, never
-      // refused.
-      "cut-intent",
-      // The other half of the same reading: which passes to production exist,
-      // which sources have actually arrived on each, and therefore what is
-      // live. Closed is not released, and this is where the difference is
-      // declared.
-      "release-pass",
-      // Context budget & read-set resolution (spec 009): what a command costs
-      // to load, and which documents it actually has to load.
-      "context-budget",
-      "context-plan",
-      // `discard` marks a spec or plan abandoned in place; reverting is git's.
-      "discard",
-      // Documentary maintenance of the same graph those two retire from: it
-      // rewrites the `> Baseline:` line of a plan whose review concluded it
-      // still holds, so a legitimate divergence stops costing a whole
-      // plan-refine. Lives here and not with the doctors because what it
-      // maintains is the spec→plan lineage, not the tool's own records.
-      "reseal",
-      // The same lineage, one notch smaller: `reseal` rewrites the baseline of a
-      // plan a review found still valid; `amend` corrects the WORDING of a
-      // closed spec or plan without opening a refinement, refusing structurally
-      // whatever touches the contract.
-      "amend",
-      // And the same lineage seen from its obligations: `settle` discharges or
-      // acknowledges what a decision note left owing on a plan whose execution
-      // run is long closed. It belongs beside these two and not with the doctors
-      // for the same reason they do — what it maintains is the spec→plan
-      // lineage, not the tool's own records — and it refuses outright while a
-      // run holds the plan, because that run's own closure settles them.
-      "settle",
-      // Before any of them: `plan lint` reads a plan the way publication and the
-      // execution entry read it, and lists every grammar violation at once.
-      "plan",
-    ],
+    commands: ["flow", "next-number", "cut-intent", "release-pass", "plan"],
   },
   {
-    name: "Exports",
-    // Each writes into exactly one docs/ folder and nowhere else.
-    commands: ["export-scripts"],
+    name: "Exports / Tools",
+    commands: ["export-scripts", "code-scan", "self"],
   },
-  {
-    name: "Doctor / Data",
-    commands: [
-      // The aggregate. It composes the specialized doctors below rather than
-      // replacing them: each keeps its own contract and its own place here.
-      "doctor",
-      "plugin-doctor",
-      "host-doctor",
-      "history",
-      "history-update",
-      "code-scan",
-      "hub-block",
-      // Lives with the record-repair family and not with `hub-init`: it
-      // does not create a hub, it repairs the durable state of one that a
-      // previous namespace left unreadable.
-      "hub-migrate",
-    ],
-  },
-  { name: "MCP", commands: ["mcp", "tool"] },
   { name: DEV_ONLY_GROUP, commands: ["harness", "profiles", "logs"] },
-  { name: "Self", commands: ["self"] },
 ];
 
 export function groupCommands(allCommands: string[]): CommandGroup[] {
@@ -335,10 +249,12 @@ export function globalHelpText(
 ): string {
   const all = options.all === true;
   const purposes = new Map(commands.map((command) => [command.name, command.help.purpose]));
+  for (const [group, purpose] of GROUP_PURPOSES)
+    if (!purposes.has(group)) purposes.set(group, purpose);
   const devOnly = new Set(GROUPS.find((group) => group.name === DEV_ONLY_GROUP)?.commands ?? []);
-  const agentFacing = commands
-    .filter((command) => all || !devOnly.has(command.name))
-    .map((c) => c.name);
+  const agentFacing = topLevelNames(commands.map((c) => c.name)).filter(
+    (name) => all || !devOnly.has(name),
+  );
   const lines = [
     "aw — agent-workflow runtime CLI",
     "",
@@ -371,6 +287,32 @@ export function globalHelpText(
     "Aliases:",
     "  agent-workflow      long name of `aw`",
     "",
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+/** What a name's subcommands are for, each on its own line; empty when it has none. */
+export function subcommandLines(name: string, commands: readonly GlobalHelpEntry[]): string[] {
+  const names = commands.map((command) => command.name);
+  const children = childrenOf(name, names);
+  if (children.length === 0) return [];
+  const purposes = new Map(commands.map((command) => [command.name, command.help.purpose]));
+  const rows = children.map((child): [string, string] => [
+    child.slice(name.length + 1),
+    purposes.get(child) ?? GROUP_PURPOSES.get(child) ?? "",
+  ]);
+  return ["", `Subcommands (aw ${name} <subcommand> --help for each):`, ...aligned(rows)];
+}
+
+/** The help of a name that only gathers subcommands, such as `aw hub --help`. */
+export function groupHelpText(name: string, commands: readonly GlobalHelpEntry[]): string {
+  const lines = [
+    `aw ${name}`,
+    "",
+    GROUP_PURPOSES.get(name) ?? "",
+    "",
+    `Usage: aw ${name} <subcommand> [args...]`,
+    ...subcommandLines(name, commands),
   ];
   return `${lines.join("\n")}\n`;
 }

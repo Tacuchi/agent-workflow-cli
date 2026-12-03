@@ -5,7 +5,7 @@ import type { CliCommand } from "../registry.js";
 import type { CliContext } from "../types.js";
 
 export const sourcesCommand: CliCommand = {
-  name: "sources",
+  name: "source list",
   flags: { known: ["scope", "no-git", "verbose"] },
   help: {
     purpose: "List the hub's declared sources with their Git state and expected branches.",

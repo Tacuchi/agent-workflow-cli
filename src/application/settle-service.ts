@@ -1,10 +1,10 @@
 /**
- * `aw settle`: saldar las obligaciones de un plan.
+ * `aw doc settle`: saldar las obligaciones de un plan.
  *
  * A decision note can leave a plan owing compensatory work or a handoff. This
  * is the way out without writing `docs/decisions/` by hand.
  *
- * CROSS-CUTTING, like `reseal` and `discard`. And it has `reseal`'s two steps for `reseal`'s reason —
+ * CROSS-CUTTING, like `doc reseal` and `doc discard`. And it has `doc reseal`'s two steps for the same reason —
  * a person ASSERTS something between them: that the compensatory work was done,
  * or that it was somebody else's all along. `prepare` shows what each settlement
  * would publish and the digest that authorizes it; `apply` re-derives everything
@@ -37,7 +37,7 @@ import { semanticDigest } from "./semantic-operation/protocol.js";
 /**
  * Every refusal a settlement OWNS.
  *
- * Closed, like `reseal`'s. The publication's own codes reach the caller verbatim
+ * Closed, like `doc reseal`'s. The publication's own codes reach the caller verbatim
  * instead of being re-spelled here: hiding WHICH guarantee stopped a write
  * behind a word invented at this layer is how a person ends up reading an action
  * that does not apply to what actually happened.
@@ -238,14 +238,14 @@ export async function applySettle(
     return fail(
       "SETTLE_DECLARATION_INVALID",
       "no se declaró ningún saldo: no hay nada que aplicar",
-      `corré 'aw settle prepare ${prepared.listing.plan}' con --settle, --handoff o --pending y aprobá el digest que muestra`,
+      `corré 'aw doc settle prepare ${prepared.listing.plan}' con --settle, --handoff o --pending y aprobá el digest que muestra`,
     );
   }
   if (input.approval.trim() !== prepared.digest) {
     return fail(
       "SETTLE_APPROVAL_MISMATCH",
       "lo aprobado no es lo que se publicaría: el plan, su spec o su cadena cambiaron desde la vista previa",
-      `volvé a correr 'aw settle prepare ${prepared.listing.plan}' con las mismas declaraciones, leé la vista previa vigente y aprobá ese digest`,
+      `volvé a correr 'aw doc settle prepare ${prepared.listing.plan}' con las mismas declaraciones, leé la vista previa vigente y aprobá ese digest`,
     );
   }
 
@@ -442,7 +442,7 @@ function parseDeclaration(
     return fail(
       "SETTLE_DECLARATION_INVALID",
       `'${item}' no nombra una obligación: se escribe DEC-NNN[posición]${outcome === "settled" ? "=<evidencia>" : ""}`,
-      `'aw settle list ${listing.plan}' enumera las obligaciones vigentes con su nota y su posición`,
+      `'aw doc settle list ${listing.plan}' enumera las obligaciones vigentes con su nota y su posición`,
     );
   }
   const note = match[1] as string;
@@ -460,7 +460,7 @@ function parseDeclaration(
     return fail(
       "SETTLE_OBLIGATION_UNKNOWN",
       `${key} no es una obligación vigente de '${listing.plan}'`,
-      `'aw settle list ${listing.plan}' enumera las que sí lo son. Si un 'apply' anterior alcanzó a publicar parte de sus sucesores, esas obligaciones ya están saldadas: volvé a preparar con las que queden`,
+      `'aw doc settle list ${listing.plan}' enumera las que sí lo son. Si un 'apply' anterior alcanzó a publicar parte de sus sucesores, esas obligaciones ya están saldadas: volvé a preparar con las que queden`,
     );
   }
   if (outcome === "settled" && evidence.length === 0) {
@@ -494,7 +494,7 @@ function plannedFor(
       return fail(
         "SETTLE_OBLIGATION_UNKNOWN",
         `${carrierId} no está en la cadena de '${listing.plan}'`,
-        `'aw settle list ${listing.plan}' enumera las obligaciones vigentes con su nota`,
+        `'aw doc settle list ${listing.plan}' enumera las obligaciones vigentes con su nota`,
       );
     }
     // Every obligation of this carrier whose class NOBODY declared needs a
@@ -589,7 +589,7 @@ function applyCommand(plan: string, declarations: SettleDeclarations, digest: st
     ...declarations.handoff.map((item) => `--handoff ${quoted(item)}`),
     ...declarations.pending.map((item) => `--pending ${quoted(item)}`),
   ];
-  return `aw settle apply ${plan} ${flags.join(" ")} --approval ${digest}`;
+  return `aw doc settle apply ${plan} ${flags.join(" ")} --approval ${digest}`;
 }
 
 /**

@@ -2,7 +2,7 @@
 
 Loaded when a code-editing run touches the database (signal `db`).
 
-## DB scripts-only — the AI never executes DML/DDL
+## DB scripts-only
 
 Classify SQL by **purpose**, not file extension:
 

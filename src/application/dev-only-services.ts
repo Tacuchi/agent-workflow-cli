@@ -644,7 +644,7 @@ async function scan(
   const exists = await fs.exists(target);
   let created = false;
   if (!exists && !dryRun) {
-    // On-demand creation: the CLI owns docs/<category> dirs — hub-init no
+    // On-demand creation: the CLI owns docs/<category> dirs — `hub init` no
     // longer scaffolds them upfront, they are born at the first numbered write.
     await fs.mkdirp(target);
     created = true;

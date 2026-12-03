@@ -156,7 +156,7 @@ describe("las superficies avisan sin cambiar el código de salida", () => {
     }
   });
 
-  it("status, resume, flow read y check-branch traen el conteo y nombran aw hub-tidy", () => {
+  it("status, resume, flow read y check-branch traen el conteo y nombran aw hub tidy", () => {
     write("docs/notas.md");
     write("insumos/acta.md");
 
@@ -170,20 +170,20 @@ describe("las superficies avisan sin cambiar el código de salida", () => {
     expect(notices).toContainEqual({
       kind: "unsorted-docs",
       message: "2 documento(s) sin ordenar en el hub",
-      next: "aw hub-tidy",
+      next: "aw hub tidy",
     });
 
     const resume = hub.aw(["resume"]);
     expect(resume.status).toBe(0);
-    expect(dataOf(resume.json).unsorted_docs).toEqual({ count: 2, next: "aw hub-tidy" });
+    expect(dataOf(resume.json).unsorted_docs).toEqual({ count: 2, next: "aw hub tidy" });
 
     const read = hub.aw(["flow", "read", "--flow", "spec-new"]);
     expect(read.status).toBe(0);
-    expect(dataOf(read.json).unsorted_docs).toEqual({ count: 2, next: "aw hub-tidy" });
+    expect(dataOf(read.json).unsorted_docs).toEqual({ count: 2, next: "aw hub tidy" });
 
     const branch = hub.aw(["check-branch"]);
     expect(branch.status).toBe(0);
-    expect(dataOf(branch.json).unsorted_docs).toEqual({ count: 2, next: "aw hub-tidy" });
+    expect(dataOf(branch.json).unsorted_docs).toEqual({ count: 2, next: "aw hub tidy" });
   });
 
   it("status avisa que una tabla [docs] vieja ya no se lee", () => {
@@ -200,7 +200,7 @@ describe("las superficies avisan sin cambiar el código de salida", () => {
     write("docs/notas.md");
     const status = hub.awText(["status"]);
     expect(status).toContain("Documentos sin ordenar (1)");
-    expect(status).toContain("→ aw hub-tidy");
-    expect(hub.awText(["resume"])).toContain("Documentos sin ordenar: 1 → aw hub-tidy");
+    expect(status).toContain("→ aw hub tidy");
+    expect(hub.awText(["resume"])).toContain("Documentos sin ordenar: 1 → aw hub tidy");
   });
 });

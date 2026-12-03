@@ -2,7 +2,7 @@
  * Whether a document of a hub is in order, read from its path alone.
  *
  * One reading shared by the commit boundary, the unsorted-documents notice and
- * `aw hub-tidy`, so the three never disagree on what "in order" means. `docs/`
+ * `aw hub tidy`, so the three never disagree on what "in order" means. `docs/`
  * has no canon of categories: any folder of it is valid, and what the order
  * asks is a number, `NNN-…`, on the document or on the folder that holds it.
  * Specs and plans keep their `NNN-spec-<slug>.md` / `NNN-plan-<slug>.md` form

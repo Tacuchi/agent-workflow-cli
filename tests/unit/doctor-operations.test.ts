@@ -117,7 +117,7 @@ const CATALOG: readonly CatalogRow[] = [
     // workspace. Congelarlo es lo que impide que aparezca un `--scope user`
     // inventado en la vista previa.
     args: { scope: "user" },
-    verb: "aw attach-multiroot --from-sources",
+    verb: "aw multiroot attach --from-sources",
   },
   {
     op: "multiroot.detach",
@@ -126,7 +126,7 @@ const CATALOG: readonly CatalogRow[] = [
     effects: ["mutate_overwrite"],
     expected: "healthy",
     args: { scope: "user", paths: '["/tmp/extra"]' },
-    verb: "aw detach-multiroot --path '/tmp/extra'",
+    verb: "aw multiroot detach --path '/tmp/extra'",
   },
   {
     op: "hub.remove-retired-section",

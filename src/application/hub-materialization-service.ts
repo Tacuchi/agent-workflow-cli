@@ -331,7 +331,7 @@ export async function previewAgentWorkflowMaterialization(
   };
 }
 
-/** Reconcile the same ignore policy on an existing hub during hub-init. */
+/** Reconcile the same ignore policy on an existing hub during `hub init`. */
 export async function reconcileRuntimeGitignore(
   fs: FileSystemPort,
   paths: PathsService,

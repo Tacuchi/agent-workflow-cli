@@ -6,7 +6,7 @@ import { fail } from "../render.js";
 import type { CliContext } from "../types.js";
 
 export const removeSourceCommand: CliCommand = {
-  name: "remove-source",
+  name: "source remove",
   flags: { known: [] },
   help: {
     purpose:
@@ -18,7 +18,7 @@ export const removeSourceCommand: CliCommand = {
   async execute(args: ParsedArgs, ctx: CliContext): Promise<CommandResult> {
     const alias = args.rest[0];
     if (!alias) {
-      return fail("INVALID_INPUT", "Usage: aw remove-source <alias>");
+      return fail("INVALID_INPUT", "Usage: aw source remove <alias>");
     }
 
     const data = await removeSource({ fs: ctx.fs, env: ctx.env, paths: ctx.paths }, alias);

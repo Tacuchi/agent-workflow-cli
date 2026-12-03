@@ -80,7 +80,7 @@ export const DOCTOR_OPERATIONS: readonly DoctorOperationSpec[] = [
     effects: ["mutate_overwrite"],
     expected: "healthy",
     summary: "registra en el host las rutas del hub que faltaban",
-    verb: () => "aw attach-multiroot --from-sources",
+    verb: () => "aw multiroot attach --from-sources",
   },
   {
     op: "multiroot.detach",
@@ -92,11 +92,11 @@ export const DOCTOR_OPERATIONS: readonly DoctorOperationSpec[] = [
       try {
         const exact: unknown = JSON.parse(args.paths ?? "null");
         if (Array.isArray(exact) && exact.every((path) => typeof path === "string"))
-          return `aw detach-multiroot ${exact.map((path: string) => `--path '${path.replaceAll("'", "'\\''")}'`).join(" ")}`;
+          return `aw multiroot detach ${exact.map((path: string) => `--path '${path.replaceAll("'", "'\\''")}'`).join(" ")}`;
       } catch {
         /* una propuesta sin rutas legibles se rechaza al aplicar */
       }
-      return "aw detach-multiroot --path <rutas selladas>";
+      return "aw multiroot detach --path <rutas selladas>";
     },
   },
   {

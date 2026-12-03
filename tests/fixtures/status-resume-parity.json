@@ -14,8 +14,8 @@
         "notices": [
           {
             "kind": "source-unreadable",
-            "message": "api: la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
-            "next": "aw sources --verbose"
+            "message": "api: la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw source add api:<ruta>",
+            "next": "aw source list --verbose"
           }
         ],
         "counts": {
@@ -63,7 +63,7 @@
         "unreadable_sources": [
           {
             "alias": "api",
-            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw source add api:<ruta>",
             "code": "SOURCE_PATH_MISSING"
           }
         ],
@@ -89,7 +89,7 @@
         "unreadable_sources": [
           {
             "alias": "api",
-            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw source add api:<ruta>",
             "code": "SOURCE_PATH_MISSING"
           }
         ]
@@ -153,8 +153,8 @@
         "notices": [
           {
             "kind": "source-unreadable",
-            "message": "api: la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
-            "next": "aw sources --verbose"
+            "message": "api: la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw source add api:<ruta>",
+            "next": "aw source list --verbose"
           }
         ],
         "counts": {
@@ -270,7 +270,7 @@
         "unreadable_sources": [
           {
             "alias": "api",
-            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw source add api:<ruta>",
             "code": "SOURCE_PATH_MISSING"
           }
         ],
@@ -340,7 +340,7 @@
         "unreadable_sources": [
           {
             "alias": "api",
-            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw source add api:<ruta>",
             "code": "SOURCE_PATH_MISSING"
           }
         ]
@@ -368,7 +368,7 @@
         "unreadable_sources": [
           {
             "alias": "api",
-            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw source add api:<ruta>",
             "code": "SOURCE_PATH_MISSING"
           }
         ]
@@ -544,8 +544,8 @@
         "notices": [
           {
             "kind": "source-unreadable",
-            "message": "api: la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
-            "next": "aw sources --verbose"
+            "message": "api: la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw source add api:<ruta>",
+            "next": "aw source list --verbose"
           }
         ],
         "counts": {
@@ -1182,7 +1182,7 @@
         "unreadable_sources": [
           {
             "alias": "api",
-            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw source add api:<ruta>",
             "code": "SOURCE_PATH_MISSING"
           }
         ],
@@ -1527,7 +1527,7 @@
         "unreadable_sources": [
           {
             "alias": "api",
-            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw source add api:<ruta>",
             "code": "SOURCE_PATH_MISSING"
           }
         ]
@@ -1566,7 +1566,7 @@
         "unreadable_sources": [
           {
             "alias": "api",
-            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw source add api:<ruta>",
             "code": "SOURCE_PATH_MISSING"
           }
         ]
@@ -1598,7 +1598,7 @@
         "unreadable_sources": [
           {
             "alias": "api",
-            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw source add api:<ruta>",
             "code": "SOURCE_PATH_MISSING"
           }
         ]
@@ -1626,7 +1626,7 @@
         "unreadable_sources": [
           {
             "alias": "api",
-            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw add-source api:<ruta>",
+            "error": "la ruta de la fuente api no existe en este host (ruta ausente); declárala con aw source add api:<ruta>",
             "code": "SOURCE_PATH_MISSING"
           }
         ]

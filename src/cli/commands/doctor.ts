@@ -1,7 +1,7 @@
 /**
  * `aw doctor` — one contextual diagnosis over every host this machine has.
  *
- * The output convention here is `plugin-doctor`'s and not `mcp doctor`'s, on
+ * The output convention here is `doctor plugin`'s, on
  * purpose: the runtime never calls `renderHuman` when a result is `ok: false`
  * (`main.ts`), so a doctor that reported blocking as a failed result would print
  * one error line exactly when the person most needs the whole report. So the

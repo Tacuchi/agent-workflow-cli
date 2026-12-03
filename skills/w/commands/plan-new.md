@@ -17,8 +17,8 @@ An unready or legacy spec is input, never a block.
 
 > **Minimum context — a guide; only Git/DB is fixed. Read even if nothing else is:**
 >
-> 1. **Read first** — `aw flow read --flow plan-new --doc <spec>` returns the spec's state and the `read_digest` the plan's save quotes back (`aw flow save --flow plan-new --doc <spec> --slug <slug>`: a preview first, then the write with the approved digest). The new plan takes the next correlative of docs/plans/. Nothing is kept between turns.
-> 2. **Ask, don't invent** — user-dependent decisions go through questions with a recommended option first (≤3 content questions + the `flow` control `Compactar`/`Cerrar`).
+> 1. **Read first** — `aw flow read --flow plan-new --doc <spec>` returns the spec's state; once the person approves, `aw flow save --flow plan-new --doc <spec> --slug <slug>` writes the plan in one call (`--dry-run` previews). The new plan takes the next correlative of docs/plans/. Nothing is kept between turns.
+> 2. **Ask, don't invent** — user-dependent decisions go through questions with a recommended option first (≤3 content questions; the `flow` control `Compactar`/`Cerrar` is optional).
 > 3. **Write boundary** — this flow writes only `docs/plans/…` (with confirmation if it exists); nothing else lands in `docs/`.
 > 4. **Language** — everything user-facing (questions, option labels, the plan's content) goes in the **user's language**.
 
@@ -39,7 +39,7 @@ It also writes the complete `## Execution batches` partition from
 
 ## More context
 
-`aw context-plan --command plan-new --signal <s> --root "${CLAUDE_PLUGIN_ROOT}/skills/w"` returns the extra documents a case needs; read exactly what it lists:
+`aw context plan --command plan-new --signal <s> --root "${CLAUDE_PLUGIN_ROOT}/skills/w"` returns the extra documents a case needs; read exactly what it lists:
 
 - `input` — the argument is not plainly a `ready-for-plan` spec → [`../modules/PLAN-INPUT.md`](../modules/PLAN-INPUT.md)
 - `split` — the spec may need more than one plan → [`../modules/PLAN-SPLIT-GATE.md`](../modules/PLAN-SPLIT-GATE.md)

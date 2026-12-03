@@ -1,12 +1,12 @@
 /**
- * `aw settle`: saldar las obligaciones de un plan sin recorrido abierto.
+ * `aw doc settle`: saldar las obligaciones de un plan sin recorrido abierto.
  *
  * The closure of a `plan-exec` run settles its own obligations. This is the
  * other half — a plan blocked today, whose run closed long ago — and it exists
  * because the only alternative was surgery on `docs/decisions/`.
  *
- * CROSS-CUTTING: it opens no flow and creates no session. And it has `reseal`'s
- * two steps for `reseal`'s reason, which is the rule written on both: two steps
+ * CROSS-CUTTING: it opens no flow and creates no session. And it has `doc reseal`'s
+ * two steps for its reason, which is the rule written on both: two steps
  * only when a person ASSERTS something in between. Here they assert that the
  * compensatory work was done, or that it was somebody else's all along.
  */
@@ -31,7 +31,7 @@ type Action = "list" | "prepare" | "apply";
 const ACTIONS = new Set<Action>(["list", "prepare", "apply"]);
 
 const USAGE =
-  "uso: settle list <plan> | settle prepare <plan> [--settle 'DEC-001[0]=<evidencia>'] [--handoff 'DEC-001[1]'] [--pending 'DEC-002[0]'] | settle apply <plan> <mismos flags> --approval <digest>";
+  "uso: aw doc settle list <plan> | aw doc settle prepare <plan> [--settle 'DEC-001[0]=<evidencia>'] [--handoff 'DEC-001[1]'] [--pending 'DEC-002[0]'] | aw doc settle apply <plan> <mismos flags> --approval <digest>";
 
 export interface SettleListOutput {
   action: "list";
@@ -75,7 +75,7 @@ function declarationsOf(args: ParsedArgs) {
 }
 
 export const settleCommand: CliCommand<SettleOutput> = {
-  name: "settle",
+  name: "doc settle",
   flags: {
     known: ["settle", "handoff", "pending", "approval"],
     repeatable: ["settle", "handoff", "pending"],
@@ -189,7 +189,7 @@ export const settleCommand: CliCommand<SettleOutput> = {
 
     const approval = args.values.get("approval");
     if (approval === undefined || approval.trim().length === 0) {
-      const missing = `settle apply exige --approval <digest>: corré 'aw settle prepare ${target}' con las mismas declaraciones y aprobá el digest que muestra`;
+      const missing = `doc settle apply exige --approval <digest>: corré 'aw doc settle prepare ${target}' con las mismas declaraciones y aprobá el digest que muestra`;
       return refuse("APPROVAL_REQUIRED", missing, missing);
     }
     const applied: SettleApplication = await applySettle(ctx.fs, ctx.env, ctx.paths, {
@@ -274,7 +274,7 @@ function renderPrepare(data: SettlePrepareOutput, context: HumanRenderContext): 
     lines.push(
       "",
       "No declaraste ningún saldo. Para saldar una obligación:",
-      `  aw settle prepare ${data.listing.plan} --settle 'DEC-001[0]=<la salida real de lo que lo prueba>'`,
+      `  aw doc settle prepare ${data.listing.plan} --settle 'DEC-001[0]=<la salida real de lo que lo prueba>'`,
     );
     return lines.join("\n");
   }
@@ -310,7 +310,7 @@ function renderApply(data: SettleApplyOutput): string {
   lines.push(
     data.closable
       ? "El plan queda cerrable."
-      : "El plan sigue con compensación vigente: 'aw settle list' dice cuál.",
+      : "El plan sigue con compensación vigente: 'aw doc settle list' dice cuál.",
   );
   return lines.join("\n");
 }

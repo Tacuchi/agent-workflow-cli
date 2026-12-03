@@ -166,7 +166,7 @@ function sessionNotices(data: StatusOutput): StatusNotice[] {
 function hubNotices(data: StatusOutput): StatusNotice[] {
   return [
     ...(data.unreadable_sources ?? []).map((source) =>
-      notice("source-unreadable", `${source.alias}: ${source.error}`, "aw sources --verbose"),
+      notice("source-unreadable", `${source.alias}: ${source.error}`, "aw source list --verbose"),
     ),
     ...(data.isolation_error === undefined
       ? []

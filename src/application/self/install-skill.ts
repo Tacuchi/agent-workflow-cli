@@ -101,7 +101,7 @@ export const COMMAND_SKILL_PREFIX = "w-";
 // Canonical command docs double as Claude-plugin command content. Claude
 // expands this official placeholder in-place; every other install surface gets
 // the same token materialized to its own absolute bundle destination below.
-// Keeping one authored token makes `context-plan --root` describe the exact
+// Keeping one authored token makes `context plan --root` describe the exact
 // tree the wrapper reads instead of whichever bundle the global CLI packages.
 export const CLAUDE_PLUGIN_BUNDLE_ROOT = "${CLAUDE_PLUGIN_ROOT}/skills/w";
 

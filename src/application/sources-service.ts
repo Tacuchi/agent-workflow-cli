@@ -97,7 +97,7 @@ export async function runSources(
         expected_origin: effective.origin,
         ...(effective.origin === "none"
           ? {
-              working_branch_notice: `rama de trabajo no declarada para ${src.alias}; usá 'aw set-working-branch ${src.alias} <rama>'`,
+              working_branch_notice: `rama de trabajo no declarada para ${src.alias}; usá 'aw source set working-branch ${src.alias} <rama>'`,
             }
           : {}),
         other_hubs: others,
@@ -109,7 +109,7 @@ export async function runSources(
         expected_origin: effective.origin,
         ...(effective.origin === "none"
           ? {
-              working_branch_notice: `rama de trabajo no declarada para ${src.alias}; usá 'aw set-working-branch ${src.alias} <rama>'`,
+              working_branch_notice: `rama de trabajo no declarada para ${src.alias}; usá 'aw source set working-branch ${src.alias} <rama>'`,
             }
           : {}),
         other_hubs: others,

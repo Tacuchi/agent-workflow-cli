@@ -10,7 +10,7 @@ import { fail } from "../render.js";
 import type { CliContext } from "../types.js";
 
 export const contextBudgetCommand: CliCommand<ContextBudgetOutput> = {
-  name: "context-budget",
+  name: "context budget",
   flags: { known: ["root", "baseline"] },
   help: {
     purpose:

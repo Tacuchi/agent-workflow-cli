@@ -62,7 +62,7 @@ it("sources informa el alias ausente sin consultar git en el cwd", async () => {
   expect(result.sources).toHaveLength(1);
   expect(result.sources[0]?.error).toContain("la ruta de la fuente remoto no existe en este host");
   expect(result.sources[0]?.error_code).toBe("SOURCE_PATH_MISSING");
-  expect(result.sources[0]?.error).toContain("aw add-source remoto:<ruta>");
+  expect(result.sources[0]?.error).toContain("aw source add remoto:<ruta>");
 });
 
 it("sources consulta la ruta local de una celda (local)", async () => {
@@ -136,7 +136,7 @@ it("los lectores y comandos de fuente rehúsan la ruta ausente por alias sin inv
   expect(merge.unreadable[0]).toMatchObject({
     alias: "remoto",
     code: "SOURCE_PATH_MISSING",
-    action: expect.stringContaining("aw add-source remoto:<ruta>"),
+    action: expect.stringContaining("aw source add remoto:<ruta>"),
   });
 
   await expect(getDocsDir(fs, root, paths, "remoto")).rejects.toMatchObject({
@@ -154,7 +154,7 @@ it("los lectores y comandos de fuente rehúsan la ruta ausente por alias sin inv
 
   const visibility = await runVisibilityDoctor(fs, env, paths, { hub: root });
   expect(visibility.reports[0]?.status).toBe("source-path-missing");
-  expect(visibility.unreadable_sources?.[0]).toContain("aw add-source remoto:<ruta>");
+  expect(visibility.unreadable_sources?.[0]).toContain("aw source add remoto:<ruta>");
 });
 
 it("status y resume no descartan la fuente ausente ni en JSON ni en la salida humana", async () => {
@@ -166,14 +166,14 @@ it("status y resume no descartan la fuente ausente ni en JSON ni en la salida hu
   const renderedStatus = statusCommand.renderHuman?.({ ok: true, data: status, exitCode: 0 }, {
     detail: false,
   } as never);
-  expect(renderedStatus).toContain("aw add-source remoto:<ruta>");
+  expect(renderedStatus).toContain("aw source add remoto:<ruta>");
 
   const resumed = await runResume(fs, env, paths, { git });
   expect(resumed.unreadable_sources?.[0]?.alias).toBe("remoto");
   const renderedResume = resumeCommand.renderHuman?.({ ok: true, data: resumed, exitCode: 0 }, {
     detail: false,
   } as never);
-  expect(renderedResume).toContain("aw add-source remoto:<ruta>");
+  expect(renderedResume).toContain("aw source add remoto:<ruta>");
 });
 
 it("check-branch sin objetivo verifica cada fuente declarada y no afirma una coincidencia que no midió", async () => {

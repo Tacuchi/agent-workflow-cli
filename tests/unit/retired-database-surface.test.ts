@@ -43,7 +43,7 @@ afterEach(() => {
 describe("la superficie de base de datos ya no existe", () => {
   it("mcp, tool y hook responden como un comando desconocido, y self mcp como una acción desconocida", () => {
     const { hub, home } = fixture();
-    expect(run(hub, home, ["hub-init", "--json"]).status).toBe(0);
+    expect(run(hub, home, ["hub", "init", "--json"]).status).toBe(0);
     const unknown = run(hub, home, ["nopecmd", "--json"]);
     expect([unknown.status, errorCode(unknown.stdout)]).toEqual([1, "UNKNOWN_COMMAND"]);
     for (const args of [
@@ -70,7 +70,7 @@ describe("la superficie de base de datos ya no existe", () => {
 
   it("export-scripts avisa de --catalog como opción desconocida y prepara igual", () => {
     const { hub, home } = fixture();
-    expect(run(hub, home, ["hub-init", "--json"]).status).toBe(0);
+    expect(run(hub, home, ["hub", "init", "--json"]).status).toBe(0);
     const result = run(hub, home, ["export-scripts", "prepare", "--catalog", "db", "--json"]);
     const output = JSON.parse(result.stdout) as {
       data?: { stage?: string };

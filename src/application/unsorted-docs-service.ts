@@ -20,7 +20,7 @@ import type { PathsService } from "./paths-service.js";
  * unnumbered folder judged as a whole, or a folder of documents at the hub root.
  *
  * Read from the folders themselves, with the same classification the commit
- * boundary uses, so the count the board shows is exactly what `aw hub-tidy`
+ * boundary uses, so the count the board shows is exactly what `aw hub tidy`
  * offers to order.
  *
  * The first level of `docs/` is free: an unnumbered folder there is a folder of
@@ -29,7 +29,7 @@ import type { PathsService } from "./paths-service.js";
  * its own and takes the number itself.
  */
 
-export const TIDY_COMMAND = "aw hub-tidy";
+export const TIDY_COMMAND = "aw hub tidy";
 
 export interface UnsortedDoc {
   /** Hub-relative path of the file or folder. */

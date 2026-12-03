@@ -4,7 +4,7 @@ import type { CliCommand } from "../registry.js";
 import { fail } from "../render.js";
 
 export const hubMoveCommand: CliCommand<HubMoveResult> = {
-  name: "hub-move",
+  name: "hub move",
   flags: { known: ["repair", "from", "dry-run"] },
   help: {
     purpose: "Move a hub and repair its references, or repair one that was moved by hand.",
@@ -26,7 +26,7 @@ export const hubMoveCommand: CliCommand<HubMoveResult> = {
     if (repair === (args.rest[0] !== undefined) || args.rest.length > 1) {
       return fail(
         "ARGS_INVALID",
-        "Usa hub-move <destino> o hub-move --repair [--from <ruta vieja>].",
+        "Usa aw hub move <destino> o aw hub move --repair [--from <ruta vieja>].",
       );
     }
     try {
@@ -45,7 +45,7 @@ export const hubMoveCommand: CliCommand<HubMoveResult> = {
     if (!result.ok || !result.data) return "";
     const data = result.data;
     return [
-      `hub-move ${data.dry_run ? "· simulación" : "· realizado"}: ${data.from} → ${data.to}`,
+      `hub move ${data.dry_run ? "· simulación" : "· realizado"}: ${data.from} → ${data.to}`,
       ...data.changes.map((change) => `  ${change}`),
       ...data.warnings.map((warning) => `  Aviso: ${warning}`),
       "",

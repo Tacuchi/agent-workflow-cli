@@ -48,20 +48,20 @@ const MULTI_VALUE_FLAGS: ReadonlySet<string> = new Set([
   "fuente",
   "working-branch",
   "qa-branch",
-  // Repeated `--path` (attach/detach-multiroot) and `--pattern` (code-scan).
+  // Repeated `--path` (multiroot attach|detach) and `--pattern` (code-scan).
   "path",
   "pattern",
   // Repetido `--exclude` (export-*): restar una pieza del origen es una lista, y
   // quedarse con la última dejaría el resto dentro del bundle mientras el
   // inventario informa que las excluyó.
   "exclude",
-  // Repeated `--settle`, `--handoff` y `--pending` (settle): un plan debe tantas
+  // Repeated `--settle`, `--handoff` y `--pending` (doc settle): un plan debe tantas
   // obligaciones como deba, y quedarse con la última dejaría el resto sin saldar
   // mientras el comando informa que saldó.
   "settle",
   "handoff",
   "pending",
-  // Repeated `--signal` and `--capability` (context-plan): a journey carries as
+  // Repeated `--signal` and `--capability` (context plan): a journey carries as
   // many signals as it carries, and a host declares as many capabilities as it has.
   "signal",
   "capability",
@@ -129,7 +129,7 @@ const BOOLEAN_FLAGS: ReadonlySet<string> = new Set([
   // `aw flow advance --adopt` is presence-only; without this the verb or the
   // session code that follows it would be swallowed as its value.
   "adopt",
-  // `aw hub-migrate --apply` is presence-only, and the swallow is worse
+  // `aw hub migrate --apply` is presence-only, and the swallow is worse
   // here than a lost positional: the flag would land in `values`, the command
   // would see no `--apply` and print a preview while its author asked for the
   // migration.

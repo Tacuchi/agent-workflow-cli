@@ -50,7 +50,7 @@ export async function ensureWorkingBranch(
     return {
       ok: false,
       branch,
-      reason: `la ruta de la fuente ${source.alias} no existe en este host; declárala con aw add-source ${source.alias}:<ruta>`,
+      reason: `la ruta de la fuente ${source.alias} no existe en este host; declárala con aw source add ${source.alias}:<ruta>`,
     };
   try {
     const local = await git.localBranches(repo);

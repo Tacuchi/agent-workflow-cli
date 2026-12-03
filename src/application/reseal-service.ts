@@ -266,7 +266,7 @@ export async function applyReseal(
     return fail(
       "RESEAL_APPROVAL_MISMATCH",
       "lo aprobado no es lo que se re-sellaría: el plan o su spec cambiaron desde la vista previa",
-      `volvé a correr 'aw reseal prepare ${prepared.preview.plan}', leé la vista previa vigente y aprobá ese digest`,
+      `volvé a correr 'aw doc reseal prepare ${prepared.preview.plan}', leé la vista previa vigente y aprobá ese digest`,
     );
   }
 

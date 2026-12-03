@@ -32,7 +32,10 @@ export function sourcePipeline(
   const value = (field: "build" | "test"): PipelineValue => {
     const command = declaration?.[field];
     if (command === undefined)
-      return { kind: "undeclared", action: `aw set-pipeline ${alias} ${field} <comando|ninguno>` };
+      return {
+        kind: "undeclared",
+        action: `aw source set pipeline ${alias} ${field} <comando|ninguno>`,
+      };
     return command === "ninguno"
       ? { kind: "none", value: "ninguno" }
       : { kind: "command", command };
@@ -76,7 +79,7 @@ export function resolveFinalValidation(
         return {
           command: null,
           origin: null,
-          action: `declará ${field === "test" ? "tests" : "build"} para '${alias}' en el pipeline versionado de la fuente (aw set-pipeline ${alias} ${field} <comando>) o en ## Validations del plan con Validación final · \`${alias}\` · ${field === "test" ? "tests" : "build"} \`<comando>\``,
+          action: `declará ${field === "test" ? "tests" : "build"} para '${alias}' en el pipeline versionado de la fuente (aw source set pipeline ${alias} ${field} <comando>) o en ## Validations del plan con Validación final · \`${alias}\` · ${field === "test" ? "tests" : "build"} \`<comando>\``,
         };
       };
       return { alias, build: command("build"), test: command("test") };

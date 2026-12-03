@@ -12,7 +12,7 @@ import { runSources } from "../../src/application/sources-service.js";
 import { normalizeNamespace } from "../../src/runtime/namespace.js";
 import { FakeEnv } from "../helpers/fake-env.js";
 
-describe("aw sources por rama esperada", () => {
+describe("aw source list por rama esperada", () => {
   let root: string;
   afterEach(() => {
     if (root) rmSync(root, { recursive: true, force: true });

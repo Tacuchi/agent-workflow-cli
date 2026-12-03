@@ -865,7 +865,7 @@ describe("status — el traspaso de un plan cerrado sigue a la vista", () => {
     expect(item?.detail.obligation).toBe(false);
     expect(item?.action).toEqual({
       kind: "continue",
-      command: `aw settle prepare ${HANDOFF_PLAN}`,
+      command: `aw doc settle prepare ${HANDOFF_PLAN}`,
       mode: "settlement",
     });
     // Y va último: es lo que menos manda, y no le gana a nada abierto.

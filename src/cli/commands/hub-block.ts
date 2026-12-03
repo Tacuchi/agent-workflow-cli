@@ -20,7 +20,7 @@ const DEFAULT_BRANCH_FLAGS = [
 ] as const satisfies ReadonlyArray<readonly [string, keyof DefaultBranches]>;
 
 export const hubBlockUpsertCommand: CliCommand = {
-  name: "hub-block",
+  name: "hub block",
   flags: {
     known: [
       "init",

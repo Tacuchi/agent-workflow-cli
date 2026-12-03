@@ -125,9 +125,9 @@ describe("the typed next step", () => {
     expect(fitsContract("aw flow read --flow spec-refine --doc docs/specs/001-spec-x.md")).toBe(
       true,
     );
-    expect(fitsContract("aw hub-migrate --apply")).toBe(true);
+    expect(fitsContract("aw hub migrate --apply")).toBe(true);
     expect(fitsContract("aw session-create")).toBe(false);
-    expect(fitsContract("aw discard")).toBe(false);
+    expect(fitsContract("aw doc discard")).toBe(false);
     expect(fitsContract("aw flow")).toBe(false);
     expect(fitsContract("aw status --bogus")).toBe(false);
     expect(fitsContract("aw status --json --detail")).toBe(true);

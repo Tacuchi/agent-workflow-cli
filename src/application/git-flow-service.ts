@@ -231,7 +231,7 @@ function planSource(
       ops: null,
       result: sourceError(
         source.alias,
-        `rama de trabajo no declarada para ${source.alias}; usá 'aw set-working-branch ${source.alias} <rama>'`,
+        `rama de trabajo no declarada para ${source.alias}; usá 'aw source set working-branch ${source.alias} <rama>'`,
       ),
       publishesProd: false,
     };

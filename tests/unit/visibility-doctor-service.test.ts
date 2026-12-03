@@ -84,7 +84,7 @@ describe("runVisibilityDoctor", () => {
     const claude = claudeOf(result);
     expect(claude?.status).toBe("source-path-missing");
     expect(claude?.extra).toEqual([]);
-    expect(result.unreadable_sources?.[0]).toContain("aw add-source remoto:<ruta>");
+    expect(result.unreadable_sources?.[0]).toContain("aw source add remoto:<ruta>");
   });
   afterEach(() => {
     rmSync(hub, { recursive: true, force: true });
@@ -317,9 +317,9 @@ describe("runVisibilityDoctor", () => {
   });
 });
 
-// Residual 3: `aw visibility doctor --format human` printed the same JSON as
+// Residual 3: `aw doctor visibility doctor --format human` printed the same JSON as
 // `--json` because the command declared no human projection at all.
-describe("aw visibility doctor — proyección humana", () => {
+describe("aw doctor visibility doctor — proyección humana", () => {
   let hub: string;
   let env: FakeEnv;
   let paths: PathsService;
@@ -375,8 +375,8 @@ describe("aw visibility doctor — proyección humana", () => {
     expect(text).toContain("sobran: /tmp/sobra");
     expect(text).toContain("missing-paths");
     // `status` se queda con el drift más grave; los DOS comandos igual se ofrecen.
-    expect(text).toContain("aw attach-multiroot --from-sources");
-    expect(text).toContain("aw detach-multiroot --path <dir>");
+    expect(text).toContain("aw multiroot attach --from-sources");
+    expect(text).toContain("aw multiroot detach --path <dir>");
   });
 
   it("sin drift no propone ningún comando de corrección", async () => {
@@ -402,12 +402,12 @@ describe("aw visibility doctor — proyección humana", () => {
   it("con drift el reporte viaja en action: ok:false sólo renderiza el error", async () => {
     writeHubBlock(hub, [{ alias: "a", path: "/tmp/a" }]);
     const ctx = { fs, env, paths } as unknown as CliContext;
-    const result = await visibilityCommand.execute(parseArgv(["visibility", "doctor"]), ctx);
+    const result = await visibilityCommand.execute(parseArgv([]), ctx);
     expect(result.ok).toBe(false);
     expect(result.exitCode).toBe(1);
     const action = (result.data as unknown as { action?: string }).action ?? "";
     expect(action).toContain("no-settings");
-    expect(action).toContain("aw attach-multiroot --from-sources");
+    expect(action).toContain("aw multiroot attach --from-sources");
     // El modelo JSON sigue completo: `action` se suma, no reemplaza.
     expect(result.data?.reports).toHaveLength(3);
   });

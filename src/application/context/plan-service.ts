@@ -6,7 +6,7 @@ import { type ContextManifest, contextEntryFor, loadManifest } from "./manifest.
 import { byteLength, resolveReadSet } from "./measure.js";
 
 /**
- * `aw context-plan` — what to read for this invocation, and the receipt proving it.
+ * `aw context plan` — what to read for this invocation, and the receipt proving it.
  *
  * The chain does not get deeper, it gets FLATTER. Today a command points at a
  * loop which points at the chassis: two chained reads, and the evidence says the

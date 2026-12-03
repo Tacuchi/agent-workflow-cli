@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { amendDocument } from "../../src/application/amend-service.js";
 import { functionalSpecDigest } from "../../src/application/parsers/spec-functional.js";
 import { PathsService } from "../../src/application/paths-service.js";
+import { topLevelNames } from "../../src/cli/command-tree.js";
 import { amendCommand } from "../../src/cli/commands/amend.js";
 import { ALL_COMMANDS } from "../../src/cli/commands/index.js";
 import { groupCommands } from "../../src/cli/help-groups.js";
@@ -99,7 +100,7 @@ class MovingFs extends NodeFileSystem {
   }
 }
 
-describe("aw amend — la corrección directa de una redacción cerrada", () => {
+describe("aw doc amend — la corrección directa de una redacción cerrada", () => {
   let workdir: string;
   let paths: PathsService;
   let env: FakeEnv;
@@ -132,7 +133,7 @@ describe("aw amend — la corrección directa de una redacción cerrada", () => 
       from: "conserba",
       to: "conserva",
       classification: "wording",
-      route: "aw amend apply",
+      route: "aw doc amend apply",
       line: 9,
     },
     {
@@ -404,11 +405,11 @@ describe("aw amend — la corrección directa de una redacción cerrada", () => 
   });
 
   it("el comando está registrado, en su grupo, y sus dos proyecciones dicen lo mismo", async () => {
-    expect(ALL_COMMANDS.map((command) => command.name)).toContain("amend");
-    const group = groupCommands(ALL_COMMANDS.map((command) => command.name)).find((entry) =>
-      entry.commands.includes("amend"),
+    expect(ALL_COMMANDS.map((command) => command.name)).toContain("doc amend");
+    const group = groupCommands(topLevelNames(ALL_COMMANDS.map((command) => command.name))).find(
+      (entry) => entry.commands.includes("doc"),
     );
-    expect(group?.name).toBe("Orchestration");
+    expect(group?.name).toBe("Hub / Sources / Documents");
 
     const args = parseArgv([
       "amend",

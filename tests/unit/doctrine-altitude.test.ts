@@ -134,14 +134,14 @@ describe("doctrine altitude — the seal, and the exit a divergent one has", () 
     expect(row).toMatch(/re-publication/);
   });
 
-  it("`aw reseal` es un comando, y toda mención nombra un contrato que tiene", async () => {
+  it("`aw doc reseal` es un comando, y toda mención nombra un contrato que tiene", async () => {
     // La condición se dio vuelta sola: mientras el comando no existía, este
     // guard exigía que cada mención ofreciera la salida que sí existía (la
     // re-publicación del loop). Ahora existe, así que lo que se pinea es lo
     // nuevo — que el comando tenga los dos verbos que la doctrina promete, y que
     // ninguna mención ofrezca una salida que el CLI no da.
-    const reseal = ALL_COMMANDS.find((command) => command.name === "reseal");
-    expect(reseal, "`aw reseal` tiene que estar registrado").toBeDefined();
+    const reseal = ALL_COMMANDS.find((command) => command.name === "doc reseal");
+    expect(reseal, "`aw doc reseal` tiene que estar registrado").toBeDefined();
     expect(Object.keys(reseal?.flags.actions ?? {})).toEqual(["prepare", "apply"]);
     expect(reseal ? commandHelpText(reseal, "apply") : "").toContain("--approval");
 
@@ -150,7 +150,7 @@ describe("doctrine altitude — the seal, and the exit a divergent one has", () 
     for (const file of files) {
       const lines = (await readFile(file, "utf8")).split(/\r?\n/);
       lines.forEach((line, index) => {
-        if (!line.includes("aw reseal")) return;
+        if (!line.includes("aw doc reseal")) return;
         mentions += 1;
         // Cada mención ofrece una salida REAL: los verbos del comando, o la
         // re-publicación que el propio loop hace al guardar. Una mención suelta

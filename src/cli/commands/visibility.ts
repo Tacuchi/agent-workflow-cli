@@ -11,33 +11,26 @@ import { fail } from "../render.js";
 import type { CliContext } from "../types.js";
 
 export const visibilityCommand: CliCommand<VisibilityDoctorResult> = {
-  name: "visibility",
-  flags: { known: ["hub", "global"], actions: { doctor: { known: [] } } },
+  name: "doctor visibility",
+  flags: { known: ["hub", "global"] },
   help: {
-    purpose: "Inspect whether every host sees the hub's sources as multi-root paths.",
+    purpose:
+      "Report, host by host, the multi-root paths that are missing or left over against the hub's declared sources.",
     flags: {
-      hub: {
-        value: "<dir>",
-        effect: "Read by doctor: hub to inspect instead of the resolved one.",
-      },
-      global: { effect: "Read by doctor: also inspect the global scope of each host." },
+      hub: { value: "<dir>", effect: "Hub to inspect instead of the resolved one." },
+      global: { effect: "Also inspect the global scope of each host." },
     },
-    actions: {
-      doctor: {
-        purpose:
-          "Report, host by host, the multi-root paths that are missing or left over against the declared sources.",
-        output:
-          "{hub_dir, unreadable_sources[]?, reports[] {host, scope, target, targets[], declared_paths[], registered_paths[], missing[], extra[], status, detail?}, global_reports[], summary {ok, missing_paths, extra_paths, no_settings, global_pollution, no_hub_block}}.",
-        notes: [
-          "Any drift returns the error envelope VISIBILITY_DRIFT with the same data and the per-host diagnosis in action.",
-        ],
-      },
-    },
+    output:
+      "{hub_dir, unreadable_sources[]?, reports[] {host, scope, target, targets[], declared_paths[], registered_paths[], missing[], extra[], status, detail?}, global_reports[], summary {ok, missing_paths, extra_paths, no_settings, global_pollution, no_hub_block}}.",
+    notes: [
+      "Any drift returns the error envelope VISIBILITY_DRIFT with the same data and the per-host diagnosis in action.",
+    ],
   },
   async execute(args: ParsedArgs, ctx: CliContext): Promise<CommandResult<VisibilityDoctorResult>> {
-    const subcommand = args.rest[0];
-    if (subcommand === "doctor") return runDoctorSub(args, ctx);
-    return fail("INVALID_INPUT", "visibility requiere subcomando: doctor");
+    if (args.rest.length > 0) {
+      return fail("INVALID_INPUT", "uso: aw doctor visibility [--global] [--hub <dir>]");
+    }
+    return runVisibility(args, ctx);
   },
 
   /**
@@ -52,7 +45,7 @@ export const visibilityCommand: CliCommand<VisibilityDoctorResult> = {
   },
 };
 
-async function runDoctorSub(
+async function runVisibility(
   args: ParsedArgs,
   ctx: CliContext,
 ): Promise<CommandResult<VisibilityDoctorResult>> {
@@ -149,18 +142,18 @@ function renderScope(title: string, reports: VisibilityHostReport[], detail: boo
 function renderFixes(reports: VisibilityHostReport[]): string[] {
   const fixes: string[] = [];
   if (reports.some((r) => r.missing.length > 0)) {
-    fixes.push("  aw attach-multiroot --from-sources          registra las fuentes que faltan");
+    fixes.push("  aw multiroot attach --from-sources          registra las fuentes que faltan");
   }
   // Global leftovers are the hub's own sources leaking into ~/: a different
   // command, and `--path` on the hub scope would not touch them.
   if (reports.some((r) => r.scope === "hub" && r.extra.length > 0)) {
-    fixes.push("  aw detach-multiroot --path <dir>            quita las rutas que sobran");
+    fixes.push("  aw multiroot detach --path <dir>            quita las rutas que sobran");
   }
   if (reports.some((r) => r.status === "global-pollution")) {
-    fixes.push("  aw detach-multiroot --global --from-sources limpia el scope global");
+    fixes.push("  aw multiroot detach --global --from-sources limpia el scope global");
   }
   if (reports.some((r) => r.status === "no-hub-block")) {
-    fixes.push("  aw hub-init --source <alias>:<path>         declara las fuentes del hub");
+    fixes.push("  aw hub init --source <alias>:<path>         declara las fuentes del hub");
   }
   return fixes.length === 0 ? [] : ["", "Para corregir:", ...fixes];
 }

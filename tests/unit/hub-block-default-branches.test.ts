@@ -132,7 +132,7 @@ describe("project-block main_branch (nullable)", () => {
   });
 });
 
-describe("aw hub-block --init --default-*-branch", () => {
+describe("aw hub block --init --default-*-branch", () => {
   let cwd: string;
   let ctx: CliContext;
 

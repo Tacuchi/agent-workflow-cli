@@ -6,10 +6,10 @@ import type { CliCommand } from "../registry.js";
 import { fail } from "../render.js";
 import type { CliContext } from "../types.js";
 
-const usage = "aw set-pipeline <alias> <build|test> <comando|ninguno>";
+const usage = "aw source set pipeline <alias> <build|test> <comando|ninguno>";
 
 export const setPipelineCommand: CliCommand = {
-  name: "set-pipeline",
+  name: "source set pipeline",
   flags: { known: [] },
   help: {
     purpose: "Declare the versioned build or test command of one declared source.",

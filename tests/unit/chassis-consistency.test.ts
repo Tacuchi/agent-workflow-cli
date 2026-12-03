@@ -231,7 +231,10 @@ describe("Structured-choice — opciones funcionales y bindings multi-host", () 
     expect(section).not.toMatch(
       /Claude|Codex|Kimi|Gemini|Antigravity|OpenCode|Crush|Warp|AskUserQuestion|request_user_input/,
     );
-    expect(section).toContain("reserving one question slot for `flow`");
+    // The control is optional now; what stays a rule is the slot it keeps when
+    // offered under a native ceiling — the same wording the install stamp uses.
+    expect(section).toContain("leave one question slot for the optional `flow` control");
+    expect(section).not.toMatch(/always[^.]*`flow`|`flow`[^.]*always/);
   });
 
   it("el fallback acepta recomendaciones por etiqueta y no exige coordenadas 1A", async () => {

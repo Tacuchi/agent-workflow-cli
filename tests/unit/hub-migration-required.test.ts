@@ -13,7 +13,7 @@ import { NodeFileSystem } from "../helpers/real-fs.js";
 
 /**
  * A hub whose block still wears the pre-29 `<NS>-PROJECT-*` markers answers no
- * command until `aw hub-migrate --apply` runs — in the hub and from a source
+ * command until `aw hub migrate --apply` runs — in the hub and from a source
  * that declares it — except the migration itself, doctor, help and the SQL
  * guard (plan 086, F3).
  *
@@ -96,8 +96,8 @@ describe("a hub with PROJECT markers demands the migration", () => {
     const { code, body } = await aw(hub, "status");
     expect(code).toBe(1);
     expect(errorOf(body)?.code).toBe("HUB_MIGRATION_REQUIRED");
-    expect(errorOf(body)?.message).toContain("aw hub-migrate --apply");
-    expect((body.data as { action?: string }).action).toBe("aw hub-migrate --apply");
+    expect(errorOf(body)?.message).toContain("aw hub migrate --apply");
+    expect((body.data as { action?: string }).action).toBe("aw hub migrate --apply");
   });
 
   it("an older namespace's PROJECT block also demands it", async () => {
@@ -113,7 +113,7 @@ describe("a hub with PROJECT markers demands the migration", () => {
   });
 
   it("hub-migrate, doctor and --help still answer", async () => {
-    expect((await aw(hub, "hub-migrate")).code).toBe(0);
+    expect((await aw(hub, "hub", "migrate")).code).toBe(0);
     expect(errorOf((await aw(hub, "doctor")).body)?.code).not.toBe("HUB_MIGRATION_REQUIRED");
     const help = await aw(hub, "status", "--help");
     expect(help.code).toBe(0);
@@ -121,7 +121,7 @@ describe("a hub with PROJECT markers demands the migration", () => {
   });
 
   it("after hub-migrate --apply the block wears HUB markers and status answers", async () => {
-    expect((await aw(hub, "hub-migrate", "--apply")).code).toBe(0);
+    expect((await aw(hub, "hub", "migrate", "--apply")).code).toBe(0);
     const agents = await readFile(join(hub, "AGENTS.md"), "utf8");
     expect(agents).toContain("<!-- WORKFLOW-HUB-START -->");
     expect(agents).toContain("## Hub\n");

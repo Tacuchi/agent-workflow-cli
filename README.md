@@ -93,15 +93,16 @@ agent-workflow has three layers plus a permanent `docs/` zone:
   - **SPEC** — `/w:spec-new` (single-pass draft after a bounded reconnaissance of the sources; may split into sibling specs) → `/w:spec-refine` (gap-driven loop; converges at `status: ready-for-plan` — the blocking functional decisions closed, the technical ones declared for PLAN) → `docs/specs/`.
   - **PLAN** — `/w:plan-new` → (`/w:plan-refine` — aux, optional) → `/w:plan-exec` → `docs/plans/` (the plan loops may split into sibling plans). A plan is a sequence of **functional states**: every phase names a verifiable state, carries its own primary proof, and — **only when the change carries temporary behavior** — declares where a simulation lives and when it retires. Ticking every checkbox is not validation, and validating every phase is not closing the plan.
   - **QUICK** — `/w:quick` — lightweight shortcut; escalates live to SPEC when the goal outgrows a quick.
-  - **EXPORTS** — `/w:export-scripts` consolidates the SQL drafts of `docs/scripts/pendientes/<trabajo>/` into the next numbered bundle and moves what it consumed into that bundle's `archivo/`. Diagrams, manuals and reports are written straight to `docs/diagrams`, `docs/manuals` and `docs/reports` as `NNN-<tipo>-<slug>`; `/w:persist` saves work already produced.
+  - **EXPORTS** — `/w:export-scripts` consolidates the SQL drafts of `docs/scripts/pendientes/<trabajo>/` into the next bundle `docs/scripts/NNN-<slug>/`: category folders `01-…` to `0n-…` in the order of application, mirrored under `rollback/`. Publishing deletes what the bundle consumed and `bundle.json` records it with its digest. A bundle no pass records as applied is corrected in place and revalidated with `aw export-scripts check <bundle>`.
+  - **Documents** — `docs/` is free: specs and plans live in `docs/specs/` and `docs/plans/`, bundles in `docs/scripts/`, and any other folder under `docs/` is valid. A document is numbered by its own folder with `aw next-number <folder>` (`--publish <name>` writes it); `/w:persist` saves work already produced the same way.
   - **Hub** — every invoked directory is usable immediately. `/w:hub-init` only materializes the runtime early, or configures sources when they are supplied.
-  - **Transversal** — `/w:status` · `/w:doctor` (read-only diagnosis across every detected host, with the verdict in the exit code; repairs only what agent-workflow owns, over a batch approved by digest) · `/w:resume` (read-only: composes `/w:status` and proposes how to continue, routed to the target command) · `/w:recall` (what the other hosts' curated memory learned about agent-workflow, contrasted and applied; saving goes to the current host's own memory only after confirmation) · `/w:persist` (persists in-conversation work into `docs/` — classify → `docs/research` · spec draft · plan adoption; the host→`docs/` counterpart of `export-*`) · `/w:hub-tidy` (numbers the hub's loose documents into their category and updates their links, all or nothing, with approval; `status` and `resume` count what is out of order).
-- **Layer 2 · Loops** — the AI runs them whole: `spec-refine-loop` · `plan-new-loop` · `plan-refine-loop` · `plan-exec-loop` · `quick-loop` — all heirs of the shared engine `skills/w/loops/CHASSIS.md` (+ `CODE-POLICIES.md` for the code-editing loops). Each loop is a **persistent goal** that runs until its success criteria are green (verification-first); gap-driven, with **structured-choice** lifecycle control (compact/close — the host's own question surface where one is reachable, **labeled markdown** where none is; the binding per host is stamped into what gets installed) and resumable `CHECKPOINT`.
-- **Layer 3 · Sessions + artifacts** — internal, ephemeral process state under `.workflow/sessions/` (`SESSION` · `CHECKPOINT` · `BACKLOG` · `SCRIPTS.sql` · `ANALYSIS-FILE` · `CONCLUSIONS` · `DECISION` · …). Sessions are slug-named folders, created by loops, never by the user.
+  - **Transversal** — `/w:status` · `/w:doctor` (read-only diagnosis across every detected host, with the verdict in the exit code; repairs only what agent-workflow owns, over a batch approved by digest) · `/w:resume` (read-only: composes `/w:status` and proposes how to continue, routed to the target command) · `/w:recall` (what the other hosts' curated memory learned about agent-workflow, contrasted and applied; saving goes to the current host's own memory only after confirmation) · `/w:persist` (persists in-conversation work into `docs/` — classify → `docs/research` · spec draft · plan adoption — published with `aw next-number --publish`) · `/w:hub-tidy` (numbers each loose document in its own folder and moves the folders of documents at the hub root into `docs/`, links updated, all or nothing; `status` and `resume` count what it would order).
+- **Layer 2 · Loops** — the AI runs them whole: `spec-refine-loop` · `plan-new-loop` · `plan-refine-loop` · `plan-exec-loop` · `quick-loop` — all heirs of the shared engine `skills/w/loops/CHASSIS.md` (+ `CODE-POLICIES.md` for the code-editing loops, loaded on signal). Each loop is a **persistent goal** that runs until its success criteria are green (verification-first) and gap-driven. Its `Compactar`/`Cerrar` lifecycle question is optional: the host's own question surface where one is reachable, **labeled markdown** where none is.
+- **No third layer** — there is no run state and no session folder: the spec, the plan and git are the whole record. Each `aw flow` call derives its position from the document.
 
 **Capacidad propia.** `overview` orienta sobre agent-workflow mediante la skill `w`. Su binding se resuelve por `skills.toml` (default → global → hub); `off` conserva el opt-out y los bindings históricos ajenos se avisan sin reescribirlos. `aw skills --detail` informa sólo sobre capacidades y wrappers propios. SPEC resuelve las decisiones UI como decisiones funcionales ordinarias; PLAN y QUICK aceptan ayuda del host sin exigir una skill externa. Los exports conservan destinos y guardas independientemente de cómo se produzca el contenido. Los lanzadores y registros de procesos anteriores son artefactos inertes y permanecen gitignorados.
 
-**Invariants.** No auto-export (only `export-*` writes `docs/`); the spec and plan are documents, not artifacts; DB scripts-only (never executes DML/DDL); git-safe (verifies the per-source working branch before edits; proposes commits).
+**Invariants.** The document is the record (no run file or counter); each flow touches only its `docs/` folders; the spec and the plan are documents with one state field each; DB scripts-only (never executes DML/DDL); git within the flow (verifies the per-source working branch before edits; commits only the approved paths).
 
 A plan is a sequence of functional states: its phase contract, its three progress axes and how authoring and execution share one gate are in [docs/plan-model.md](docs/plan-model.md).
 
@@ -114,7 +115,7 @@ Running `agent-workflow` (or `aw`) with no arguments inside a hub opens one scre
 - the git flow over one source or «todas las fuentes»: align with PROD, send to development, QA or PROD. «Enviar a PROD» shows the preview and publishes only on `y`;
 - one update line, only when a newer CLI exists; `u` runs `aw self update`.
 
-Keys: `↑↓` move · `⏎` open or run · `esc` back · `y`/`n` confirm or cancel · `r` refresh · `q` quit · `u` update (only with the update line). Each view shows only the keys it accepts. Outside a hub, `aw` prints a line naming `aw hub-init` and exits 0. The TUI reads and writes no preferences.
+Keys: `↑↓` move · `⏎` open or run · `esc` back · `y`/`n` confirm or cancel · `r` refresh · `q` quit · `u` update (only with the update line). Each view shows only the keys it accepts. Outside a hub, `aw` prints a line naming `aw hub init` and exits 0. The TUI reads and writes no preferences.
 
 Everything else is a command:
 
@@ -122,9 +123,9 @@ Everything else is a command:
 |---|---|
 | Host coverage, skills, hooks and hub visibility | `aw doctor` |
 | Install, reinstall or uninstall the bundle in hosts; clean leftovers | `aw self install-skill --target <host\|all>`, `aw self uninstall`, `aw self clean-legacy` |
-| Create the hub and declare sources | `aw hub-init --source …`, `aw add-source` |
-| Remove a source | `aw remove-source` |
-| Hub default branches | `aw hub-block --init --default-main-branch <b> --default-dev-branch <b> --default-qa-branch <b>` |
+| Create the hub and declare sources | `aw hub init --source …`, `aw source add` |
+| Remove a source | `aw source remove` |
+| Hub default branches | `aw hub block --init --default-main-branch <b> --default-dev-branch <b> --default-qa-branch <b>` |
 | Namespace | `aw self namespace --pin` |
 
 ### Namespace resolution
@@ -139,9 +140,27 @@ Hub artifacts live under `.<namespace>/`. Resolution order (first match wins):
 
 ### CLI
 
-The most used commands, each with what it does, are in [docs/commands.md](docs/commands.md).
+`aw --help` lists 23 commands in five groups:
 
-Run `agent-workflow --help` (or `aw --help`) for the full list, or `agent-workflow <command> --help` for per-command flags.
+| Group | Commands |
+|---|---|
+| Hub / Sources / Documents | `source` · `doc` · `doctor` · `context` · `multiroot` · `hub` |
+| Hubs / Branches | `hubs` · `git-flow` · `merge-state` · `check-branch` |
+| Reading | `status` · `resume` · `host-memory` · `stack` · `skills` |
+| Orchestration | `flow` · `next-number` · `cut-intent` · `release-pass` · `plan` |
+| Exports / Tools | `export-scripts` · `code-scan` · `self` |
+
+**One step.** Writing acts run in one call once the person approved them in the conversation; no digest travels between calls:
+
+- `aw flow commit --source <alias> --message <m> --path <p>…` commits exactly those paths;
+- `aw flow save` writes the flow's document;
+- `aw export-scripts apply` publishes the bundle;
+- `aw hub tidy --apply` applies the suggestions `aw hub tidy` showed;
+- `aw flow close-batch` and `aw flow finish` read the plan as it stands.
+
+`--dry-run` shows what an act would write. What a command notices and goes on with comes back in `warnings` (JSON) or under `Avisos:` (human), with the exit code unchanged. Only policy refuses: PROD without the person's confirmation, running SQL, a commit path that does not exist or has no changes, a missing checkout and a validation declared failed. A busy hub waits up to 10 s for its lock.
+
+A retired name, of a command or a subcommand, runs nothing and answers `RENAMED` with its replacement. What each command does is in [docs/commands.md](docs/commands.md); `aw <command> --help` gives its flags, output and exit codes.
 
 ## How it works
 

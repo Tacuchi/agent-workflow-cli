@@ -187,8 +187,8 @@ describe("proveedor de visibilidad del workspace", () => {
     expect(findings.map((finding) => finding.state)).toEqual(["warning", "warning"]);
     expect(findings[0]?.evidence).toEqual([`falta: ${fuenteB}`]);
     expect(findings[1]?.evidence).toEqual([`sobra: ${intrusa}`]);
-    expect(findings[0]?.remediation.guidance).toEqual(["aw attach-multiroot"]);
-    expect(findings[1]?.remediation.guidance).toEqual(["aw detach-multiroot"]);
+    expect(findings[0]?.remediation.guidance).toEqual(["aw multiroot attach"]);
+    expect(findings[1]?.remediation.guidance).toEqual(["aw multiroot detach"]);
     expect(findings[1]?.proposal?.args).toEqual({
       scope: "hub",
       host: "claude",

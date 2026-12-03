@@ -1,5 +1,5 @@
 /**
- * `aw amend`: correcting the WORDING of a closed spec or plan, in one act.
+ * `aw doc amend`: correcting the WORDING of a closed spec or plan, in one act.
  *
  * The lane exists because the alternative was disproportionate. A sentence in a
  * closed document that reads wrong — a typo, an ambiguous phrase, a stale
@@ -8,13 +8,13 @@
  * ceremony this closes, and it closes it without touching the other half: the
  * refinement stays the human's act, and nothing here starts one.
  *
- * ONE ACT, deliberately. `aw reseal` splits into `prepare` and `apply` because a
+ * ONE ACT, deliberately. `aw doc reseal` splits into `prepare` and `apply` because a
  * PERSON stands between the two steps: re-sealing asserts that somebody read a
  * plan against its spec. Here there is no such assertion to stage — the caller
  * declares that the correction changes no scope, no criteria and no rules, and
  * that declaration is what gets recorded. What protects the write is not a second
  * step but the hub lock plus the compare-and-swap on the document's own
- * digest, which is the same protection `reseal apply` ends up with.
+ * digest, which is the same protection `doc reseal apply` ends up with.
  *
  * And the declaration is not what stops a change to the contract. That is
  * checked, with what the checkout already knows how to compute:
@@ -196,7 +196,7 @@ function checkAmendment(target: ResolvedTarget, input: AmendInput): AmendResult 
   const open = closureOf(target.kind, target.text);
   const contract = contractGuard(target.kind, target.text, located.after);
   const classification = open !== null ? "open" : contract !== null ? "contract" : "wording";
-  const route = classification === "wording" ? "aw amend apply" : `/w:${target.kind}-refine`;
+  const route = classification === "wording" ? "aw doc amend apply" : `/w:${target.kind}-refine`;
   return {
     status: "checked",
     document: target.document,

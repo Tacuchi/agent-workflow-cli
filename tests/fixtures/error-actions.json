@@ -3,13 +3,13 @@
   "actions": [
     {
       "file": "src/cli/commands/add-source.ts",
-      "text": "aw add-source <alias>",
+      "text": "aw source add <alias>",
       "class": "not-determinable",
       "reason": "alias, ruta y rama de una fuente nueva son de la persona"
     },
     {
       "file": "src/cli/commands/doc-branch.ts",
-      "text": "aw doc-branch set --doc ${formatNodeId(identity.doc)} --source <alias>",
+      "text": "aw doc branch set --doc ${formatNodeId(identity.doc)} --source <alias>",
       "class": "not-determinable",
       "reason": "la persona confirma o cambia el nombre propuesto; el documento va interpolado"
     },
@@ -27,13 +27,13 @@
     },
     {
       "file": "src/cli/commands/hub-tidy.ts",
-      "text": "aw hub-tidy [--apply] [--only <ruta>",
+      "text": "aw hub tidy [--apply] [--only <ruta>",
       "class": "usage",
       "reason": "forma de uso: el valor es la entrada de quien invoca, no una acción del error"
     },
     {
       "file": "src/cli/commands/remove-source.ts",
-      "text": "aw remove-source <alias>",
+      "text": "aw source remove <alias>",
       "class": "usage",
       "reason": "forma de uso: el valor es la entrada de quien invoca, no una acción del error"
     },
@@ -45,61 +45,61 @@
     },
     {
       "file": "src/cli/commands/set-pipeline.ts",
-      "text": "aw set-pipeline <alias>",
+      "text": "aw source set pipeline <alias>",
       "class": "usage",
       "reason": "forma de uso: el valor es la entrada de quien invoca, no una acción del error"
     },
     {
       "file": "src/cli/commands/visibility.ts",
-      "text": "aw detach-multiroot --path <dir>",
+      "text": "aw multiroot detach --path <dir>",
       "class": "not-determinable",
       "reason": "qué rutas quitar surge del diagnóstico de cada host"
     },
     {
       "file": "src/cli/commands/visibility.ts",
-      "text": "aw hub-init --source <alias>",
+      "text": "aw hub init --source <alias>",
       "class": "not-determinable",
       "reason": "las fuentes a declarar son de la persona"
     },
     {
       "file": "src/application/git-flow-service.ts",
-      "text": "aw set-working-branch ${source.alias} <rama>",
+      "text": "aw source set working-branch ${source.alias} <rama>",
       "class": "not-determinable",
       "reason": "el nombre de la rama de trabajo lo elige la persona"
     },
     {
       "file": "src/application/merge-state-service.ts",
-      "text": "aw add-source ${t.alias}:<ruta>",
+      "text": "aw source add ${t.alias}:<ruta>",
       "class": "not-determinable",
       "reason": "la ruta local de la fuente es de la persona; el alias ya va interpolado"
     },
     {
       "file": "src/application/hub-block-upsert-service.ts",
-      "text": "aw add-source ${source.alias}:<ruta>",
+      "text": "aw source add ${source.alias}:<ruta>",
       "class": "not-determinable",
       "reason": "la ruta local de la fuente es de la persona; el alias ya va interpolado"
     },
     {
       "file": "src/application/source-pipeline.ts",
-      "text": "aw set-pipeline ${alias} ${field} <comando|ninguno>",
+      "text": "aw source set pipeline ${alias} ${field} <comando|ninguno>",
       "class": "not-determinable",
       "reason": "el comando de build o test lo declara la persona"
     },
     {
       "file": "src/application/source-pipeline.ts",
-      "text": "aw set-pipeline ${alias} ${field} <comando>",
+      "text": "aw source set pipeline ${alias} ${field} <comando>",
       "class": "not-determinable",
       "reason": "el comando de build o test lo declara la persona"
     },
     {
       "file": "src/application/sources-service.ts",
-      "text": "aw set-working-branch ${src.alias} <rama>",
+      "text": "aw source set working-branch ${src.alias} <rama>",
       "class": "not-determinable",
       "reason": "el nombre de la rama de trabajo lo elige la persona"
     },
     {
       "file": "src/application/working-branch-service.ts",
-      "text": "aw add-source ${source.alias}:<ruta>",
+      "text": "aw source add ${source.alias}:<ruta>",
       "class": "not-determinable",
       "reason": "la ruta local de la fuente es de la persona; el alias ya va interpolado"
     },
@@ -117,25 +117,25 @@
     },
     {
       "file": "src/application/hub-init-service.ts",
-      "text": "aw add-source <alias>",
+      "text": "aw source add <alias>",
       "class": "not-determinable",
       "reason": "alias, ruta y rama de una fuente nueva son de la persona"
     },
     {
       "file": "src/application/parsers/hub-block.ts",
-      "text": "aw add-source ${alias}:<ruta>",
+      "text": "aw source add ${alias}:<ruta>",
       "class": "not-determinable",
       "reason": "la ruta local de la fuente es de la persona; el alias ya va interpolado"
     },
     {
       "file": "src/application/parsers/hub-block.ts",
-      "text": "aw add-source <alias>",
+      "text": "aw source add <alias>",
       "class": "not-determinable",
       "reason": "alias, ruta y rama de una fuente nueva son de la persona"
     },
     {
       "file": "src/application/doctor/provider-visibility.ts",
-      "text": "aw add-source <alias>",
+      "text": "aw source add <alias>",
       "class": "not-determinable",
       "reason": "alias, ruta y rama de una fuente nueva son de la persona"
     },
@@ -159,7 +159,7 @@
     },
     {
       "file": "src/domain/doctor/operations.ts",
-      "text": "aw detach-multiroot --path <rutas selladas>",
+      "text": "aw multiroot detach --path <rutas selladas>",
       "class": "not-determinable",
       "reason": "qué rutas quitar surge del diagnóstico de cada host"
     },
@@ -219,25 +219,25 @@
     },
     {
       "file": "src/cli/commands/discard.ts",
-      "text": "aw discard prepare <spec:NNN|plan:PPP|ruta>",
+      "text": "aw doc discard prepare <spec:NNN|plan:PPP|ruta>",
       "class": "usage",
       "reason": "forma de uso: el objetivo es la entrada de quien invoca"
     },
     {
       "file": "src/cli/commands/discard.ts",
-      "text": "aw discard apply <objetivo>",
+      "text": "aw doc discard apply <objetivo>",
       "class": "usage",
       "reason": "forma de uso: el objetivo es la entrada de quien invoca"
     },
     {
       "file": "src/cli/commands/doc-branch.ts",
-      "text": "aw doc-branch show --doc <spec|plan:NNN>",
+      "text": "aw doc branch show --doc <spec|plan:NNN>",
       "class": "usage",
       "reason": "forma de uso: el documento, el plan y el lote son la entrada de quien invoca"
     },
     {
       "file": "src/cli/commands/doc-branch.ts",
-      "text": "aw doc-branch set --doc <spec|plan:NNN>",
+      "text": "aw doc branch set --doc <spec|plan:NNN>",
       "class": "usage",
       "reason": "forma de uso: el documento, el plan y el lote son la entrada de quien invoca"
     },
@@ -246,6 +246,66 @@
       "text": "aw flow unit --source <alias>",
       "class": "usage",
       "reason": "forma de uso: la fuente, el plan y el lote o el slug de QUICK, y la base, son la entrada de quien invoca"
+    },
+    {
+      "file": "src/application/hub-init-service.ts",
+      "text": "aw hub init --nombre <nombre>",
+      "class": "not-determinable",
+      "reason": "el nombre del hub es de la persona"
+    },
+    {
+      "file": "src/cli/commands/hub-move.ts",
+      "text": "aw hub move <destino>",
+      "class": "usage",
+      "reason": "forma de uso: el destino es la entrada de quien invoca, no una acción del error"
+    },
+    {
+      "file": "src/cli/commands/hub-move.ts",
+      "text": "aw hub move --repair [--from <ruta vieja>",
+      "class": "usage",
+      "reason": "forma de uso: la ruta vieja es la entrada de quien invoca, no una acción del error"
+    },
+    {
+      "file": "src/cli/commands/visibility.ts",
+      "text": "aw doctor visibility [--global] [--hub <dir>",
+      "class": "usage",
+      "reason": "forma de uso: el comando no lleva posicionales"
+    },
+    {
+      "file": "src/cli/commands/amend.ts",
+      "text": "aw doc amend apply <spec|plan>",
+      "class": "usage",
+      "reason": "forma de uso: el plan o documento es la entrada de quien invoca, no una acción del error"
+    },
+    {
+      "file": "src/cli/commands/reseal.ts",
+      "text": "aw doc reseal prepare <plan>",
+      "class": "usage",
+      "reason": "forma de uso: el plan o documento es la entrada de quien invoca, no una acción del error"
+    },
+    {
+      "file": "src/cli/commands/reseal.ts",
+      "text": "aw doc reseal apply <plan>",
+      "class": "usage",
+      "reason": "forma de uso: el plan o documento es la entrada de quien invoca, no una acción del error"
+    },
+    {
+      "file": "src/cli/commands/settle.ts",
+      "text": "aw doc settle list <plan>",
+      "class": "usage",
+      "reason": "forma de uso: el plan o documento es la entrada de quien invoca, no una acción del error"
+    },
+    {
+      "file": "src/cli/commands/settle.ts",
+      "text": "aw doc settle prepare <plan>",
+      "class": "usage",
+      "reason": "forma de uso: el plan o documento es la entrada de quien invoca, no una acción del error"
+    },
+    {
+      "file": "src/cli/commands/settle.ts",
+      "text": "aw doc settle apply <plan>",
+      "class": "usage",
+      "reason": "forma de uso: el plan o documento es la entrada de quien invoca, no una acción del error"
     }
   ]
 }

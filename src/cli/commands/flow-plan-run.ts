@@ -145,7 +145,7 @@ async function commitVerb(
     return fail(
       "SOURCE_PATH_MISSING",
       `la fuente '${alias}' no resuelve a una ruta`,
-      "declarala con 'aw add-source'",
+      "declarala con 'aw source add'",
     );
   }
   const where =
@@ -283,7 +283,7 @@ async function unitVerb(
     return fail(
       "SOURCE_PATH_MISSING",
       `la fuente '${alias}' no resuelve a una ruta`,
-      "declarala con 'aw add-source'",
+      "declarala con 'aw source add'",
     );
   }
   if (from !== undefined && (await ctx.git.refValue(source.path, from)) === null) {

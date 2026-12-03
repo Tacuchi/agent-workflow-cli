@@ -1,0 +1,113 @@
+{
+  "$comment": "REFERENCIA de la 35.0.0: los bytes de doctrina que mide `aw context budget` sobre skills/w en el árbol que declara `revision.content_digest`. Es el techo vigente: ningún valor vivo lo supera, y ninguna de sus cifras supera la referencia de la 27.0.1, que fue el techo hasta la 34.0.1. NO se regenera para subir un techo: una cifra mayor se arregla recortando doctrina. Reproducible en ese árbol con: node dist/cli/main.js context budget --root skills/w --format json.",
+  "revision": {
+    "cli_version": "35.0.0",
+    "content_digest": "7c53f30f33ffb6b5",
+    "file_count": 59
+  },
+  "discovery": {
+    "bytes": 3295
+  },
+  "activation": {
+    "median": 2314,
+    "entries": [
+      {
+        "command": "discard",
+        "bytes": 1439
+      },
+      {
+        "command": "doctor",
+        "bytes": 2105
+      },
+      {
+        "command": "export-scripts",
+        "bytes": 2154
+      },
+      {
+        "command": "hub-compact",
+        "bytes": 2504
+      },
+      {
+        "command": "hub-init",
+        "bytes": 2112
+      },
+      {
+        "command": "hub-tidy",
+        "bytes": 844
+      },
+      {
+        "command": "persist",
+        "bytes": 2745
+      },
+      {
+        "command": "plan-exec",
+        "bytes": 2292
+      },
+      {
+        "command": "plan-new",
+        "bytes": 3196
+      },
+      {
+        "command": "plan-refine",
+        "bytes": 3069
+      },
+      {
+        "command": "quick",
+        "bytes": 2336
+      },
+      {
+        "command": "recall",
+        "bytes": 2283
+      },
+      {
+        "command": "resume",
+        "bytes": 3094
+      },
+      {
+        "command": "spec-new",
+        "bytes": 9800
+      },
+      {
+        "command": "spec-refine",
+        "bytes": 2910
+      },
+      {
+        "command": "status",
+        "bytes": 2061
+      }
+    ]
+  },
+  "execution": {
+    "median": 13366,
+    "journeys": [
+      {
+        "id": "spec",
+        "bytes": 29801
+      },
+      {
+        "id": "plan-doc",
+        "bytes": 22707
+      },
+      {
+        "id": "code-exec",
+        "bytes": 19917
+      },
+      {
+        "id": "quick",
+        "bytes": 6815
+      },
+      {
+        "id": "transversal",
+        "bytes": 2745
+      },
+      {
+        "id": "export",
+        "bytes": 2154
+      }
+    ]
+  },
+  "modules": {
+    "count": 27,
+    "bytes": 59013
+  }
+}

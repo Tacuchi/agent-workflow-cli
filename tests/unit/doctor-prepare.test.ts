@@ -115,7 +115,7 @@ const APPLY_PREFIX = "aw doctor apply --approval ";
 const DIGEST_SHAPE = /^[0-9a-f]{64}$/;
 
 /** Los verbos del catálogo, escritos a mano: son el comando que la persona podría tipear. */
-const VERB_ATTACH = "aw attach-multiroot --from-sources";
+const VERB_ATTACH = "aw multiroot attach --from-sources";
 const VERB_SKILLS_REINSTALL = "aw self install-skill --target claude";
 const VERB_INSTALL_SKILL = "aw self install-skill --target claude-code";
 const VERB_INSTALL_HOOKS = "aw self install-hooks --target claude-code";

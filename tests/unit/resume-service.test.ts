@@ -360,7 +360,7 @@ describe("runResume — el traspaso de un plan cerrado se ofrece sin bloquear", 
     expect(out.proposal.kind).toBe("plan-handoff");
     expect(out.proposal.file).toBe(HANDOFF_PLAN);
     expect(out.proposal.next).toContain(expected);
-    expect(out.proposal.command).toBe(`aw settle prepare ${HANDOFF_PLAN}`);
+    expect(out.proposal.command).toBe(`aw doc settle prepare ${HANDOFF_PLAN}`);
   });
 
   it("un plan ABIERTO le gana: el traspaso no adelanta trabajo de afuera", async () => {

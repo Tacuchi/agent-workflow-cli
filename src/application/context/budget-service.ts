@@ -4,7 +4,7 @@ import { type ContextManifest, loadManifest } from "./manifest.js";
 import { type ContextMeasurement, measureBundle } from "./measure.js";
 
 /**
- * `aw context-budget` — the instrument the context gates read.
+ * `aw context budget` — the instrument the context gates read.
  *
  * The command MEASURES; it never stores a number. Absolute targets are derived
  * at call time from a frozen baseline times the manifest's policy ratios, so no
@@ -78,7 +78,7 @@ export async function runContextBudget(
   };
 }
 
-/** The frozen baseline is a prior `aw context-budget` output; only its measurement half is read. */
+/** The frozen baseline is a prior `aw context budget` output; only its measurement half is read. */
 export async function readBaseline(
   fs: FileSystemPort,
   path?: string,

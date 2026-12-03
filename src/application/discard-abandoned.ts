@@ -37,7 +37,7 @@ export interface DiscardFailure {
 export type DiscardResult<T> = { ok: true; value: T } | { ok: false; failure: DiscardFailure };
 
 /**
- * `aw discard` in the documents model (spec 066, D09, AC-13): the spec or plan
+ * `aw doc discard` in the documents model (spec 066, D09, AC-13): the spec or plan
  * is marked `abandoned` and stays where it is, keeping its number and every
  * reference to it. Nothing else is written: not the spec a discarded plan
  * derives from, not the plans of a discarded spec.
@@ -71,7 +71,7 @@ export async function prepareDiscard(
       untouched,
       read_digest,
       digest,
-      next: `aw discard apply ${file} --approval ${digest}`,
+      next: `aw doc discard apply ${file} --approval ${digest}`,
     },
   };
 }
@@ -89,7 +89,7 @@ export async function applyDiscard(
     return refuse(
       "DOC_CHANGED_SINCE_READ",
       `'${target}' cambió desde la vista previa: la aprobación ya no vale`,
-      `volvé a correr 'aw discard prepare ${target}' y aprobá su digest`,
+      `volvé a correr 'aw doc discard prepare ${target}' y aprobá su digest`,
     );
   }
   const absolute = join(paths.hubDir(), target);

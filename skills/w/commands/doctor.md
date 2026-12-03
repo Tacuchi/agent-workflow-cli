@@ -26,4 +26,4 @@ Degradation is declared, never silent: with no structured-choice, list the optio
 
 ## More context
 
-`aw context-plan --command doctor --signal <s> --root "${CLAUDE_PLUGIN_ROOT}/skills/w"` returns the extra documents a case needs; read exactly what it lists.
+`aw context plan --command doctor --signal <s> --root "${CLAUDE_PLUGIN_ROOT}/skills/w"` returns the extra documents a case needs; read exactly what it lists.

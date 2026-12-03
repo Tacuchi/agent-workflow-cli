@@ -23,8 +23,8 @@ type BranchCheck =
 
 type PrepareBranch = (alias: string, rama: string, ctx: CliContext) => Promise<BranchCheck>;
 
-// set-working-branch and set-qa-branch are the same command modulo the label,
-// the hub-block key they write and — for the working branch only — the
+// The working, QA and exception branch setters are the same command modulo the label,
+// the hub block key they write and — for the working branch only — the
 // branch it makes sure exists first; the factory keeps them in lockstep.
 function makeSetBranchCommand(
   name: string,
@@ -107,14 +107,14 @@ const ensureDeclaredWorkingBranch: PrepareBranch = async (alias, rama, ctx) => {
 };
 
 export const setWorkingBranchCommand = makeSetBranchCommand(
-  "set-working-branch",
+  "source set working-branch",
   "Set a source's working branch in the hub block, creating it from PROD when missing.",
   "workingBranches",
   ensureDeclaredWorkingBranch,
 );
 
 export const setQaBranchCommand = makeSetBranchCommand(
-  "set-qa-branch",
+  "source set qa-branch",
   "Set a source's QA branch in the hub block.",
   "qaBranches",
 );
@@ -136,7 +136,7 @@ const checkExceptionBranch: PrepareBranch = async (alias, rama, ctx) => {
 };
 
 export const setExceptionBranchCommand = makeSetBranchCommand(
-  "set-exception-branch",
+  "source set exception-branch",
   "Declare an exception branch for a source, other than its development and PROD branches.",
   "exceptionBranches",
   checkExceptionBranch,

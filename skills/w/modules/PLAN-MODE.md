@@ -14,8 +14,8 @@ it would do and what it would touch, and stops:
   ask, the phases they would execute, the files they would touch and the commits they would
   propose. No loop is started, no document is written.
 - **Direct surfaces** (`status`, `resume`, `persist`,
-  `hub-init`, `export-*`): run their read-only `prepare` step if they have one and report
-  what it returned. Never `validate`, never `apply`.
+  `hub init`, `export-scripts`): run their read-only preview (`prepare`, `--dry-run`) if they have one and report
+  what it returned. Never apply.
 
 ## Two things it does NOT change
 

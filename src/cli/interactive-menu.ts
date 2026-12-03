@@ -15,7 +15,7 @@ export function shouldShowInteractiveMenu(input: MenuPredicateInput): boolean {
 
 /** What `aw` with no arguments prints outside a hub, instead of opening the TUI. */
 export const OUTSIDE_HUB_TEXT =
-  "Aquí no hay un hub de agent-workflow. Créalo con `aw hub-init`, o abre `aw` dentro de uno.\n";
+  "Aquí no hay un hub de agent-workflow. Créalo con `aw hub init`, o abre `aw` dentro de uno.\n";
 
 /** A hub carries its marker or its block in AGENTS.md; $HOME never is one. */
 export async function insideHub(ctx: Pick<CliContext, "fs" | "rawFs" | "paths">): Promise<boolean> {

@@ -50,7 +50,7 @@ function buildInput(args: ParsedArgs): MultirootInput {
 }
 
 export const attachMultirootCommand: CliCommand = {
-  name: "attach-multiroot",
+  name: "multiroot attach",
   flags: MULTIROOT_FLAGS,
   help: {
     purpose:
@@ -76,7 +76,7 @@ export const attachMultirootCommand: CliCommand = {
 };
 
 export const detachMultirootCommand: CliCommand = {
-  name: "detach-multiroot",
+  name: "multiroot detach",
   flags: MULTIROOT_FLAGS,
   help: {
     purpose: "Remove multi-root paths previously registered in the hosts' settings.",

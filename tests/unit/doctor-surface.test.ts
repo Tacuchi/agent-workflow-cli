@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { topLevelNames } from "../../src/cli/command-tree.js";
 import { doctorCommand } from "../../src/cli/commands/doctor.js";
 import { ALL_COMMANDS } from "../../src/cli/commands/index.js";
 import { reviewFlags } from "../../src/cli/commands/unknown-flags.js";
@@ -118,13 +119,16 @@ describe("aw doctor · --doctor no es un flag de runtime", () => {
 });
 
 describe("aw doctor · registro y ayuda", () => {
-  it("doctor vive en el grupo «Doctor / Data» y en ningún otro", () => {
-    const groups = groupCommands(ALL_COMMANDS.map((command) => command.name));
+  it("doctor vive en un solo grupo y sus doctores especializados son sus subcomandos", () => {
+    const names = ALL_COMMANDS.map((command) => command.name);
+    const groups = groupCommands(topLevelNames(names));
     const owners = groups.filter((group) => group.commands.includes("doctor"));
-    expect(owners.map((group) => group.name)).toEqual(["Doctor / Data"]);
+    expect(owners.map((group) => group.name)).toEqual(["Hub / Sources / Documents"]);
     // El agregado compone a los doctores especializados; no los reemplaza, así
-    // que tienen que seguir listados en el mismo grupo.
-    expect(owners[0]?.commands).toEqual(expect.arrayContaining(["plugin-doctor", "host-doctor"]));
+    // que siguen registrados debajo de él.
+    expect(names).toEqual(
+      expect.arrayContaining(["doctor plugin", "doctor host", "doctor visibility"]),
+    );
   });
 
   it("doctorCommand está registrado una sola vez y con proyección humana", () => {
@@ -571,11 +575,11 @@ describe("aw doctor · el diagnóstico no escribe ni siquiera la bitácora (AC-0
   it("doctor es comando de sólo lectura estricta, y el predicado gobierna el logger", () => {
     const predicate = /function isStrictReadCommand\([\s\S]*?\n}/.exec(main)?.[0];
     if (predicate === undefined) throw new Error("full-cli.ts ya no declara isStrictReadCommand");
-    const exempt = [...predicate.matchAll(/command === "([a-z-]+)"/g)]
+    const exempt = [...predicate.matchAll(/command === "([a-z -]+)"/g)]
       .map((match) => match[1])
       .sort();
     // `host-memory` is exempt for its own reason: it reads other hosts' private memory.
-    expect(exempt).toEqual(["doctor", "flow", "host-memory", "hub-compact", "resume", "status"]);
+    expect(exempt).toEqual(["doctor", "flow", "host-memory", "hub compact", "resume", "status"]);
     // Y el predicado sigue siendo el que apaga la bitácora: declararlo sin
     // cablearlo dejaría las dos escrituras intactas.
     expect(main).toMatch(/new Logger\(\{[^}]*enabled: !isStrictReadCommand\(/);

@@ -34,7 +34,7 @@ The capabilities the harness layer depends on, with their universal fallback (wh
 |---|---|---|
 | **command-invocation** | the user triggers a flow by name (`spec-new`, `plan-exec`, …) | the user writes "run the `<cmd>` procedure" and the AI reads its doc |
 | **procedure-loading** | load a loop's/command's doctrine | the AI **reads the `.md`** of the loop and follows it (read-and-follow) |
-| **structured-choice** | ask the human ≤3 content questions **+ always** a `flow` control (`Compactar`/`Cerrar`); every option has a semantic label + one-sentence functional explanation/example | the host's own tool when the turn offers it; else **labeled markdown** in chat, answered by label or by ratifying all first options with `Aceptar recomendaciones` |
+| **structured-choice** | ask the human ≤3 content questions, optionally with a `flow` control (`Compactar`/`Cerrar`); every option has a semantic label + one-sentence functional explanation/example | the host's own tool when the turn offers it; else **labeled markdown** in chat, answered by label or by ratifying all first options with `Aceptar recomendaciones` |
 | **compaction** | shrink the context without losing the thread (+ a context-pressure **signal** for the chassis' self-regulation) | make sure the plan's `> Próximo paso:` is current, compact, and resume with `aw resume` (the document and git are the record) |
 | **subagent-dispatch** | *(optional)* run the three stages the chassis admits — parallel research in the refine and planning loops, independent implementation units in the code loops, the targeted review the person accepted — and the on-demand follow-up after close | the same cases **inline, in sequence** in the main thread; the targeted review becomes a clean re-read of its named cases |
 | **persistent-context** | the hub block + conventions always present | the hub's **`AGENTS.md`**, the only file the block lives in |
@@ -53,18 +53,17 @@ inside Warp is not mistaken for Warp. A host-specific installed wrapper binds it
 own target explicitly; environment detection is the fallback, while a shared
 `.agents/skills` wrapper stays unbound because several hosts can read it.
 
-- A deterministic tranche dispatches **zero** model workers, subagents and
-  external processes. `aw flow advance` exhausts it locally until the first
-  semantic, human, authorization, execution, blocked or final frontier.
-- A semantic tranche is inline by default. Subagents fit only the three stages
+- What the CLI decides dispatches **zero** model workers, subagents and
+  external processes.
+- Judgment is inline by default. Subagents fit only the three stages
   of the chassis rule (`../loops/CHASSIS.md`, *Subagents — admitted per stage*):
   parallel research in `spec-refine`, `plan-new` and `plan-refine`; independent
   implementation units in `plan-exec` and `quick`; the targeted review the person
   accepted. Research and implementation need three or more independent partitions
   with no dependency and no overlapping writes, capped at **3** (at most **4** model
   workers including the coordinator); the targeted review does not depend on that
-  threshold and runs at most **2** agents. Human and authorization frontiers never fan out.
-- An execution frontier has one external invocation at a time and returns its
+  threshold and runs at most **2** agents. A question to the person never fans out.
+- An execution runs one external invocation at a time and returns its
   actual evidence; it is not a request to run more agents.
 - Token usage is recorded only when the host supplies a real count. Bytes,
   context size and estimates are never relabeled as tokens.
@@ -129,27 +128,13 @@ Concrete mechanism per harness (matrix base verified **Jul-2026**; `structured-c
 
 > **web-research (consumer & consent).** Single consumer today: `spec-refine-loop` § *Ideation gate* (the SPEC flow's divergent gate). Consent is **bundled into accepting that gate's offer** — one accepted offer authorizes that round's searches; never free browsing outside a consented round. It is *enhancement*, never a `must`: on degrade the loop ideates **offline and declares it** (unlike host-memory's silent omit — the user consented expecting the web, so silence would mislead).
 
-## Directive presentation (flow boundaries)
+## Presenting what the CLI returns
 
-A host surface — a command wrapper, a skill, an adapter — **invokes** the direction engine (`aw flow advance` / `aw flow submit`), **transports** the directive it returns and **presents** it. It never re-derives a transition, re-orders a journey or restates a rule the engine owns: the CLI decides, the surface shows. Two surfaces on two hosts therefore show the *same* boundary through *different* mechanisms, which is precisely the *capability, not tool* principle applied to one more capability.
+A host surface runs the `aw` command, shows its result and asks the person what only the person decides; it never re-derives a rule the CLI applies. A `warnings` entry is shown, and the act already went on.
 
-Each boundary kind maps to a capability **already catalogued above**; this table adds no host column, so per-host mechanisms keep living in exactly one place — the binding matrix.
-
-| Boundary | What it asks for | Capability used | Must survive the presentation |
-|---|---|---|---|
-| **semantic** | a bounded judgment from the agent | *procedure-loading* — the agent reads the request's `read_set` and answers inline; no human mechanism involved | `request` whole — contract, limits, `read_set` — and `state_digest` |
-| **human** | a preference nobody may infer | *structured-choice* | every `choices` entry with its consequence, and the single recommendation |
-| **authorization** | an approval over the effect classes it names | *structured-choice* | `choices`, `effects`, `authorizations`, and the approval digest carried in `next_action` |
-| **execution** | a step the CLI decided and cannot run inside its own process | *command-invocation* — run exactly the invocation the directive names | `action` whole — program, args, target, input, the `evidence` demanded and the recovery — plus `state_digest` |
-| **blocked** | nothing, until the cause is cleared | — (plain report) | `error`: code, message and the one valid action |
-| **final** | nothing: the journey is done | — (plain report) | `pending` (empty) and the `applied` trace with each step's authority |
-
-- **Four things a presentation may never drop**, whatever the host: the **options** with their consequence (`choices`), the **explanation** of what is being asked (`request` at a semantic boundary), the **effects** at stake (`effects` + `authorizations`), and the **resume evidence** (the `read_digest` and the document path) — without that pair the answer cannot be written from another host, or after the conversation is gone.
-- **A solution proposal comes before its choice.** When `route.proposal` is present, show its `summary` (finding, diagnosis and solution) and each control's human title, disposition, reason, consequence and risk before presenting `choices`. The public concept is "solution proposal"; route and transition vocabulary stays internal.
-- **Internal ids are diagnostic, not narration.** Normal user-facing output and progress updates use `boundary.title` or an equivalent plain-language activity. Transition ids (`quick.*`, `plan-*.*`, `chassis.*`), boundary kinds, authority and ownership stay in JSON or an explicitly detailed diagnostic view; a blocking integrity error may name the exact offending id because repairing it requires that identity.
+- **Never drop:** the options with their consequence, the explanation of what is asked, and what the act will change.
 - **Degrade the mechanism, never the content.** A host with no native question surface renders labeled markdown (see the matrix); it does not merge, truncate or drop alternatives to fit. Losing content is a *degradation* and is declared as one.
-- **Ownership travels with every step.** The trace says each applied transition is `cli-owned`, and a surface may not present one as its own decision — the registry (`domain/flow/authority.ts`) is the only place ownership changes.
-- **An execution boundary is answered with output, never with agreement.** The surface transports `action` unchanged, the executor runs *that* invocation, and `aw flow submit` brings back the real result: the outcome, the invocation it actually ran, and one validation per demanded evidence id carrying the tool's own output in `detail`. A boolean confirmation, a narration or an approval already granted prove nothing ran — the engine refuses them and the transition stays pending with the action's declared recovery.
+- **An execution is answered with output, never with agreement.** A narration or an approval proves nothing ran; only the command's real output counts.
 
 ## Leverage installed skills
 
@@ -163,11 +148,11 @@ Use relevant skills the host exposes, regardless of their source; do not bind, s
 
 ## Distribution (install-time)
 
-Proven pattern (Spec Kit, 30+ agents): **one canonical source** + generate/symlink into the per-harness dirs at install (`.claude/`, `.codex/`, `.gemini/`, …). aw already does this via `aw self install-skill`. Recommended convention: **one canonical `AGENTS.md`**, with no symlink for Claude Code: every supported host reads it, Claude Code natively since 2.1.277. Where a `CLAUDE.md` must stay, it imports `@AGENTS.md`; `aw hub-migrate` retires the pre-30 mirror and `aw doctor` reports what still shadows it.
+Proven pattern (Spec Kit, 30+ agents): **one canonical source** + generate/symlink into the per-harness dirs at install (`.claude/`, `.codex/`, `.gemini/`, …). aw already does this via `aw self install-skill`. Recommended convention: **one canonical `AGENTS.md`**, with no symlink for Claude Code: every supported host reads it, Claude Code natively since 2.1.277. Where a `CLAUDE.md` must stay, it imports `@AGENTS.md`; `aw hub migrate` retires the pre-30 mirror and `aw doctor` reports what still shadows it.
 
 ## Command packaging (harness-specific)
 
-Each command's **contract** (Flow, Trigger, Input, Mode, …) is agnostic. The **file** the harness executes wraps that contract in its native format — the installer (`aw self install-skill`) emits the right wrapper per host, retargets bundle-relative links to that host's installed `skills/w` directory, binds command calls with `--host <target>`, and materializes the authored `${CLAUDE_PLUGIN_ROOT}/skills/w` token to the same absolute bundle for `aw context-plan --root`. Claude's plugin surface expands that token natively; installed wrappers never rely on the CLI's potentially different packaged copy:
+Each command's **contract** (Flow, Trigger, Input, Mode, …) is agnostic. The **file** the harness executes wraps that contract in its native format — the installer (`aw self install-skill`) emits the right wrapper per host, retargets bundle-relative links to that host's installed `skills/w` directory, binds command calls with `--host <target>`, and materializes the authored `${CLAUDE_PLUGIN_ROOT}/skills/w` token to the same absolute bundle for `aw context plan --root`. Claude's plugin surface expands that token natively; installed wrappers never rely on the CLI's potentially different packaged copy:
 
 | Host | Wrapper installed | Invoked as |
 |---|---|---|

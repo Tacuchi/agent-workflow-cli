@@ -5,7 +5,7 @@ description: "Consolidates pending SQL into a numbered `docs/scripts/` bundle: f
 
 # export-scripts — consolidated SQL bundle, simple and direct
 
-Consolidates pending SQL into `docs/scripts/NNN-<slug>/`, with category folders mirrored under `rollback/`. The AI **never executes DML/DDL**; application is a handoff. Optional catalog checks are read-only.
+Consolidates pending SQL into `docs/scripts/NNN-<slug>/`, with category folders mirrored under `rollback/`. Application is a handoff. Optional catalog checks are read-only.
 
 **The material is declared, not assumed:** a base brings it, `--exclude` subtracts pieces and `--environment` what the book records as applied. With no flag: the drafts of `docs/scripts/pendientes/<trabajo>/`, the legacy loose SQL no bundle records, and the published bundles (`hub`).
 

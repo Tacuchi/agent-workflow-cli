@@ -1,7 +1,7 @@
 // Host-level doctor — checks external dependencies required by installed
 // third-party plugins (e.g., `jq` for warp's hooks). Read-only, never mutates.
 //
-// Doctrine: this complements `plugin-doctor` (which audits agent-workflow
+// Doctrine: this complements `doctor plugin` (which audits agent-workflow
 // plugins) by surfacing missing host deps that cause noisy hook errors during
 // normal Claude Code use.
 import { basename, dirname, join } from "node:path";

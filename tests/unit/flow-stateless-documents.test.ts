@@ -222,6 +222,6 @@ describe("flujos de documento sin sesión", () => {
     const read = hub.aw(["flow", "read", "--flow", "plan-refine", "--doc", path]);
     expect(read.status, JSON.stringify(read.json)).toBe(0);
     expect(codes(read.json)).toEqual(["PLAN_STATE_UNMIGRATED"]);
-    expect(JSON.stringify(read.json)).toContain("aw hub-migrate --documents");
+    expect(JSON.stringify(read.json)).toContain("aw hub migrate --documents");
   });
 });

@@ -6,7 +6,7 @@ import { fail } from "../render.js";
 import type { CliContext } from "../types.js";
 
 export const contextPlanCommand: CliCommand<ContextPlanOutput> = {
-  name: "context-plan",
+  name: "context plan",
   flags: {
     known: ["command", "signal", "capability", "root"],
     repeatable: ["signal", "capability"],

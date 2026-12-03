@@ -8,7 +8,7 @@ import type { CliCommand } from "../registry.js";
 import type { CliContext } from "../types.js";
 
 export const pluginDoctorCommand: CliCommand = {
-  name: "plugin-doctor",
+  name: "doctor plugin",
   flags: {
     known: ["plugin-root", "plugin-version", "plugin-name", "compat-range", "exports-file"],
   },

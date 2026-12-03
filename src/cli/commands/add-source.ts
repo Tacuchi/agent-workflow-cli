@@ -3,7 +3,7 @@ import type { CliCommand } from "../registry.js";
 import { fail } from "../render.js";
 
 export const addSourceCommand: CliCommand = {
-  name: "add-source",
+  name: "source add",
   flags: { known: ["working-branch"] },
   help: {
     purpose: "Declare or update one source of the hub without removing any other.",
@@ -19,7 +19,7 @@ export const addSourceCommand: CliCommand = {
     if (!coordinate || args.rest.length !== 1)
       return fail(
         "INVALID_INPUT",
-        "Uso: aw add-source <alias>:<ruta>[:<rama>] [--working-branch <rama>]",
+        "Uso: aw source add <alias>:<ruta>[:<rama>] [--working-branch <rama>]",
       );
     const first = coordinate.indexOf(":");
     if (first < 1) return fail("INVALID_INPUT", "Se requiere alias:ruta[:rama]");

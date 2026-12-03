@@ -52,8 +52,8 @@ describe("aw sin argumentos fuera de un hub", () => {
     await rm(home, { recursive: true, force: true });
   });
 
-  it("el texto nombra aw hub-init y no ofrece formulario", () => {
-    expect(OUTSIDE_HUB_TEXT).toContain("aw hub-init");
+  it("el texto nombra aw hub init y no ofrece formulario", () => {
+    expect(OUTSIDE_HUB_TEXT).toContain("aw hub init");
     expect(OUTSIDE_HUB_TEXT.trim().split("\n")).toHaveLength(1);
   });
 

@@ -16,8 +16,8 @@ allowed-tools:
 
 > **Minimum context — a guide; only Git/DB is fixed. Read even if nothing else is:**
 >
-> 1. **Read first** — `aw flow read --flow plan-refine --doc <document>` returns the state and `read_digest`. Save with `aw flow save --flow plan-refine ... --read-digest <read_digest>` on both calls: preview, then write with `--approval <approval_digest>`. The document is the record; nothing is kept between turns.
-> 2. **Ask, don't invent** — user-dependent decisions go through questions with a recommended option first (≤3 content questions + the `flow` control `Compactar`/`Cerrar`).
+> 1. **Read first** — `aw flow read --flow plan-refine --doc <document>` returns the state. Once the person approves, `aw flow save --flow plan-refine --doc <document>` writes it in one call (`--dry-run` previews). The document is the record; nothing is kept between turns.
+> 2. **Ask, don't invent** — user-dependent decisions go through questions with a recommended option first (≤3 content questions; the `flow` control `Compactar`/`Cerrar` is optional).
 > 3. **Write boundary** — this flow edits only `docs/plans/…` (in place, with confirmation); nothing else lands in `docs/`.
 > 4. **Language** — everything user-facing (questions, option labels, the plan's content) goes in the **user's language**.
 
@@ -35,7 +35,7 @@ ask about units.
 
 ## More context
 
-`aw context-plan --command plan-refine --signal <s> --root "${CLAUDE_PLUGIN_ROOT}/skills/w"` returns the extra documents a case needs; read exactly what it lists:
+`aw context plan --command plan-refine --signal <s> --root "${CLAUDE_PLUGIN_ROOT}/skills/w"` returns the extra documents a case needs; read exactly what it lists:
 
 - `input` — where this plan came from, and what a plan returned by `plan-exec` means → [`../modules/PLAN-INPUT.md`](../modules/PLAN-INPUT.md)
 - `resume` — a prior refinement of this plan may exist → [`../modules/PLAN-REFINE-KEYS.md`](../modules/PLAN-REFINE-KEYS.md)

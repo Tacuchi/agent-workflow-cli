@@ -30,8 +30,8 @@ const AGENTS_IMPORT_LINE = /^@(\.\/)?AGENTS\.md$/;
  * a shell reads that as a pipe and would run `--keep AGENTS.md` unasked.
  */
 export const KEEP_COMMANDS = [
-  "aw hub-migrate --apply --keep AGENTS.md",
-  "aw hub-migrate --apply --keep CLAUDE.md",
+  "aw hub migrate --apply --keep AGENTS.md",
+  "aw hub migrate --apply --keep CLAUDE.md",
 ] as const;
 /** How the choice is named in prose: the two commands, joined by words. */
 export const KEEP_CHOICE_TEXT = `\`${KEEP_COMMANDS[0]}\` o \`${KEEP_COMMANDS[1]}\``;

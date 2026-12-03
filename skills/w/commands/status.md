@@ -30,4 +30,4 @@ Nothing pending → one line, no empty section. In an implicit hub that is genui
 
 ## More context
 
-`aw context-plan --command status --signal <s> --root "${CLAUDE_PLUGIN_ROOT}/skills/w"` returns the extra documents a case needs; read exactly what it lists.
+`aw context plan --command status --signal <s> --root "${CLAUDE_PLUGIN_ROOT}/skills/w"` returns the extra documents a case needs; read exactly what it lists.

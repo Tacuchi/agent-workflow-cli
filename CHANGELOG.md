@@ -12,6 +12,87 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `### Migration` sigue como notas libres.
 - Las versiones hasta la 25.6.1 sólo traen la sección donde se registró una ruptura conocida, y ahí no pretende ser completa.
 
+## [35.0.0] — 2026-12-03
+
+**De fijar a sugerir: `docs/` es libre, aprobar es un solo paso, la forma avisa en lugar de rechazar y el hub espera su candado. Salen el motor de flujos anterior, las sesiones, cuatro libros y `aw persist`; los comandos pasan a 23, agrupados. Cambio incompatible: actualizar la skill y `aw` juntos.**
+
+### Contrato
+
+- **Deja de valer:** el canon de categorías de `docs/`, la tabla `[docs]` (con su clave `libres`) y el desorden «por carpeta»: una carpeta de `docs/` fuera del canon ya no avisa ni rechaza. **Lo reemplaza:** cualquier carpeta bajo `docs/` vale; specs y planes siguen en `docs/specs/` y `docs/plans/`, y `docs/scripts/` es el destino de export. La numeración sale de la carpeta: `aw next-number <carpeta>` cuenta sus entradas `NNN-`, anidada o no, y en `docs/scripts/` también los bundles enlazados en el libro de pases; la consulta y `--publish` dan el mismo número. `unsorted_docs` cuenta lo que `aw hub tidy` ofrece: documentos sin número y carpetas de documentos en la raíz del hub. Un `[docs]` declarado se ignora con un aviso en `aw status`. **Qué hacer:** borrar la tabla `[docs]` de la configuración; numerar con `aw next-number`.
+- **Deja de valer:** `aw hub-tidy prepare|validate|apply --approval`, que pedía al agente categoría y slug de cada documento. **Lo reemplaza:** `aw hub tidy` calcula y muestra las sugerencias sin escribir: numerar en su propia carpeta lo que no tiene número, por orden de primer commit, y llevar a `docs/<nombre>/` las carpetas de documentos de la raíz (no ocultas, ni `docs/`, ni un checkout de fuente declarado, ni ignoradas por git). `aw hub tidy --apply` las aplica bajo el candado, todo o nada, con los enlaces actualizados; `--only <ruta>` limita lo que se muestra y aplica. Nada cambia de categoría. Las etapas viejas responden `RENAMED`. **Qué hacer:** llamar a `aw hub tidy` y, aprobado en la conversación, a `aw hub tidy --apply`.
+- **Deja de valer:** la forma del bundle de `export-scripts` hasta 34.0.1: carpetas fijas `01..05`, `rollback/00-global/00-ROLLBACK.sql`, el nombre `NNN-export-scripts-AAAA-MM-DD`, lo consumido movido al `archivo/` del bundle y el bundle superado archivado dentro del nuevo. **Lo reemplaza:** carpetas `NN-<categoría>/` consecutivas desde `01`, solo las presentes y en orden de aplicación; `rollback/NN-<categoría>/` con el mismo número y `rollback/00-ROLLBACK.sql`; el nombre `NNN-<slug>`. Publicar borra lo consumido (los borradores de `docs/scripts/pendientes/` y el SQL suelto) en el mismo acto, o no borra nada, y `bundle.json` lo lista con su ruta y su digest. Un bundle superado queda donde está. **Qué hacer:** ajustar las guías propias que citen `archivo/` o las carpetas fijas; los bundles anteriores se siguen leyendo.
+- **Deja de valer:** corregir un bundle publicando otro, y `aw export-scripts validate`. **Lo reemplaza:** un bundle sin evento `applied` en el libro de pases se corrige en su sitio y `aw export-scripts check <bundle>` lo revalida: la forma actual o la de 34.0.1, y reescribe `bundle.json` con los digests de sus archivos, sin crear, mover ni archivar nada más. Sobre un bundle ya aplicado, o con el libro ilegible, nombra el entorno y sugiere un bundle nuevo, sin escribir. `aw export-scripts apply --dry-run` muestra lo que `validate` mostraba. **Qué hacer:** editar el bundle no aplicado y correr `check`; llamar a `apply --dry-run` donde se llamaba a `validate`.
+- **Deja de valer:** aprobar copiando digests entre llamadas: `aw flow propose-commit` y luego `commit --approval <digest>`; `flow save --read-digest` con su vista previa y `--approval`; `input_digest` y `approval_digest` en `export-scripts apply`; `--read-digest` en `flow close-batch` y `flow finish`; y los rechazos `COMMIT_PROPOSAL_STALE`, `SEMANTIC_STALE` y `APPROVAL_MISMATCH` de esos actos. **Lo reemplaza:** un solo paso, aprobado por la persona en la conversación: `aw flow commit --source <alias> --message <m> --path <ruta>…` commitea esas rutas exactas en una llamada; `flow save` escribe en una llamada; `export-scripts apply` publica en una llamada; `close-batch` y `finish` leen el plan tal como está, casillas marcadas a mano incluidas. `--dry-run` queda como ayuda opcional. Un `--approval`, un `--read-digest` o un `input_digest` que llegue se ignora con el aviso `FLAG_IGNORED` o `INPUT_DIGEST_IGNORED`. `hub compact`, `doc discard`, `doc settle` y la reparación de `doctor` conservan su aprobación por digest. **Qué hacer:** quitar esos flags y campos de scripts propios y actualizar la skill (ver migración).
+- **Deja de valer:** rechazar por la forma: `DOC_FLOW_PLAN_GRAMMAR`, `DOC_FLOW_SPEC_NOT_READY`, `DOC_FLOW_SPEC_CLOSED`, `DOC_FLOW_PLAN_NOT_REFINABLE` y `DOC_FLOW_PLAN_NOT_EXECUTABLE`, un archivo fuera de `docs/` o un retiro en el commit del hub (`DELIVERABLE_OUTSIDE_DOCS`, `DELIVERABLE_REMOVAL`), una flag desconocida (`UNKNOWN_FLAG`), la evidencia de lote de más de cinco líneas (`PLAN_BATCH_EVIDENCE_TOO_LONG`) y el cierre sin validación declarada (`PLAN_RUN_VALIDATION_MISSING`). **Lo reemplaza:** un canal único de avisos: `warnings[] {code, message, action?}` en el JSON, «Avisos:» en la salida humana y stderr cuando stdout pertenece al comando. El acto termina y el exit code no cambia. Solo rechazan, cada uno con su causa y una acción: publicar en PROD sin la confirmación de la persona (`GIT_FLOW_NEEDS_PERSON`), ejecutar SQL (no hay superficie que lo haga), commitear una ruta inexistente o sin cambios (`COMMIT_PATH_MISSING`, `COMMIT_PATH_UNCHANGED`), un checkout que falta o no es de la fuente (`CHECKOUT_MISSING`, `CHECKOUT_NOT_OF_SOURCE`) y una validación declarada como fallida (`PLAN_RUN_VALIDATION_FAILED`). Los errores de uso (un argumento que falta, una entrada ilegible) siguen siendo errores. **Qué hacer:** leer `warnings` en lugar de esperar un exit 1 por esos códigos.
+- **Deja de valer:** `LOCK_BUSY` inmediato cuando otro acto tiene el candado del hub (`export-scripts`, `hub tidy`, `doctor`, `hub compact`, `hub migrate`). **Lo reemplaza:** el acto espera hasta 10 s a que el candado se libere y recién entonces responde `LOCK_BUSY`. **Qué hacer:** nada; un reintento propio inmediato ya no hace falta.
+- **Deja de valer:** el bloqueo `HUB_MIGRATION_REQUIRED` de todo comando en un hub con `.<ns>/sessions/`, `.<ns>/HISTORY.md` o `.<ns>/claims.jsonl`, y la migración de `aw hub-migrate --documents` en tres pasos (`--apply --approval`, `--commit`). **Lo reemplaza:** el comando corre con el aviso `HUB_SESSION_LEFTOVERS`, que nombra `aw hub migrate --documents`; esa llamada borra esos restos, reescribe cada plan cuyo estado anterior se deduce a un solo valor y commitea exactamente esas rutas; `--dry-run` muestra lo que haría. `--apply`, `--commit` y `--approval` se ignoran con aviso. `HUB_MIGRATION_REQUIRED` queda solo para el bloque con marcadores anteriores a 29.0.0. **Qué hacer:** correr una vez `aw hub migrate --documents` en cada hub que muestre el aviso (ver migración).
+- **Deja de valer:** los libros `.<ns>/publications.jsonl`, `.<ns>/amendments.jsonl` y `.<ns>/claims.jsonl`, los recibos de preparación de `~/.<ns>/preparation-receipts.json` con su rechazo `HUB_MISMATCH`, y `aw doc amend revert|list`. **Lo reemplaza:** git y las carpetas: el número sale de la carpeta (y del libro de pases en `docs/scripts/`), y una corrección se lista con `git log -p -- <documento>` y se deshace con `git revert`; `amend revert` y `amend list` responden `RENAMED` con esa ruta. `release-passes.jsonl`, `cut-intents.jsonl` y `doc-branches.jsonl` siguen. **Qué hacer:** nada; los archivos que queden ya no se leen y borrarlos es opcional.
+- **Deja de valer:** `aw persist` como camino propio para publicar trabajo de la conversación. **Lo reemplaza:** `aw next-number <carpeta> --publish <nombre>`, que crea el documento leído de stdin por creación exclusiva; la skill `/w:persist` lo usa. `aw persist` responde `RENAMED`. **Qué hacer:** publicar con `next-number --publish`.
+- **Deja de valer:** el motor de flujos anterior (estado de corrida, sesiones y su custodia), que ningún comando alcanzaba ya. **Lo reemplaza:** los flujos sin estado guardado: cada llamada de `aw flow` deriva su posición del documento, sus casillas y git. **Qué hacer:** nada.
+- **Deja de valer:** los 45 comandos visibles de 34.0.1 y sus nombres de la tabla. **Lo reemplaza:** 23 comandos agrupados en `aw --help`. Un nombre retirado, de comando o de subcomando, no ejecuta nada y responde `RENAMED` con su reemplazo:
+
+  | Nombre retirado | Reemplazo |
+  |---|---|
+  | `sources` | `source list` |
+  | `add-source` | `source add` |
+  | `remove-source` | `source remove` |
+  | `set-working-branch` | `source set working-branch` |
+  | `set-qa-branch` | `source set qa-branch` |
+  | `set-exception-branch` | `source set exception-branch` |
+  | `set-edit-mode` | `source set edit-mode` |
+  | `set-pipeline` | `source set pipeline` |
+  | `discard` | `doc discard` |
+  | `amend` | `doc amend` |
+  | `reseal` | `doc reseal` |
+  | `settle` | `doc settle` |
+  | `doc-branch` | `doc branch` |
+  | `plugin-doctor` | `doctor plugin` |
+  | `host-doctor` | `doctor host` |
+  | `visibility` | `doctor visibility` |
+  | `context-budget` | `context budget` |
+  | `context-plan` | `context plan` |
+  | `attach-multiroot` | `multiroot attach` |
+  | `detach-multiroot` | `multiroot detach` |
+  | `hub-init` | `hub init` |
+  | `hub-move` | `hub move` |
+  | `hub-tidy` | `hub tidy` |
+  | `hub-compact` | `hub compact` |
+  | `hub-block` | `hub block` |
+  | `hub-migrate` | `hub migrate` |
+  | `persist` | `next-number <carpeta> --publish <nombre>` |
+  | `flow propose-commit` | `flow commit` |
+  | `export-scripts validate` | `export-scripts apply --dry-run` |
+  | `hub tidy prepare`, `hub tidy validate` | `hub tidy` |
+  | `hub tidy apply` | `hub tidy --apply` |
+  | `doc amend revert` | `git revert <commit de la corrección>` |
+  | `doc amend list` | `git log -p -- <documento>` |
+
+  **Qué hacer:** cambiar los nombres en scripts y alias propios; las skills `/w:hub-*` conservan su nombre y llaman a `aw hub …`.
+
+### Added
+
+- `aw export-scripts check <bundle>`: revalida un bundle publicado sobre el disco y lo deja corregible en su sitio mientras ningún pase lo registre como aplicado.
+- `aw hub tidy` con sugerencias calculadas por el CLI, `--apply` y `--only <ruta>`.
+- El canal `warnings` en todo comando: los avisos de forma, de flags ignoradas o desconocidas y de restos de sesiones.
+
+### Changed
+
+- `aw --help` muestra 23 comandos en cinco grupos: hub, fuentes y documentos; hubs y ramas; lectura; orquestación; exports y herramientas.
+- La skill `w` es más corta: la lectura obligatoria de `/w:quick` baja a menos de 1.500 palabras y la de `/w:plan-exec` a menos de 3.000 por lote. `CHASSIS.md` y `CODE-POLICIES.md` salen de la lectura obligatoria de quick y se cargan por señal. `Compactar`, `Cerrar` y la pregunta de cierre de quick son opcionales.
+- La línea base del presupuesto de contexto se congela en 35.0.0, con cada techo por comando y por recorrido igual o más bajo que el de 34.0.1.
+
+### Removed
+
+- El motor de flujos anterior, la maquinaria de sesiones, los libros de publicaciones, enmiendas y reservas, los recibos de preparación, `aw persist` y sus pruebas.
+
+### Migration
+
+1. Actualizar el CLI y la skill juntos, en cada máquina: `aw self update` y después `aw self install --target <host>` (o `--target all --confirm-all`). Un host con la skill vieja y `aw` 35 llama nombres retirados; `RENAMED` responde con el reemplazo, pero el flujo se corta.
+2. Un hub con restos de sesiones (`.<ns>/sessions/`, `HISTORY.md` o `claims.jsonl`) ya no se bloquea: cada comando corre con el aviso `HUB_SESSION_LEFTOVERS`. `aw hub migrate --documents --dry-run` muestra lo que se borra y los planes que se reescriben; `aw hub migrate --documents` lo hace una vez y commitea esas rutas. Un plan cuyo estado no se puede deducir queda como está y se nombra en `unresolved`.
+3. Los bundles de `docs/scripts/` publicados hasta 34.0.1 se siguen leyendo como material y como bundles publicados, con su `archivo/` fuera de lo que se aplica; `aw export-scripts check` acepta su forma. No hace falta reescribirlos.
+4. Sin libro de publicaciones, el número sale de la carpeta: un número publicado y luego borrado puede volver a asignarse. En `docs/scripts/` lo evita el libro de pases, que sigue contando los bundles enlazados.
+5. Opcional: borrar la tabla `[docs]` de la configuración, y `.<ns>/publications.jsonl` y `.<ns>/amendments.jsonl`, que ya no se leen.
+
 ## [34.0.1] — 2026-12-02
 
 **`hub-tidy` y `export-scripts` dejan el hub limpio tras su commit, y `hub-tidy` sigue también las rutas escritas entre `<…>`.**

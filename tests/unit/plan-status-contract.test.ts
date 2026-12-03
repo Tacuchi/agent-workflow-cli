@@ -48,7 +48,7 @@ describe("el campo único de estado del plan", () => {
     expect(codes(running)).toEqual([]);
   });
 
-  it("trata open y los sufijos heredados como hub sin migrar, nombrando aw hub-migrate", () => {
+  it("trata open y los sufijos heredados como hub sin migrar, nombrando aw hub migrate", () => {
     expect(parsePlanStatus(plan(["> Estado: open"])).unmigrated).toBe("legacy-value");
     expect(parsePlanStatus(plan(["> Estado: done — 2026-07-27 · sesión 123"])).unmigrated).toBe(
       "legacy-suffix",
@@ -59,7 +59,7 @@ describe("el campo único de estado del plan", () => {
         failures.map((failure) => failure.code),
         legacy,
       ).toEqual(["PLAN_STATUS_UNMIGRATED"]);
-      expect(failures[0]?.message).toContain("aw hub-migrate");
+      expect(failures[0]?.message).toContain("aw hub migrate");
       expect(failures[0]?.line).toBe(4);
     }
   });

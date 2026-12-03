@@ -8,7 +8,7 @@ export type PlanStateValue = (typeof PLAN_STATES)[number];
 
 /**
  * Values a plan of the session model declared. They are still READ — the hubs
- * that hold them exist until `aw hub-migrate` normalizes them — but only to
+ * that hold them exist until `aw hub migrate` normalizes them — but only to
  * report the plan as unmigrated, never as a state of the new contract.
  */
 export const LEGACY_PLAN_STATES = ["open"] as const;
@@ -48,7 +48,7 @@ export interface ParsedPlanStatus {
   assurance: AssuranceStatus | null;
   /**
    * `null` when the declaration is absent, unreadable or a value of the new
-   * contract; otherwise why only `aw hub-migrate` may read it.
+   * contract; otherwise why only `aw hub migrate` may read it.
    */
   unmigrated: PlanUnmigratedReason | null;
   /** One-based line of the `> Estado:` declaration, `null` when absent. */

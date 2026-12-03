@@ -141,16 +141,16 @@ it("keeps all four CLI reads byte-identical, warns, then migrates explicitly onc
         ),
       ).toBe(true);
     } else expect(read.status, read.stdout + read.stderr).toBe(0);
-    expect(read.stderr).toContain("aw hub-migrate");
+    expect(read.stderr).toContain("aw hub migrate");
     expect(await snapshot(root)).toEqual(before);
   }
-  const first = run(["hub-migrate", "--apply"]);
+  const first = run(["hub", "migrate", "--apply"]);
   expect(first.status, first.stdout + first.stderr).toBe(0);
   expect(first.stderr).toContain("Migrado");
   const migrated = await snapshot(root);
   expect(migrated["/.workflow/agent-workflow.json"]).toContain('"agent_workflow": 1');
   expect(migrated["/.workflow/workline.json"]).toBeUndefined();
-  const second = run(["hub-migrate", "--apply"]);
+  const second = run(["hub", "migrate", "--apply"]);
   expect(second.status, second.stdout + second.stderr).toBe(0);
   expect(second.stderr).not.toContain("Migrado");
   expect(await snapshot(root)).toEqual(migrated);

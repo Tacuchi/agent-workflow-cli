@@ -15,7 +15,7 @@ import { normalizeNamespace } from "../../src/runtime/namespace.js";
 import { FakeEnv } from "../helpers/fake-env.js";
 
 /**
- * `aw set-working-branch` sobre git real (AC-05, AC-11 de la spec 051): repos
+ * `aw source set working-branch` sobre git real (AC-05, AC-11 de la spec 051): repos
  * temporales y un `origin` desnudo local, con la configuración global de git
  * aislada — un `push.default=matching` de la persona cambiaría lo que un push
  * sin argumentos escribe.
@@ -52,7 +52,7 @@ function args(rest: string[]): ParsedArgs {
   return { rest, plugin: {}, flags: new Set(), values: new Map(), valuesMulti: new Map() };
 }
 
-describe("aw set-working-branch resuelve la rama antes de registrarla", () => {
+describe("aw source set working-branch resuelve la rama antes de registrarla", () => {
   const saved: Record<string, string | undefined> = {};
   let root: string;
   let origin: string;

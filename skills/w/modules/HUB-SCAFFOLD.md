@@ -1,11 +1,11 @@
 # HUB-SCAFFOLD — runtime materialization and configuration
 
 Loaded when the folder already has a materialized hub, or the user asks what
-`hub-init` writes, ignores or reconciles on a re-run (signal `scaffold`).
+`aw hub init` writes, ignores or reconciles on a re-run (signal `scaffold`).
 
 ## Versioning policy (CLI-owned `.gitignore`)
 
-The first mutation (or `hub-init` without sources) writes only the runtime set, under the
+The first mutation (or `aw hub init` without sources) writes only the runtime set, under the
 hub lock. The hub marker (`agent-workflow.json`) is created last.
 
 - **Ignored** — `.<namespace>/.lock`,

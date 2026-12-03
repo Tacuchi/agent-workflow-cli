@@ -16,6 +16,7 @@ import {
   planGrammarAtEntry,
   planGrammarAtPublication,
 } from "../../src/application/plan-lint-service.js";
+import { topLevelNames } from "../../src/cli/command-tree.js";
 import { ALL_COMMANDS } from "../../src/cli/commands/index.js";
 import { planCommand } from "../../src/cli/commands/plan.js";
 import { groupCommands } from "../../src/cli/help-groups.js";
@@ -311,11 +312,14 @@ describe("aw plan lint — la gramática entera de un plan, sin corrida", () => 
   });
 
   it("el comando está registrado y vive en la familia del linaje", () => {
-    expect(ALL_COMMANDS.map((command) => command.name)).toContain("plan");
-    const group = groupCommands(ALL_COMMANDS.map((command) => command.name)).find((entry) =>
+    const names = ALL_COMMANDS.map((command) => command.name);
+    expect(names).toEqual(
+      expect.arrayContaining(["plan", "doc reseal", "doc amend", "doc settle"]),
+    );
+    const group = groupCommands(topLevelNames(names)).find((entry) =>
       entry.commands.includes("plan"),
     );
-    expect(group?.commands).toEqual(expect.arrayContaining(["reseal", "amend", "settle", "plan"]));
+    expect(group?.name).toBe("Orchestration");
   });
 
   it("un plan ausente, ambiguo o que no es un Markdown de plan se rechaza con su código", async () => {
@@ -369,14 +373,14 @@ describe("aw plan lint — la gramática entera de un plan, sin corrida", () => 
       expect(await codes(text)).toEqual([]);
     });
 
-    it("rechaza un plan del modelo de sesiones nombrando aw hub-migrate", async () => {
+    it("rechaza un plan del modelo de sesiones nombrando aw hub migrate", async () => {
       for (const declared of ["> Estado: open", "> Estado: done — 2026-07-27 · sesión 123"]) {
         const found = await codes(CLEAN.replace("> Estado: ready", declared));
         expect(
           found.map(([code]) => code),
           declared,
         ).toEqual(["PLAN_STATUS_UNMIGRATED"]);
-        expect(found[0]?.[1]).toContain("aw hub-migrate");
+        expect(found[0]?.[1]).toContain("aw hub migrate");
       }
     });
 

@@ -345,7 +345,7 @@ function Home({
         ) : null}
         {sources.state === "none" ? (
           <Text color={colors.dim}>
-            Sin fuentes declaradas: declaralas con `aw add-source` o `aw hub-init --source …`.
+            Sin fuentes declaradas: declaralas con `aw source add` o `aw hub init --source …`.
           </Text>
         ) : null}
         {sources.state === "failed" ? (

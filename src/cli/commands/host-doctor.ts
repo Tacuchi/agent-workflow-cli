@@ -5,7 +5,7 @@ import type { CliCommand } from "../registry.js";
 import type { CliContext } from "../types.js";
 
 export const hostDoctorCommand: CliCommand = {
-  name: "host-doctor",
+  name: "doctor host",
   flags: { known: [] },
   help: {
     purpose:

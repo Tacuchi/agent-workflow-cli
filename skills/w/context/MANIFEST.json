@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "$comment": "Context graph of the w bundle. Single source for BOTH measurement (aw context-budget) and resolution (aw context-plan). It lives inside the bundle on purpose: a hand-installed tree carries the manifest that describes IT, so a receipt can never describe a bundle other than the one the agent actually reads. Paths are relative to the bundle root. `core` is loaded always, in order; a module is loaded only when its signal is observed.",
+  "$comment": "Context graph of the w bundle. Single source for BOTH measurement (aw context budget) and resolution (aw context plan). It lives inside the bundle on purpose: a hand-installed tree carries the manifest that describes IT, so a receipt can never describe a bundle other than the one the agent actually reads. Paths are relative to the bundle root. `core` is loaded always, in order; a module is loaded only when its signal is observed.",
   "signals": {
     "plan-mode": "the host reports it is planning, so the command describes instead of acting",
     "adopted": "the conversation already produced the analysis, plan or answers the run needs",
@@ -19,9 +19,11 @@
     "scaffold": "the target has materialized runtime or needs its materialization/configuration contract",
     "classification": "in-conversation work has to be classified before it is written",
     "authoring": "the deliverable's own notation, structure or ordering is not obvious from the material",
-    "route": "the flow is at its adaptive route evaluation boundary"
+    "route": "the flow is at its adaptive route evaluation boundary",
+    "engine": "a quick needs the full loop engine or the code policies: a rubric to ratify, a targeted review, subagents or tooling",
+    "note": "a divergence found while implementing keeps the promise and may be registered as a decision note"
   },
-  "$comment_flow_signals": "Vocabulary the AGENT may declare at a flow boundary — kept HERE, next to the context signals, so there is one catalog and not two that drift. The frontier is exact: recognizing a signal is judgment (the agent's), applying the threshold over the declared signals is a rule (the CLI's). A signal outside this vocabulary never advances a journey. Each id must be consumed by some transition of the authority registry, and every signal a transition consumes must appear here: the guard runs in both directions.",
+  "$comment_flow_signals": "Vocabulary the agent may declare at a flow boundary, kept HERE next to the context signals so there is one catalog and not two that drift. Recognizing a signal is judgment (the agent's); applying a threshold over the declared signals is a rule (the CLI's).",
   "flow_signals": {
     "quick.needs-architecture": "the objective cannot be met without deciding how responsibilities are distributed",
     "quick.two-or-more-sources": "the change reaches two or more declared sources",
@@ -142,6 +144,10 @@
         {
           "path": "modules/DB-SCRIPTS-ONLY.md",
           "signal": "db"
+        },
+        {
+          "path": "modules/DECISION-NOTES.md",
+          "signal": "note"
         },
         {
           "path": "modules/SIMULATION-LIFECYCLE.md",
@@ -269,13 +275,16 @@
       ]
     },
     "quick": {
-      "core": [
-        "commands/quick.md",
-        "loops/quick-loop/LOOP.md",
-        "loops/CHASSIS.md",
-        "loops/CODE-POLICIES.md"
-      ],
+      "core": ["commands/quick.md", "loops/quick-loop/LOOP.md"],
       "modules": [
+        {
+          "path": "loops/CHASSIS.md",
+          "signal": "engine"
+        },
+        {
+          "path": "loops/CODE-POLICIES.md",
+          "signal": "engine"
+        },
         {
           "path": "modules/PLAN-MODE.md",
           "signal": "plan-mode"

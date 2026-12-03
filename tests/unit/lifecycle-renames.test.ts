@@ -120,7 +120,7 @@ describe("aw checkpoint-write sigue saliendo con 0 como el PreCompact de un host
     const { code, stdout, stderr } = await aw(old, ["checkpoint-write"], "{}");
     expect(code).toBe(0);
     expect(stdout).toBe("");
-    expect(stderr).toContain("hub-migrate");
+    expect(stderr).toContain("aw hub migrate");
   });
 });
 

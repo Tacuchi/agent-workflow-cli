@@ -229,7 +229,7 @@ describe("TUI de una sola pantalla", () => {
   it("en un hub sin fuentes muestra los pendientes y cómo declararlas", async () => {
     const { frame } = await open({ aliases: [] });
     expect(frame()).toContain("PENDIENTES");
-    expect(frame()).toContain("aw add-source");
+    expect(frame()).toContain("aw source add");
     expect(frame()).not.toContain("todas las fuentes");
     expect(frame()).toContain("r refrescar · q salir");
     expect(frame()).not.toContain("⏎");

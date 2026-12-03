@@ -65,7 +65,7 @@ export async function runMergeState(
         action:
           t.alias === null
             ? `la ruta ${t.path} no existe en esta máquina: elegí una ruta existente`
-            : `la ruta de la fuente ${t.alias} no existe en este host: declárala con aw add-source ${t.alias}:<ruta>`,
+            : `la ruta de la fuente ${t.alias} no existe en este host: declárala con aw source add ${t.alias}:<ruta>`,
       });
       continue;
     }

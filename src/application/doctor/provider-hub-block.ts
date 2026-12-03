@@ -255,7 +255,7 @@ function legacyMirrorFinding(hubDir: string): DoctorFinding {
     remediation: {
       kind: "manual",
       action: null,
-      guidance: ["aw hub-migrate muestra lo que hará", HUB_MIGRATE_ACTION],
+      guidance: ["aw hub migrate muestra lo que hará", HUB_MIGRATE_ACTION],
     },
   };
 }
@@ -353,7 +353,7 @@ async function retiredNameFindings(input: DoctorProviderInput): Promise<DoctorFi
         kind: "manual",
         action: null,
         guidance: [
-          "aw hub-migrate muestra la migración; aw hub-migrate --apply la aplica",
+          "aw hub migrate muestra la migración; aw hub migrate --apply la aplica",
           ...(retired.conflict && key === "marker-conflict"
             ? [
                 "Conservar el marcador nuevo; comparar y reconciliar el antiguo antes de retirarlo manualmente.",

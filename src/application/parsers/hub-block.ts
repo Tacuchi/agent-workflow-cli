@@ -29,7 +29,7 @@ export async function readHubBlock(
 
 /** The only file agent-workflow writes the hub block to; every host reads it, Claude Code since 2.1.277. */
 export const BLOCK_FILE = "AGENTS.md";
-/** Where pre-30 hubs mirrored the block; read as a fallback until `aw hub-migrate` retires it. */
+/** Where pre-30 hubs mirrored the block; read as a fallback until `aw hub migrate` retires it. */
 export const LEGACY_BLOCK_FILE = "CLAUDE.md";
 /** Read order: the block file first, then the legacy mirror of a hub not yet migrated. */
 export const BLOCK_READ_FILES = [BLOCK_FILE, LEGACY_BLOCK_FILE] as const;
@@ -62,7 +62,7 @@ export class SourcePathMissingError extends Error {
   readonly code = "SOURCE_PATH_MISSING";
   constructor(alias: string, reason: string) {
     super(
-      `la ruta de la fuente ${alias} no existe en este host (${reason}); declárala con aw add-source ${alias}:<ruta>`,
+      `la ruta de la fuente ${alias} no existe en este host (${reason}); declárala con aw source add ${alias}:<ruta>`,
     );
     this.name = "SourcePathMissingError";
   }
@@ -240,7 +240,7 @@ const LEGACY_BLOCK_START = /<!-- ([A-Z0-9_-]+)-PROJECT-START -->/g;
  *
  * Such a block is detected, never read as the hub's: reading it would keep the
  * old name alive as an alias, and missing it would make the writer append a
- * second, empty block. `aw hub-migrate --apply` is the only way forward.
+ * second, empty block. `aw hub migrate --apply` is the only way forward.
  */
 export function legacyBlockMarkers(text: string): HubBlockMarkers | null {
   for (const match of text.matchAll(LEGACY_BLOCK_START)) {
@@ -287,16 +287,16 @@ export async function readLegacyBlock(
  */
 export const BLOCK_PLACEHOLDER_PROYECTO = "_Describe el hub aquí: qué es y por qué existe._";
 export const BLOCK_PLACEHOLDER_FUENTES =
-  "_Sin fuentes declaradas. Usa `aw add-source <alias>:<ruta>:<rama>`._";
+  "_Sin fuentes declaradas. Usa `aw source add <alias>:<ruta>:<rama>`._";
 const LEGACY_FUENTES_PLACEHOLDER =
-  "_Sin fuentes declaradas. Edita manualmente o usa `hub-block --init`._";
+  "_Sin fuentes declaradas. Edita manualmente o usa `aw hub block --init`._";
 export const BLOCK_PLACEHOLDER_STACK = "_Stack sin detectar._";
 /** Starts the CLI line under `## Fuentes` that says where `(local)` paths resolve. */
 const LOCAL_PATHS_NOTE_PREFIX = "Rutas `(local)`:";
 
 /** Where a `(local)` source path lives: emitted under the table only when a row uses it. */
 export function localPathsNote(namespace: string): string {
-  return `${LOCAL_PATHS_NOTE_PREFIX} viven en \`.${namespace}/local.json\` de cada máquina; \`aw sources\` las muestra.`;
+  return `${LOCAL_PATHS_NOTE_PREFIX} viven en \`.${namespace}/local.json\` de cada máquina; \`aw source list\` las muestra.`;
 }
 
 /** `## agent-workflow`: pointers for an agent without the agent-workflow skills, never doctrine. */

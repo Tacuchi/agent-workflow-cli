@@ -27,7 +27,7 @@ export class HubResolutionError extends Error {
   }
 }
 
-export const HUB_MIGRATE_ACTION = "aw hub-migrate --apply";
+export const HUB_MIGRATE_ACTION = "aw hub migrate --apply";
 
 /** The refusal a hub whose block still wears pre-29 markers earns. */
 export function hubMigrationRequired(root: string, files: readonly string[]): HubResolutionError {
@@ -40,7 +40,7 @@ export function hubMigrationRequired(root: string, files: readonly string[]): Hu
 }
 
 /** The command that deletes what the session model left in a hub. */
-export const HUB_SESSIONS_MIGRATE_ACTION = "aw hub-migrate --documents";
+export const HUB_SESSIONS_MIGRATE_ACTION = "aw hub migrate --documents";
 
 /**
  * What the session model left in a hub, as hub-relative paths. Nothing reads
@@ -131,7 +131,7 @@ export async function registerResolvedHub(
     return null;
   try {
     await access(directory.root);
-    // Only an explicit `hub-init` or `hubs scan --apply` registers a throwaway copy.
+    // Only an explicit `hub init` or `hubs scan --apply` registers a throwaway copy.
     if (isEphemeralRoot(await realpath(directory.root), await systemTempRoots())) return null;
     await registerHub(
       fs,

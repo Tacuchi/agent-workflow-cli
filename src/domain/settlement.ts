@@ -116,7 +116,7 @@ export function deriveSettlementNote(
       lineage: {
         spec: carrier.lineage.spec,
         plan: carrier.lineage.plan,
-        // The settling run when there is one; the carrier's own when `aw settle`
+        // The settling run when there is one; the carrier's own when `aw doc settle`
         // acts on a plan whose run is long closed. Either way it is a real
         // session and a real phase, never a placeholder.
         execution: { session: at.session, phase: at.phase },

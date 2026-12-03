@@ -105,7 +105,7 @@ it("un repo sin hub con marcador en HOME no funda runtime ni edita .gitignore", 
   expect(readdirSync(repo)).not.toContain(".gitignore");
 });
 
-it("context-budget mide el bundle desde un checkout sin hub ni --workspace", () => {
+it("context budget mide el bundle desde un checkout sin hub ni --workspace", () => {
   root = mkdtempSync(join(tmpdir(), "aw-budget-no-hub-"));
   const home = join(root, "home");
   const repo = join(root, "repo");
@@ -117,7 +117,8 @@ it("context-budget mide el bundle desde un checkout sin hub ni --workspace", () 
     process.execPath,
     [
       cli,
-      "context-budget",
+      "context",
+      "budget",
       "--root",
       join(checkout, "skills", "w"),
       "--baseline",
@@ -163,7 +164,7 @@ describe("plan 088 F5 · la guarda de materialización reclama por contención",
     const migrate = (hub: string) => {
       const output = spawnSync(
         process.execPath,
-        [cli, "hub-migrate", "--hub", hub, "--apply", "--json"],
+        [cli, "hub", "migrate", "--hub", hub, "--apply", "--json"],
         {
           cwd: root ?? "",
           env: { ...process.env, HOME: home, USERPROFILE: home, AW_NAMESPACE: "workflow" },
@@ -176,7 +177,7 @@ describe("plan 088 F5 · la guarda de materialización reclama por contención",
       };
     };
     const init = (cwd: string, ...args: string[]) => {
-      const output = spawnSync(process.execPath, [cli, "hub-init", ...args, "--json"], {
+      const output = spawnSync(process.execPath, [cli, "hub", "init", ...args, "--json"], {
         cwd,
         env: { ...process.env, HOME: home, USERPROFILE: home, AW_NAMESPACE: "workflow" },
         encoding: "utf8",

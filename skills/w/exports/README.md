@@ -19,7 +19,7 @@ docs/scripts/pendientes/<trabajo>/*.sql + published bundles ── export-script
 1. **Layer 1, explicit** — the **user** invokes it (`/w:export-scripts`). **Never** automatic.
 2. **Single-pass** — it reads `docs/scripts/`, synthesizes, writes only its own bundle folder and deletes what it consumed, recorded in `bundle.json`.
 3. **DB scripts-only** — it ships migration scripts as a bundle; it **never executes** DDL/DML (a human/DBA applies them).
-4. **Git-safe** — publication itself does not commit; the commit is proposed and approved by digest (`aw flow propose-commit --source hub`).
+4. **Git-safe** — publication itself does not commit; the person approves the paths and `aw flow commit --source hub` makes the commit.
 
 ## Runtime CLI (`agent-workflow`, alias `aw`)
 

@@ -1,5 +1,5 @@
 /**
- * `aw hub-migrate`: bring a hub whose block predates 29.0.0 up to the model
+ * `aw hub migrate`: bring a hub whose block predates 29.0.0 up to the model
  * the rest of the CLI operates, and with `--documents` delete what the session
  * model left behind.
  *
@@ -51,7 +51,7 @@ export interface MigrateApplyOutput extends HubMigrationApplied {
 export type HubMigrateOutput = MigratePreviewOutput | MigrateApplyOutput | SessionMigrationOutput;
 
 export const hubMigrateCommand: CliCommand<HubMigrateOutput> = {
-  name: "hub-migrate",
+  name: "hub migrate",
   flags: FLAGS,
   help: {
     purpose:

@@ -82,7 +82,7 @@ describe("next-number --publish y export-scripts dejan el hub utilizable", () =>
     expect(warnings).toContainEqual(
       expect.objectContaining({
         code: "HUB_SESSION_LEFTOVERS",
-        action: expect.stringContaining("aw hub-migrate --documents"),
+        action: expect.stringContaining("aw hub migrate --documents"),
       }),
     );
   });

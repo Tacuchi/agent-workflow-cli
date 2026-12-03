@@ -1,5 +1,5 @@
 import { readFile, readdir } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { dirname, join, posix, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadManifest } from "../../src/application/context/manifest.js";
 import { runContextPlan } from "../../src/application/context/plan-service.js";
@@ -12,6 +12,9 @@ const BASELINE_PATH = join(REPO_ROOT, "tests", "fixtures", "context-baseline.jso
 const CONTEXT_SRC = join(REPO_ROOT, "src", "application", "context");
 
 const fs = new NodeFileSystem();
+
+/** What quick reads only under its `engine` signal. */
+const QUICK_SIGNALLED = ["loops/CHASSIS.md", "loops/CODE-POLICIES.md"];
 
 describe("context-plan — the resolver returns what the doctrine already orders read", () => {
   // F2's phase proof, and what survives of it.
@@ -49,11 +52,16 @@ describe("context-plan — the resolver returns what the doctrine already orders
       const additions = ["plan-new", "plan-refine", "plan-exec"].includes(command)
         ? ["modules/PLAN-EXECUTION-BATCHES.md"]
         : [];
-      const insertAt = expected.files.indexOf("loops/CHASSIS.md");
+      // quick's engine and code policies left its core: they load under `engine`.
+      const kept =
+        command === "quick"
+          ? expected.files.filter((f) => !QUICK_SIGNALLED.includes(f))
+          : expected.files;
+      const insertAt = kept.indexOf("loops/CHASSIS.md");
       const expectedFiles =
         additions.length === 0 || insertAt === -1
-          ? expected.files
-          : [...expected.files.slice(0, insertAt), ...additions, ...expected.files.slice(insertAt)];
+          ? kept
+          : [...kept.slice(0, insertAt), ...additions, ...kept.slice(insertAt)];
       expect(
         plan.read_set.map((e) => e.path),
         command,
@@ -64,7 +72,7 @@ describe("context-plan — the resolver returns what the doctrine already orders
     }
   });
 
-  it("every authored command pins context-plan to the Claude plugin bundle token", async () => {
+  it("every authored command pins context plan to the Claude plugin bundle token", async () => {
     const rootArg = '--root "${CLAUDE_PLUGIN_ROOT}/skills/w"';
     const commandFiles = (await readdir(COMMANDS_ROOT))
       .filter((name) => name.endsWith(".md") && name !== "README.md")
@@ -75,7 +83,7 @@ describe("context-plan — the resolver returns what the doctrine already orders
     for (const file of commandFiles) {
       const lines = (await readFile(join(COMMANDS_ROOT, file), "utf8"))
         .split(/\r?\n/)
-        .filter((line) => line.includes("aw context-plan --command"));
+        .filter((line) => line.includes("aw context plan --command"));
       if (lines.length === 0) offenders.push(`${file}: missing context-plan call`);
       for (const line of lines) {
         if (!line.includes(rootArg)) offenders.push(`${file}: ${line.trim()}`);
@@ -152,6 +160,141 @@ describe("context-plan — the resolver returns what the doctrine already orders
     await expect(runContextPlan(fs, { command: "", root: BUNDLE_ROOT })).rejects.toThrow(
       /--command es obligatorio/,
     );
+  });
+});
+
+describe("context-plan — the mandatory reading stays short", () => {
+  // The guaranteed read-set is what a run reads before it does anything. Its
+  // weight is counted the way `wc -w` counts it, over the files the resolver
+  // lists, and each cap is a ceiling: lowering it is free, raising it is not.
+  const WORD_CAPS = { quick: 1_500, "plan-exec": 3_000 } as const;
+
+  async function words(command: string, signals: string[] = []): Promise<number> {
+    const plan = await runContextPlan(fs, { command, signals, root: BUNDLE_ROOT });
+    const texts = await Promise.all(plan.read_set.map((e) => readFile(e.absolute, "utf8")));
+    return texts.reduce((sum, text) => sum + text.split(/\s+/).filter(Boolean).length, 0);
+  }
+
+  it("quick reads its command and its loop, nothing else", async () => {
+    const plan = await runContextPlan(fs, { command: "quick", root: BUNDLE_ROOT });
+    expect(plan.read_set.map((e) => e.path)).toEqual([
+      "commands/quick.md",
+      "loops/quick-loop/LOOP.md",
+    ]);
+  });
+
+  it("quick loads the engine and the code policies only under `engine`", async () => {
+    const plan = await runContextPlan(fs, {
+      command: "quick",
+      signals: ["engine"],
+      root: BUNDLE_ROOT,
+    });
+    expect(plan.read_set.map((e) => e.path)).toEqual([
+      "commands/quick.md",
+      "loops/quick-loop/LOOP.md",
+      ...QUICK_SIGNALLED,
+    ]);
+    expect(plan.degraded).toBe(false);
+  });
+
+  it("plan-exec reads its command, its loop, the batch contract, the engine and the policies", async () => {
+    const plan = await runContextPlan(fs, { command: "plan-exec", root: BUNDLE_ROOT });
+    expect(plan.read_set.map((e) => e.path)).toEqual([
+      "commands/plan-exec.md",
+      "loops/plan-exec-loop/LOOP.md",
+      "modules/PLAN-EXECUTION-BATCHES.md",
+      "loops/CHASSIS.md",
+      "loops/CODE-POLICIES.md",
+    ]);
+  });
+
+  it("plan-exec loads the decision-note rules only under `note`", async () => {
+    const bare = await runContextPlan(fs, { command: "plan-exec", root: BUNDLE_ROOT });
+    const withNote = await runContextPlan(fs, {
+      command: "plan-exec",
+      signals: ["note"],
+      root: BUNDLE_ROOT,
+    });
+    const added = withNote.read_set.filter((e) => !bare.read_set.some((b) => b.path === e.path));
+    expect(added.map((e) => e.path)).toEqual(["modules/DECISION-NOTES.md"]);
+  });
+
+  for (const [command, cap] of Object.entries(WORD_CAPS)) {
+    it(`${command} reads at most ${cap} words before acting`, async () => {
+      expect(await words(command)).toBeLessThanOrEqual(cap);
+    });
+  }
+});
+
+describe("context-plan — the read-set is the whole mandatory reading", () => {
+  // A cap on the read-set means nothing if a file in it orders another one read
+  // "always": the agent pays for that one too, and the measurement never sees
+  // it. So every mandatory read a core file orders must already be in the core.
+  // A read under a signal is not mandatory: the resolver adds it when it fires.
+  const LINK = /\]\(([^)#\s]+\.md)(?:#[^)]*)?\)/g;
+
+  /** True when the line orders its links read unconditionally. */
+  function ordersRead(line: string): boolean {
+    if (/signal/i.test(line)) return false;
+    return (
+      /always before/i.test(line) ||
+      /^\s*(?:>\s*)?(?:\d+\.\s+)?Read (?:\*\*)?\[/.test(line) ||
+      /\bmust (?:be )?read\b/i.test(line)
+    );
+  }
+
+  /** Bundle-relative targets of the mandatory reads in one core file. */
+  function mandatoryReads(file: string, text: string): string[] {
+    const out: string[] = [];
+    for (const line of text.split(/\r?\n/)) {
+      if (!ordersRead(line)) continue;
+      for (const [, target] of line.matchAll(LINK)) {
+        if (target === undefined) continue;
+        const absolute = resolve(BUNDLE_ROOT, dirname(file), target);
+        out.push(relative(BUNDLE_ROOT, absolute).split("\\").join(posix.sep));
+      }
+    }
+    return out;
+  }
+
+  it("the predicate tells an order from a mention or a signalled read", () => {
+    expect(
+      ordersRead("Read **[`../CHASSIS.md`](../CHASSIS.md)** — **always before** these deltas."),
+    ).toBe(true);
+    expect(
+      ordersRead("1. Read [`plan-exec-loop`](../loops/plan-exec-loop/LOOP.md) and follow it."),
+    ).toBe(true);
+    expect(
+      ordersRead(
+        "The engine loads only under the `engine` signal: [`../CHASSIS.md`](../CHASSIS.md).",
+      ),
+    ).toBe(false);
+    expect(ordersRead("See [`HARNESS.md`](../harness/HARNESS.md) for the bindings.")).toBe(false);
+  });
+
+  it("no core file orders a document read that its command's read-set leaves out", async () => {
+    const manifest = await loadManifest(fs, BUNDLE_ROOT);
+    const offenders: string[] = [];
+    for (const [command, entry] of Object.entries(manifest.commands)) {
+      for (const file of entry.core) {
+        const text = await readFile(join(BUNDLE_ROOT, file), "utf8");
+        for (const target of mandatoryReads(file, text)) {
+          if (!entry.core.includes(target)) offenders.push(`${command}: ${file} → ${target}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("the loops that inherit the engine always carry it in their command's read-set", async () => {
+    const manifest = await loadManifest(fs, BUNDLE_ROOT);
+    for (const command of ["spec-refine", "plan-new", "plan-refine", "plan-exec"]) {
+      const core = manifest.commands[command]?.core ?? [];
+      const loop = core.find((f) => f.endsWith("/LOOP.md")) ?? "";
+      const text = await readFile(join(BUNDLE_ROOT, loop), "utf8");
+      expect(mandatoryReads(loop, text), command).toContain("loops/CHASSIS.md");
+      expect(core, command).toContain("loops/CHASSIS.md");
+    }
   });
 });
 

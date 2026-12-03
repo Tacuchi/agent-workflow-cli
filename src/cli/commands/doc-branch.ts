@@ -22,10 +22,10 @@ import { fail } from "../render.js";
 import type { CliContext } from "../types.js";
 
 const USAGE =
-  "Usage: aw doc-branch show --doc <spec|plan:NNN> | aw doc-branch set --doc <spec|plan:NNN> --source <alias> (--rama <nombre>|--from <spec|plan:NNN>).";
+  "Usage: aw doc branch show --doc <spec|plan:NNN> | aw doc branch set --doc <spec|plan:NNN> --source <alias> (--rama <nombre>|--from <spec|plan:NNN>).";
 
 export const docBranchCommand: CliCommand = {
-  name: "doc-branch",
+  name: "doc branch",
   flags: {
     known: [],
     actions: {
@@ -151,7 +151,7 @@ async function showDocumentBranches(
       doc: formatNodeId(identity.doc),
       sources,
       unreadable: read.unreadable,
-      next: `Confirmá con la persona el nombre propuesto (o cambialo) antes de aw doc-branch set --doc ${formatNodeId(identity.doc)} --source <alias> --rama <nombre>`,
+      next: `Confirmá con la persona el nombre propuesto (o cambialo) antes de aw doc branch set --doc ${formatNodeId(identity.doc)} --source <alias> --rama <nombre>`,
     },
   };
 }
@@ -203,7 +203,7 @@ async function setDocumentBranch(
     doc: identity.doc,
     source: source.alias,
     branch,
-    by: `aw doc-branch set --doc ${formatNodeId(identity.doc)}`,
+    by: `aw doc branch set --doc ${formatNodeId(identity.doc)}`,
     outcome: result.outcome,
   });
   return {

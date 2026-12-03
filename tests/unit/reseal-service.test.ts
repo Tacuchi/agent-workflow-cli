@@ -145,7 +145,7 @@ Spec 040.
 `;
 }
 
-describe("aw reseal — cerrar una divergencia de baseline sin plan-refine", () => {
+describe("aw doc reseal — cerrar una divergencia de baseline sin plan-refine", () => {
   let root: string;
   let paths: PathsService;
   let env: FakeEnv;
@@ -257,7 +257,7 @@ describe("aw reseal — cerrar una divergencia de baseline sin plan-refine", () 
       failure: { code: "RESEAL_APPROVAL_MISMATCH" },
     });
     if (applied.status === "failed") {
-      expect(applied.failure.action).toContain("aw reseal prepare");
+      expect(applied.failure.action).toContain("aw doc reseal prepare");
     }
     expect(await planOnDisk()).toBe(edited);
   });
@@ -686,7 +686,7 @@ ${origin}
   it("un plan legado que declara su spec en `## Origin` recibe un motivo CIERTO y una salida real", async () => {
     // ESTA es la población que arrastra sellos byte-exactos: cabecera con
     // `> Baseline:`, la spec declarada en `## Origin` y ningún `> Derived from`.
-    // El tablero la resuelve a su spec y la manda a `aw reseal prepare`, así que
+    // El tablero la resuelve a su spec y la manda a `aw doc reseal prepare`, así que
     // lo que el comando contesta tiene que ser cierto PARA ESE documento:
     // llamarlo standalone o decirle que no declara spec son dos falsedades sobre
     // un plan que el propio tablero acaba de resolver, y lo dejan sin cerrar.
@@ -706,7 +706,7 @@ ${origin}
       evidence: "origin-path",
     });
     expect(before.pipeline.find((e) => e.file === PLAN_PATH)?.detail.next).toContain(
-      `aw reseal prepare ${PLAN_PATH}`,
+      `aw doc reseal prepare ${PLAN_PATH}`,
     );
 
     const refused = await prepareReseal(fs, env, paths, PLAN_PATH);
@@ -743,7 +743,7 @@ ${origin}
 
   it("con un fence sin cerrar el tablero nombra la fence, no un cambio que no hubo", async () => {
     // La frase que el tablero emitía era FALSA sobre esta spec: nadie cambió su
-    // contrato, y mandar a `aw reseal` acá es mandar al bucle.
+    // contrato, y mandar a `aw doc reseal` acá es mandar al bucle.
     const unclosed = SPEC.replace("## Requirement", '```json\n{"a": 1}\n\n## Requirement');
     const open = openPlan([
       `> Derived from ${SPEC_PATH}`,
@@ -757,7 +757,7 @@ ${origin}
     const board = await buildAgentWorkflowIndex(fs, env, paths, { now: NOW });
     const item = board.pipeline.find((entry) => entry.file === PLAN_PATH);
     expect(item?.detail.next).toContain("fence sin cerrar en la línea");
-    expect(item?.detail.next).not.toContain("aw reseal prepare");
+    expect(item?.detail.next).not.toContain("aw doc reseal prepare");
   });
 
   it("el tablero nombra la salida barata en la línea del plan divergente", async () => {
@@ -773,7 +773,7 @@ ${origin}
     const board = await buildAgentWorkflowIndex(fs, env, paths, { now: NOW });
     const item = board.pipeline.find((entry) => entry.file === PLAN_PATH);
     expect(item?.detail.next).toContain("BASELINE DIVERGENTE");
-    expect(item?.detail.next).toContain(`aw reseal prepare ${PLAN_PATH}`);
+    expect(item?.detail.next).toContain(`aw doc reseal prepare ${PLAN_PATH}`);
     // La acción recomendada NO cambia: el re-sello es la alternativa cuando el
     // plan sigue vigente, no el reemplazo del refine.
     expect(item?.action).toMatchObject({

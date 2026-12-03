@@ -1,7 +1,7 @@
 /**
  * `prepare`: el lote exacto que una persona va a aprobar, sellado y sin escribir.
  *
- * Sigue el molde que `discard`, `reset` y `reseal` ya comparten, y por las mismas
+ * Sigue el molde que `doc discard` y `doc reseal` ya comparten, y por las mismas
  * razones. El sello cubre TODO lo material —qué acciones, sobre qué recursos, en
  * qué orden, con qué clases de efecto y contra qué estado leído—, así que
  * cualquier cambio produce otro digest y un reintento idéntico no vuelve a

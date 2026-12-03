@@ -29,7 +29,7 @@ export { runtimeGitignoreEntries } from "./hub-materialization-service.js";
 /**
  * Visibility files (machine-specific absolute roots) — gitignored when external
  * sources exist. Trailing `*` also covers the timestamped `.bak.<epoch>` backups.
- * Exported for the code↔doctrine guard test (hub-init.md documents the set).
+ * Exported for the code↔doctrine guard test (the hub-init skill command documents the set).
  */
 export { VISIBILITY_GITIGNORE } from "./hub-materialization-service.js";
 
@@ -119,7 +119,7 @@ export async function runHubInit(
   const mainBranch = input.mainBranch;
   const wsPaths = new PathsService(paths.namespace, env.homeDir(), hub);
 
-  // No sources means no configuration intent.  `hub-init` is now a
+  // No sources means no configuration intent.  `hub init` is now a
   // convenient early materialization command, not a mandatory gate before
   // status/resume or every flow.  It deliberately does not create skills.toml,
   // a hub block, docs/, launch artifacts, HISTORY, or a Git repository.
@@ -393,7 +393,7 @@ function validateSources(sources: HubSource[]): HubInitInputError | null {
   if (!sources || sources.length < 1) {
     return {
       error: "no_sources",
-      hint: "declará una fuente con aw add-source <alias>:<ruta>:<rama>; hub-init --nombre <nombre> funciona sin fuentes",
+      hint: "declará una fuente con aw source add <alias>:<ruta>:<rama>; aw hub init --nombre <nombre> funciona sin fuentes",
     };
   }
   const aliases = new Set<string>();
@@ -432,7 +432,7 @@ async function materializeWithoutSources(
   if (metadataRequested) {
     return {
       error: "no_sources",
-      hint: "las opciones de rama requieren al menos una fuente (--source alias:path[:rama]); sin fuentes hub-init sólo materializa el runtime",
+      hint: "las opciones de rama requieren al menos una fuente (--source alias:path[:rama]); sin fuentes aw hub init sólo materializa el runtime",
     };
   }
   const materialization = await initMaterialization(fs, wsPaths, input.dryRun === true);

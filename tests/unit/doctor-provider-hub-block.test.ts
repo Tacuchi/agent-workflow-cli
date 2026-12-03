@@ -59,7 +59,7 @@ it("informa el CLAUDE.md heredado, ya no la divergencia, y sólo marca secciones
   expect(retired?.remediation.action?.op).toBe("hub.remove-retired-section");
   expect(retired?.evidence).toContain("Reglas transversales qtc-*: agent-workflow:rules");
   const legacy = findings.find((finding) => finding.id.endsWith("claude-md-heredado"));
-  expect(legacy?.remediation.guidance).toContain("aw hub-migrate --apply");
+  expect(legacy?.remediation.guidance).toContain("aw hub migrate --apply");
 });
 
 it("prepare y apply quitan la sección retired fuera del marcador y dejan todo lo demás igual", async () => {

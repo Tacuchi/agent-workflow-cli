@@ -1,4 +1,4 @@
-// `aw hub-tidy` calcula solo sus sugerencias: numerar en su carpeta lo que no
+// `aw hub tidy` calcula solo sus sugerencias: numerar en su carpeta lo que no
 // tiene número, por primer commit, y llevar a docs/ las carpetas de documentos
 // de la raíz. La vista no escribe; --apply aplica todo o nada con los enlaces
 // actualizados; los pasos viejos responden RENAMED.
@@ -19,7 +19,7 @@ interface Move {
   number?: string;
 }
 
-describe("aw hub-tidy sobre un hub real", () => {
+describe("aw hub tidy sobre un hub real", () => {
   let hub: DocFlowHub;
   const write = (path: string, text = "x\n") => {
     mkdirSync(dirname(join(hub.root, path)), { recursive: true });
@@ -30,7 +30,7 @@ describe("aw hub-tidy sobre un hub real", () => {
     expect(result.status, JSON.stringify(result.json)).toBe(0);
     return dataOf(result.json);
   };
-  const view = (...args: string[]) => ok(hub.aw(["hub-tidy", ...args]));
+  const view = (...args: string[]) => ok(hub.aw(["hub", "tidy", ...args]));
   const moves = (data: Record<string, unknown>) => data.moves as Move[];
   const commitPaths = (data: Record<string, unknown>) =>
     [...String(data.next_commit).matchAll(/--path (\S+)/g)].map((match) => match[1] as string);
@@ -124,7 +124,7 @@ describe("aw hub-tidy sobre un hub real", () => {
     expect(existsSync(join(hub.root, "docs/notas/a.md"))).toBe(true);
     expect(existsSync(join(hub.root, "docs/notas/001-b.md"))).toBe(true);
 
-    const unknown = hub.aw(["hub-tidy", "--only", "docs/otra.md"]);
+    const unknown = hub.aw(["hub", "tidy", "--only", "docs/otra.md"]);
     expect(unknown.status).toBe(1);
     expect((unknown.json.error as { code: string }).code).toBe("TIDY_ONLY_UNKNOWN");
   });
@@ -138,12 +138,12 @@ describe("aw hub-tidy sobre un hub real", () => {
   });
 
   it.each([
-    [["prepare"], "aw hub-tidy"],
-    [["validate"], "aw hub-tidy"],
-    [["apply", "--approval", "abc"], "aw hub-tidy --apply"],
+    [["prepare"], "aw hub tidy"],
+    [["validate"], "aw hub tidy"],
+    [["apply", "--approval", "abc"], "aw hub tidy --apply"],
   ])("el paso viejo %j no ejecuta y responde RENAMED", (args, replacement) => {
     write("docs/notas.md");
-    const result = hub.aw(["hub-tidy", ...args]);
+    const result = hub.aw(["hub", "tidy", ...args]);
     expect(result.status).toBe(1);
     const error = result.json.error as { code: string; details: { replacement: string } };
     expect(error.code).toBe("RENAMED");

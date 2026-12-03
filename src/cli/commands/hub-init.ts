@@ -12,7 +12,7 @@ import { fail } from "../render.js";
 import type { CliContext } from "../types.js";
 
 export const hubInitCommand: CliCommand<HubInitResult> = {
-  name: "hub-init",
+  name: "hub init",
   flags: {
     known: [
       "hub",
@@ -119,7 +119,7 @@ export const hubInitCommand: CliCommand<HubInitResult> = {
     const data = result.data;
     if (data === undefined) return "";
     const lines = [
-      `hub-init${data.dry_run ? " · dry-run (no escribe)" : ""} · ${data.hub}`,
+      `hub init${data.dry_run ? " · dry-run (no escribe)" : ""} · ${data.hub}`,
       `  Fuentes    ${data.sources}`,
       `  skills.toml ${data.skills_toml}`,
     ];
@@ -148,7 +148,7 @@ export const hubInitCommand: CliCommand<HubInitResult> = {
 };
 
 function hubInitFailureMessage(data: HubInitResult): string {
-  const lines = ["hub-init no completó exitosamente"];
+  const lines = ["hub init no completó exitosamente"];
   if ("results" in data.hub_block_files) {
     for (const file of data.hub_block_files.results ?? []) {
       lines.push(

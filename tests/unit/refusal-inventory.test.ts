@@ -113,7 +113,7 @@ describe("inventario de rechazos: sólo la política rechaza, con causa y acció
       attempt: "publicar en PROD sin la confirmación de la persona",
       code: "GIT_FLOW_NEEDS_PERSON",
       run: () => {
-        expect(hub.aw(["set-working-branch", "app", "feature/cupon"]).status).toBe(0);
+        expect(hub.aw(["source", "set", "working-branch", "app", "feature/cupon"]).status).toBe(0);
         return hub.aw(["git-flow", "to-prod", "--source", "app"]);
       },
       cause: "publicar en PROD lo hace la persona",
@@ -209,7 +209,7 @@ describe("inventario de rechazos: sólo la política rechaza, con causa y acció
   }
 
   it("el consentimiento de PROD muestra lo que correría y no lo corre", () => {
-    expect(hub.aw(["set-working-branch", "app", "feature/cupon"]).status).toBe(0);
+    expect(hub.aw(["source", "set", "working-branch", "app", "feature/cupon"]).status).toBe(0);
     const result = hub.aw(["git-flow", "to-prod", "--source", "app"]);
     expect(dataOf(result.json).consent_required).toMatchObject({ sources: ["app"] });
     expect(messageOf(result.json)).toContain("merge feature/cupon→main");

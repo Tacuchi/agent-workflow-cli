@@ -1,7 +1,7 @@
 /**
- * `aw amend`: the direct correction of a closed document's wording.
+ * `aw doc amend`: the direct correction of a closed document's wording.
  *
- * A CROSS-CUTTING command, like `reseal` and the retirement pair: it opens no
+ * A CROSS-CUTTING command, like `doc reseal` and `doc discard`: it opens no
  * AgentWorkflowFlow and creates no session. There is nothing for a run to direct —
  * one act reads, checks, writes and records — and giving it a journey would cost
  * the bundle a document per invocation for a change nobody disagrees about.
@@ -23,18 +23,18 @@ import { failSemantic } from "../render.js";
 import type { CliContext } from "../types.js";
 
 const USAGE =
-  "uso: amend apply <spec|plan> --de <texto> --a <texto> [--check | --declaracion <motivo>]";
+  "uso: aw doc amend apply <spec|plan> --de <texto> --a <texto> [--check | --declaracion <motivo>]";
 
 /** What git answers now that no ledger records the corrections. */
 const GIT_ROUTES: Readonly<Record<string, { message: string; action: string }>> = {
   revert: {
     message:
-      "aw amend revert se retiró: una corrección se deshace con un commit nuevo que la revierta",
+      "aw doc amend revert se retiró: una corrección se deshace con un commit nuevo que la revierta",
     action: "git revert <commit de la corrección>",
   },
   list: {
     message:
-      "aw amend list se retiró: las correcciones de un documento están en su historial de git",
+      "aw doc amend list se retiró: las correcciones de un documento están en su historial de git",
     action: "git log -p -- <documento>",
   },
 };
@@ -53,7 +53,7 @@ function refuse(code: string, message: string, action: string): CommandResult<Am
 }
 
 export const amendCommand: CliCommand<AmendOutput> = {
-  name: "amend",
+  name: "doc amend",
   flags: {
     known: ["de", "a", "declaracion", "declaration"],
     actions: { apply: { known: ["check"] } },
@@ -90,7 +90,7 @@ export const amendCommand: CliCommand<AmendOutput> = {
     },
     notes: [
       "Cross-cutting: it opens no flow and stores no run state.",
-      "No ledger records the corrections: undoing one is a new commit that reverts it (git revert), and the document's git log lists them. 'amend revert' and 'amend list' answer RENAMED with that route.",
+      "No ledger records the corrections: undoing one is a new commit that reverts it (git revert), and the document's git log lists them. 'doc amend revert' and 'doc amend list' answer RENAMED with that route.",
     ],
   },
 

@@ -1,4 +1,4 @@
-// `aw settle`: la salida de un plan bloqueado por obligaciones de una nota de
+// `aw doc settle`: la salida de un plan bloqueado por obligaciones de una nota de
 // decisión.
 //
 // Antes, la única salida era escribir
@@ -26,6 +26,7 @@ import {
 import { functionalSpecDigest } from "../../src/application/parsers/spec-functional.js";
 import { PathsService } from "../../src/application/paths-service.js";
 import { applySettle, listSettle, prepareSettle } from "../../src/application/settle-service.js";
+import { topLevelNames } from "../../src/cli/command-tree.js";
 import { ALL_COMMANDS } from "../../src/cli/commands/index.js";
 import { groupCommands } from "../../src/cli/help-groups.js";
 import {
@@ -80,7 +81,7 @@ const planText = (): string =>
     "",
   ].join("\n");
 
-describe("aw settle", () => {
+describe("aw doc settle", () => {
   let root: string;
   let fs: NodeFileSystem;
   let env: FakeEnv;
@@ -237,7 +238,7 @@ describe("aw settle", () => {
         },
       ]);
       expect(prepared.digest.length).toBeGreaterThan(0);
-      expect(prepared.next).toContain(`aw settle apply ${PLAN_FILE}`);
+      expect(prepared.next).toContain(`aw doc settle apply ${PLAN_FILE}`);
       expect(prepared.next).toContain("--settle 'DEC-001[0]=npm test en verde'");
       expect(prepared.next).toContain(`--approval ${prepared.digest}`);
       // Y no escribió un byte.
@@ -351,7 +352,7 @@ describe("aw settle", () => {
       expect(applied.status).toBe("failed");
       if (applied.status !== "failed") return;
       expect(applied.failure.code).toBe("SETTLE_APPROVAL_MISMATCH");
-      expect(applied.failure.action).toContain("aw settle prepare");
+      expect(applied.failure.action).toContain("aw doc settle prepare");
       expect(readFileSync(join(root, INDEX), "utf8")).toBe(before);
     });
 
@@ -383,18 +384,17 @@ describe("aw settle", () => {
   });
 
   describe("el registro del comando", () => {
-    it("está en la lista canónica y en el grupo de orquestación, junto a reseal y amend", () => {
-      expect(ALL_COMMANDS.map((command) => command.name)).toContain("settle");
-      const groups = groupCommands(ALL_COMMANDS.map((command) => command.name));
-      const group = groups.find((candidate) => candidate.commands.includes("settle"));
-      expect(group?.commands).toContain("reseal");
-      expect(group?.commands).toContain("amend");
+    it("está en la lista canónica, bajo doc, junto a reseal y amend", () => {
+      const names = ALL_COMMANDS.map((command) => command.name);
+      expect(names).toEqual(expect.arrayContaining(["doc settle", "doc reseal", "doc amend"]));
+      const groups = groupCommands(topLevelNames(names));
+      expect(groups.find((candidate) => candidate.commands.includes("doc"))).toBeDefined();
     });
   });
 });
 
 // Lo que la relectura independiente encontró, fijado para que no vuelva.
-describe("aw settle — las trampas que la relectura encontró", () => {
+describe("aw doc settle — las trampas que la relectura encontró", () => {
   const SPEC2 = "docs/specs/044-spec-y.md";
   const PLAN_A = "docs/plans/067-plan-a.md";
   const PLAN_B = "docs/plans/068-plan-b.md";
@@ -691,8 +691,8 @@ describe("aw settle — las trampas que la relectura encontró", () => {
 });
 
 // La proyección humana, que es lo que una persona lee antes de tipear el digest.
-describe("aw settle — lo que la persona lee", () => {
-  const command = ALL_COMMANDS.find((candidate) => candidate.name === "settle");
+describe("aw doc settle — lo que la persona lee", () => {
+  const command = ALL_COMMANDS.find((candidate) => candidate.name === "doc settle");
   const render = (data: unknown, detail = false): string =>
     command?.renderHuman?.(
       { ok: true, data, exitCode: 0 } as never,
@@ -760,7 +760,7 @@ describe("aw settle — lo que la persona lee", () => {
         },
       ],
       digest: `sha256:${"a".repeat(64)}`,
-      next: "aw settle apply <plan> --approval <digest>",
+      next: "aw doc settle apply <plan> --approval <digest>",
     });
 
     expect(text).toContain("evidencia: npm test 4827 en verde");

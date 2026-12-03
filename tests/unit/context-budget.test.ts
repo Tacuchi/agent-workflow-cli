@@ -16,6 +16,7 @@ const BUNDLE_ROOT = join(REPO_ROOT, "skills", "w");
 const BASELINE_PATH = join(REPO_ROOT, "tests", "fixtures", "context-baseline.json");
 const CORPUS_PATH = join(REPO_ROOT, "tests", "fixtures", "context-corpus.json");
 const REFERENCE_PATH = join(REPO_ROOT, "tests", "fixtures", "context-baseline-27.0.1.json");
+const CURRENT_PATH = join(REPO_ROOT, "tests", "fixtures", "context-baseline-35.0.0.json");
 
 const fs = new NodeFileSystem();
 
@@ -439,6 +440,102 @@ describe("the 27.0.1 reference — no doctrine figure grows past it", () => {
         entry.command === "hub-compact" || entry.command === "hub-tidy" ? "persist" : entry.command;
       expect(activation.has(priced), entry.command).toBe(true);
       expect(entry.bytes, entry.command).toBeLessThanOrEqual(activation.get(priced) ?? 0);
+    }
+    const journeys = new Map(ref.execution.journeys.map((j) => [j.id, j.bytes]));
+    for (const journey of live.execution.journeys) {
+      expect(journeys.has(journey.id), journey.id).toBe(true);
+      expect(journey.bytes, journey.id).toBeLessThanOrEqual(journeys.get(journey.id) ?? 0);
+    }
+  });
+});
+
+interface Reference {
+  revision: { cli_version: string; content_digest: string };
+  discovery: { bytes: number };
+  activation: { median: number; entries: { command: string; bytes: number }[] };
+  execution: { median: number; journeys: { id: string; bytes: number }[] };
+  modules?: { count: number; bytes: number };
+}
+
+const readReference = (path: string): Reference =>
+  JSON.parse(readFileSync(path, "utf8")) as Reference;
+
+const currentSealed =
+  readReference(CURRENT_PATH).revision.content_digest ===
+  (await runContextBudget(fs, { root: BUNDLE_ROOT })).revision.content_digest;
+
+describe("the 35.0.0 reference — the ceiling in force, only ever lower", () => {
+  // The bundle shrank: the shorter skill and the read-sets without the chassis.
+  // Its figures are the new ceiling, so the bytes freed cannot be spent again
+  // without someone moving this file on purpose.
+  it("is sealed with the release and the tree it was measured on", () => {
+    const ref = readReference(CURRENT_PATH);
+    expect(ref.revision.cli_version).toBe("35.0.0");
+    expect(ref.revision.content_digest).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it("lowers every ceiling of the 27.0.1 reference, none rises", () => {
+    const [current, previous] = [readReference(CURRENT_PATH), readReference(REFERENCE_PATH)];
+    expect(current.discovery.bytes).toBeLessThanOrEqual(previous.discovery.bytes);
+    expect(current.activation.median).toBeLessThanOrEqual(previous.activation.median);
+    expect(current.execution.median).toBeLessThanOrEqual(previous.execution.median);
+    const activation = new Map(previous.activation.entries.map((e) => [e.command, e.bytes]));
+    for (const entry of current.activation.entries) {
+      // The two transversals born after 27.0.1 were capped by persist's figure.
+      const priced =
+        entry.command === "hub-compact" || entry.command === "hub-tidy" ? "persist" : entry.command;
+      expect(activation.has(priced), entry.command).toBe(true);
+      expect(entry.bytes, entry.command).toBeLessThanOrEqual(activation.get(priced) ?? 0);
+    }
+    const journeys = new Map(previous.execution.journeys.map((j) => [j.id, j.bytes]));
+    for (const journey of current.execution.journeys) {
+      expect(journey.bytes, journey.id).toBeLessThanOrEqual(journeys.get(journey.id) ?? 0);
+    }
+  });
+
+  it("lowers the modules ceiling the frozen baseline derives", async () => {
+    const current = readReference(CURRENT_PATH);
+    const result = await runContextBudget(fs, {
+      root: BUNDLE_ROOT,
+      baselinePath: BASELINE_PATH,
+    });
+    const line = result.budget.find((b) => b.metric === "modules.total");
+    expect(current.modules?.bytes ?? Number.POSITIVE_INFINITY).toBeLessThanOrEqual(
+      line?.target ?? 0,
+    );
+  });
+
+  it.runIf(currentSealed)(
+    "reproduces the measurement byte for byte on the sealed tree",
+    async () => {
+      const [ref, live] = [
+        readReference(CURRENT_PATH),
+        await runContextBudget(fs, { root: BUNDLE_ROOT }),
+      ];
+      expect(live.discovery.bytes).toBe(ref.discovery.bytes);
+      expect(live.activation.entries.map(({ command, bytes }) => ({ command, bytes }))).toEqual(
+        ref.activation.entries,
+      );
+      expect(live.execution.journeys.map(({ id, bytes }) => ({ id, bytes }))).toEqual(
+        ref.execution.journeys,
+      );
+      expect(live.modules.bytes).toBe(ref.modules?.bytes);
+    },
+  );
+
+  it("no live figure exceeds 35.0.0", async () => {
+    const [ref, live] = [
+      readReference(CURRENT_PATH),
+      await runContextBudget(fs, { root: BUNDLE_ROOT }),
+    ];
+    expect(live.discovery.bytes).toBeLessThanOrEqual(ref.discovery.bytes);
+    expect(live.activation.median).toBeLessThanOrEqual(ref.activation.median);
+    expect(live.execution.median).toBeLessThanOrEqual(ref.execution.median);
+    expect(live.modules.bytes).toBeLessThanOrEqual(ref.modules?.bytes ?? 0);
+    const activation = new Map(ref.activation.entries.map((e) => [e.command, e.bytes]));
+    for (const entry of live.activation.entries) {
+      expect(activation.has(entry.command), entry.command).toBe(true);
+      expect(entry.bytes, entry.command).toBeLessThanOrEqual(activation.get(entry.command) ?? 0);
     }
     const journeys = new Map(ref.execution.journeys.map((j) => [j.id, j.bytes]));
     for (const journey of live.execution.journeys) {

@@ -76,7 +76,7 @@ it("la doctrina nombra el cambio de rama del documento y la copia desde quick", 
   const codePolicy = await readRel("loops/CODE-POLICIES.md");
   expect(codePolicy).toContain("aw check-branch");
   expect(specNew).toContain(
-    "aw doc-branch set --doc spec:<NNN> --source <alias> --from quick:<NNN>",
+    "aw doc branch set --doc spec:<NNN> --source <alias> --from quick:<NNN>",
   );
 });
 
@@ -626,10 +626,14 @@ describe("Doctrine guards — G16 · ready-for-plan (SPEC contract) pins", () =>
     expect(replace).toContain("stamped only on the save that follows the passing gate");
   });
 
-  it("the round adds no archival state — `superseded` stays out of the vocabulary", async () => {
+  it("`superseded` is the person's later correction, never a write of the shape branches", async () => {
+    // The index reads `status: superseded` + `superseded_by`; the doctrine used
+    // to deny the state existed. Now it says who writes it and through what.
     const loop = await readSurface(LOOP);
-    expect(loop).toContain("Neither branch adds a `superseded` status");
-    expect(loop).not.toContain("status: superseded");
+    expect(loop).toContain("Neither branch writes the `superseded` status itself");
+    expect(loop).toContain("`superseded_by: <new spec path>` through `aw doc amend apply`");
+    const index = await readSrc("agent-workflow-index-service.ts");
+    expect(index).toContain('"superseded"');
   });
 
   it("the maturity mark is machine state, tolerant of legacy and never a gate bypass", async () => {
@@ -1206,7 +1210,7 @@ describe("Doctrine guards — G5 · canonical ## Inherits form", () => {
   const CODE_LOOP_INHERITS =
     "Read **[`../CHASSIS.md`](../CHASSIS.md)** — the loop's **full engine** — **and** **[`../CODE-POLICIES.md`](../CODE-POLICIES.md)** — the *code-editing loop policies* — **always before** these deltas. *(If `../` does not resolve: same names next to this file — global layout rule, chassis § Reference resolution.)*";
   const DOC_LOOPS = ["spec-refine-loop", "plan-new-loop", "plan-refine-loop"];
-  const CODE_LOOPS = ["plan-exec-loop", "quick-loop"];
+  const CODE_LOOPS = ["plan-exec-loop"];
 
   it("document loops carry the exact canonical Inherits (chassis only)", async () => {
     for (const loop of DOC_LOOPS) {
@@ -1221,6 +1225,14 @@ describe("Doctrine guards — G5 · canonical ## Inherits form", () => {
       const text = await readRel(join("loops", loop, "LOOP.md"));
       expect(text, loop).toContain(CODE_LOOP_INHERITS);
     }
+  });
+
+  it("quick-loop loads the engine and the code policies only under its signal", async () => {
+    const quick = await readRel(join("loops", "quick-loop", "LOOP.md"));
+    expect(quick).not.toContain("**always before** these deltas");
+    expect(quick).toContain("only under the `engine` signal");
+    expect(quick).toContain("../CHASSIS.md");
+    expect(quick).toContain("../CODE-POLICIES.md");
   });
 
   it("the global layout-resolution rule lives in the chassis (single source)", async () => {
@@ -1250,7 +1262,7 @@ describe("Doctrine guards — G7 · hard floor inline in the flow commands (info
       const text = await readRel(rel);
       expect(text, rel).toContain("Minimum context — a guide; only Git/DB is fixed.");
       // 31.0.0 (spec 066): the floor names the stateless verbs, never a session.
-      expect(text, rel).toMatch(/aw flow (read|propose-commit)/);
+      expect(text, rel).toMatch(/aw flow (read|commit)/);
       expect(text, rel).toContain("user's language");
     }
   });
@@ -1333,7 +1345,7 @@ describe("Doctrine guards — G22 · what a decision note leaves owing", () => {
     expect(exec).toContain("compensation** — the only error a later boundary still catches");
   });
 
-  it("dice cómo se salda: en el cierre, y con `aw settle` cuando no hay corrida", async () => {
+  it("dice cómo se salda: en el cierre, y con `aw doc settle` cuando no hay corrida", async () => {
     const exec = await readSurface(PLAN_EXEC);
 
     expect(exec).toContain("**supersedes** the one carrying it without carrying it forward");
@@ -1349,7 +1361,7 @@ describe("Doctrine guards — G22 · what a decision note leaves owing", () => {
     // Y la CONDICIÓN, no sólo el destino: invertirla a «con una corrida abierta»
     // pasaba el guard entero.
     expect(exec).toContain("With **no** open run");
-    expect(exec).toContain("the exit is `aw settle`");
+    expect(exec).toContain("the exit is `aw doc settle`");
     expect(exec).toContain("publishes it against an approval");
   });
 
@@ -1365,18 +1377,18 @@ describe("Doctrine guards — G22 · what a decision note leaves owing", () => {
     expect(exec).toContain("content is the person's");
   });
 
-  it("la subsección vive DENTRO del gate de desvío, no suelta al final", async () => {
-    const exec = await readSurface(PLAN_EXEC);
-    const gate = exec.indexOf("## Deviation gate");
-    const section = exec.indexOf("### Obligations — the two classes");
-    const next = exec.indexOf("## Delta 2 —");
-
+  it("la subsección cuelga de la salida componible del gate de desvío", async () => {
     // El lugar es parte de la doctrina: la obligación nace en la salida
-    // componible de este gate, y leerla en otra parte del documento sería
-    // leerla desconectada de la única frontera que publica una nota.
-    expect(gate).toBeGreaterThan(-1);
-    expect(section).toBeGreaterThan(gate);
-    expect(section).toBeLessThan(next);
+    // componible de este gate. Vive en el módulo `note`, y el único puntero que
+    // lo alcanza está DENTRO del gate, en esa salida.
+    const exec = await readRel(PLAN_EXEC);
+    const gate = exec.slice(exec.indexOf("## Deviation gate"), exec.indexOf("## Delta 2 —"));
+    const composable = gate.split("\n").find((l) => l.includes("**Composable decision")) ?? "";
+    expect(composable).toContain("../../modules/DECISION-NOTES.md");
+    const notes = await readRel("modules/DECISION-NOTES.md");
+    expect(notes.indexOf("### Obligations — the two classes")).toBeGreaterThan(
+      notes.indexOf("## Composable exit"),
+    );
   });
 });
 
@@ -1395,13 +1407,18 @@ describe("Doctrine guards — G23 · subagents admitted per stage (spec 048)", (
     return chassis.slice(start, end === -1 ? undefined : end);
   }
 
-  it("el chasis sigue en el núcleo del manifiesto de los cinco loops", async () => {
+  it("el chasis está en el núcleo de cuatro loops y quick lo carga bajo señal", async () => {
     const manifest = JSON.parse(await readRel("context/MANIFEST.json")) as {
-      commands: Record<string, { core: string[] }>;
+      commands: Record<string, { core: string[]; modules: { path: string; signal: string }[] }>;
     };
-    for (const loop of LOOPS) {
+    for (const loop of LOOPS.filter((l) => l !== "quick")) {
       expect(manifest.commands[loop]?.core, loop).toContain("loops/CHASSIS.md");
     }
+    expect(manifest.commands.quick?.core).not.toContain("loops/CHASSIS.md");
+    expect(manifest.commands.quick?.modules).toContainEqual({
+      path: "loops/CHASSIS.md",
+      signal: "engine",
+    });
   });
 
   it("nombra los tres casos, el umbral, el tope y qué es independiente", async () => {
@@ -1661,6 +1678,64 @@ describe("doctrine guards — G8b scan/install root containment", () => {
   it("HARNESS.md capability matrix reflects crush's XDG skills root", async () => {
     const harness = await readRel("harness/HARNESS.md");
     expect(harness).toContain("`~/.config/crush`");
+  });
+});
+
+describe("Doctrine guards — the skill speaks only the live command names", () => {
+  // A retired name answers RENAMED and runs nothing, so a skill that still
+  // spells one sends the agent into a refusal. The table of retired names is
+  // the CLI's own (`src/cli/renamed.ts`), read here so a new row is guarded the
+  // day it lands, with no second list to keep in step.
+  async function retiredSpellings(): Promise<string[]> {
+    const { RENAMED_COMMANDS, RETIRED_COMMANDS, RETIRED_SUBCOMMANDS } = await import(
+      "../../src/cli/renamed.js"
+    );
+    return [...RENAMED_COMMANDS.keys(), ...RETIRED_COMMANDS.keys(), ...RETIRED_SUBCOMMANDS.keys()];
+  }
+
+  /** `aw <name>` followed by something that is not part of a longer name. */
+  function spells(text: string, name: string): boolean {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`\\baw ${escaped}(?![\\w-])`).test(text);
+  }
+
+  /** Every retired spelling one text carries: commands, the two-step flow words, the ghost module. */
+  function retiredIn(text: string, names: string[]): string[] {
+    const literal = ["PROMPT-CONTINUITY", "--read-digest", "read_digest", "propose-commit"];
+    return [
+      ...names.filter((name) => spells(text, name)).map((name) => `aw ${name}`),
+      ...literal.filter((word) => text.includes(word)),
+    ];
+  }
+
+  it("reads a non-empty table, so the guard below is not vacuous", async () => {
+    const names = await retiredSpellings();
+    expect(names).toContain("persist");
+    expect(names).toContain("hub-tidy");
+    expect(names).toContain("flow propose-commit");
+  });
+
+  it("no skill file invokes a retired command or subcommand, nor cites the module that never existed", async () => {
+    const names = await retiredSpellings();
+    const offenders: string[] = [];
+    const files = [
+      ...(await listMdFiles(SKILL_ROOT)),
+      join(SKILL_ROOT, "context", "MANIFEST.json"),
+    ];
+    for (const file of files) {
+      const rel = file.slice(SKILL_ROOT.length + 1);
+      const found = retiredIn(await readFile(file, "utf8"), names);
+      offenders.push(...found.map((what) => `${rel}: ${what}`));
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("the matcher tells a retired name from a live one that extends it", () => {
+    expect(spells("run `aw hub-tidy --apply`", "hub-tidy")).toBe(true);
+    expect(spells("run `aw hub tidy --apply`", "hub-tidy")).toBe(false);
+    expect(spells("`aw doc settle prepare`", "settle")).toBe(false);
+    expect(spells("`aw settle prepare`", "settle")).toBe(true);
+    expect(spells("`aw context plan`", "context-plan")).toBe(false);
   });
 });
 

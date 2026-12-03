@@ -39,7 +39,8 @@ describe("renderStructuredChoiceStamp — el mecanismo de ESTE host, no uno gen�
     const stamp = renderStructuredChoiceStamp(specOf("kimi"));
     expect(stamp).toContain("`AskUserQuestion`");
     expect(stamp).toContain("at most 4 questions per call and 4 options each");
-    expect(stamp).toContain("reserving one question slot for the `flow` control");
+    expect(stamp).toContain("one question slot for the optional `flow` control");
+    expect(stamp).not.toMatch(/always reserving|always among them/);
     // Label y oración funcional van a campos propios en kimi.
     expect(stamp).toContain("their own fields");
     // El forzado que pide la doctrina: mientras la herramienta alcanza, la

@@ -170,7 +170,7 @@ export interface SettlePlanExecInput {
    * Per carrier because two carriers can come from two different runs, and
    * filing the second one's successor under the first one's session would put a
    * decision where it did not happen. A closure answers the same for all of
-   * them — its own run, at its closure — and `aw settle`, which has no run,
+   * them — its own run, at its closure — and `aw doc settle`, which has no run,
    * answers with each carrier's own lineage.
    */
   execution: (carrier: DecisionNote) => { session: string; phase: string };

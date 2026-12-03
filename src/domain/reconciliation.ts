@@ -236,7 +236,7 @@ function named(obligation: PendingObligation, total: number): string {
 }
 
 function compensationExit(owed: string, context: ExitContext): ObligationExit {
-  const settle = `aw settle prepare ${context.plan}`;
+  const settle = `aw doc settle prepare ${context.plan}`;
   return {
     kind: "compensation",
     owed,
@@ -258,7 +258,7 @@ function compensationExit(owed: string, context: ExitContext): ObligationExit {
  * it altogether: the one actionable sentence in the whole situation.
  */
 function unreadableExit(owed: string, repair: string, context: ExitContext): ObligationExit {
-  const settle = `aw settle prepare ${context.plan}`;
+  const settle = `aw doc settle prepare ${context.plan}`;
   return {
     kind: "compensation",
     owed,
@@ -270,7 +270,7 @@ function unreadableExit(owed: string, repair: string, context: ExitContext): Obl
 }
 
 function handoffExit(owed: string, context: ExitContext): ObligationExit {
-  const settle = `aw settle prepare ${context.plan}`;
+  const settle = `aw doc settle prepare ${context.plan}`;
   return {
     kind: "handoff",
     owed,

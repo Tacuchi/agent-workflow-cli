@@ -178,7 +178,7 @@ async function manifestOriginals(
       ...original,
       state: entry.state,
       integrity: (await fs.exists(archive)) ? "unchecked" : "missing",
-      query: `aw hub-compact inspect ${manifest.proposal.id} --path ${JSON.stringify(original.path)}`,
+      query: `aw hub compact inspect ${manifest.proposal.id} --path ${JSON.stringify(original.path)}`,
     });
   }
   return originals;

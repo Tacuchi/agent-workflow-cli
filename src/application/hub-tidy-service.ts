@@ -19,7 +19,7 @@ import { publishArtifacts } from "./semantic-operation/publish.js";
 import { type UnsortedDoc, listUnsortedDocs } from "./unsorted-docs-service.js";
 
 /**
- * `aw hub-tidy`: puts the hub's loose documents in order, from what the CLI
+ * `aw hub tidy`: puts the hub's loose documents in order, from what the CLI
  * computes alone.
  *
  * Two suggestions and nothing else: a document without a number gets the next
@@ -50,7 +50,7 @@ export interface TidyLink {
 export interface TidyView {
   moves: TidyMove[];
   links_updated: TidyLink[];
-  /** Links in documents `hub-tidy` never edits: specs past draft, plans, notes. */
+  /** Links in documents `hub tidy` never edits: specs past draft, plans, notes. */
   links_stale: TidyLink[];
   /** Documents out of order the CLI has no suggestion for, with the reason. */
   untouched: Array<{ path: string; reason: string }>;
@@ -65,7 +65,7 @@ interface TidyPlan extends TidyView {
   edits: Array<{ path: string; content: string }>;
 }
 
-/** What `aw hub-tidy` would do, writing nothing; `only` limits it to those paths. */
+/** What `aw hub tidy` would do, writing nothing; `only` limits it to those paths. */
 export async function viewHubTidy(
   fs: FileSystemPort,
   paths: PathsService,
@@ -125,7 +125,7 @@ async function planTidy(
     return failure(
       "TIDY_ONLY_UNKNOWN",
       `'${unknown}' no es ni contiene un documento sin ordenar`,
-      "corré aw hub-tidy sin --only para ver las rutas que ofrece",
+      "corré aw hub tidy sin --only para ver las rutas que ofrece",
     );
   }
   const items =
@@ -297,7 +297,7 @@ async function expandMoves(
 /** Folders whose documents keep their own bytes: their links are only listed. */
 const FROZEN_FOLDERS: readonly string[] = ["docs/plans", SCRIPTS_FOLDER, ...EXEMPT_FOLDERS];
 
-/** Documents whose links `hub-tidy` updates; everything else only gets listed. */
+/** Documents whose links `hub tidy` updates; everything else only gets listed. */
 function isLive(path: string, text: string): boolean {
   if (path === "README.md" || path === "AGENTS.md") return true;
   if (!within(path, DOCS_FOLDER)) return false;

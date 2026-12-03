@@ -28,7 +28,7 @@ SPEC
 ## Started by
 `/w:spec-refine` — **resumable**. Detects prior state (the spec's `status`) and starts accordingly (see *Compact / resume — SPEC keys*).
 
-It is also started by the **live escalation from `quick-loop`** (entry gate or mid-loop — see [`../quick-loop/LOOP.md`](../quick-loop/LOOP.md) § *QUICK delta*): quick materializes the draft (`spec-new` procedure) and **loads this loop** over that spec — same semantics as if the user had run `/w:spec-refine`.
+It is also started by the **live escalation from `quick-loop`** (entry gate or mid-loop — see [`../quick-loop/LOOP.md`](../quick-loop/LOOP.md) § *Rules*): quick materializes the draft (`spec-new` procedure) and **loads this loop** over that spec — same semantics as if the user had run `/w:spec-refine`.
 
 ## Convergence target
 
@@ -54,7 +54,7 @@ Updates `docs/specs/NNN-spec-<slug>.md` **in place** (when the user picks `Aprob
 
 ## Run state — none
 
-`aw flow read --flow spec-refine --doc <spec>` returns the spec's `status` and the `read_digest`. Pass that digest as `--read-digest <read_digest>` on **both** save calls: the preview and the approved write. Use `aw flow save --flow spec-refine --doc <spec> --read-digest <read_digest>` with the refined bytes on stdin. The approved write also takes `--approval <approval_digest>` and stamps `status: ready-for-plan`. A changed spec is refused with `DOC_CHANGED_SINCE_READ`. Nothing else is stored.
+`aw flow read --flow spec-refine --doc <spec>` returns the spec's `status`. Once the person approves, `aw flow save --flow spec-refine --doc <spec>` writes the refined bytes from stdin in one call and stamps `status: ready-for-plan`; `--dry-run` previews them. Nothing else is stored.
 
 > **Origin on escalation:** when the run is born from quick-loop's live escalation, the spec's `## Origin` records "escalated from `/w:quick`" + the original prompt.
 
@@ -154,7 +154,7 @@ technical implementation choices still open go to `## Open questions`, never Sco
 ```
 spec-refine-loop(spec):
   input = glob(NNN-spec*.md) | argument (path)          # always the spec itself (in place)
-  read = aw flow read --flow spec-refine --doc <spec>      # status + read_digest; nothing stored
+  read = aw flow read --flow spec-refine --doc <spec>      # status; nothing stored
   work = read(input)
   adopt(spec-new facts + assumptions + open questions + conversation)  # never re-derive (§ Reads)
   baseline = resolve_current_behavior(work)      # inline research, ONLY what the change rests on
@@ -182,18 +182,17 @@ spec-refine-loop(spec):
       else:
         pending_human.push(gap)
     if pending_human not empty:
-      ans = structured_choice(content: pending_human (≤3), flow: [Compactar, Cerrar])
+      ans = structured_choice(content: pending_human (≤3), optional flow: [Compactar, Cerrar])
       switch(flow):
         Compactar → compact(harness) ; re-read the spec ; continue
         Cerrar    → goto finalize
       work = integrate(work, ans)            # → Decisions / Open questions
-      ideation offer accepted → run the round NOW, then its verdicts as a NEW ≤3+flow batch (§ Ideation gate)
+      ideation offer accepted → run the round NOW, then its verdicts as a NEW batch of ≤3 (§ Ideation gate)
       ideation offer declined → mark that gap exhausted    # anti re-fire; on-demand entry stays open
   # no BLOCKING gaps → the ready-for-plan gate (below); whatever fails comes back as a gap.
-  aw flow save --flow spec-refine --doc <spec> --read-digest <read_digest> (no --approval) with the exact bytes of the refined spec
+  show the refined spec (aw flow save --dry-run when a preview helps)
                        # split branch → the same bytes carry the extracted siblings as status: draft
-  the CLI stamps status: ready-for-plan and shows the preview
-  Aprobar y guardar  → aw flow save --flow spec-refine --doc <spec> --read-digest <read_digest> --approval <approval_digest> (same bytes; only if the spec is still the one read) ; goto finalize
+  Aprobar y guardar  → aw flow save --flow spec-refine --doc <spec> (one call; the CLI stamps status: ready-for-plan) ; goto finalize
   Refinar            → nothing is written and the refinement stays open
   flow Compactar/Cerrar → handle the same way
 finalize:

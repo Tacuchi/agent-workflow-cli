@@ -18,7 +18,7 @@ One pass, in this order: **adopt** what the conversation already settled (never 
 **identify** the candidate sources, **look** at their surface, **stop**.
 
 - **Sources allowed** (a permission, not an obligation to read them all):
-  - the hub's registered sources — `aw sources --no-git`, or the hub block.
+  - the hub's registered sources — `aw source list --no-git`, or the hub block.
   - each candidate source's main instructions file, plus the head of its `README`.
   - build manifests: `package.json`, `pom.xml`, `build.gradle`, `requirements.txt`, equivalents.
   - a top-level directory listing per candidate source.

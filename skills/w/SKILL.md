@@ -42,7 +42,7 @@ USER invokes
         │ reads / writes the document; commits through git
         ▼
   docs/ ZONE — permanent, user-facing documents (the only record, with git)
-    specs · plans (flows) · research (persist / no-flow) · scripts · manuals · diagrams · reports (flows) · tools (ambient)
+    specs · plans (flows) · research (persist / no-flow) · scripts · manuals · diagrams · reports (flows) · tools (ambient) · any other folder
 ```
 
 - **Layer 1** — high level. Single-pass or starts a loop. No iteration logic.
@@ -75,13 +75,13 @@ Typical chain: prompt → `spec-new` generates `docs/specs/NNN-spec-<slug>.md` �
 
 > **Three axes, and none stands in for another.** A **task completed** is work done (checkboxes); a **phase validated** is a demonstrated functional state (`> Estado: validada`); a **plan closed** is the validated solution — title-level `> Estado: done`, CLI-sealed `> Cierre:` with run evidence and `> Assurance:` with the verification verdict. All tasks or phases green do not imply final validation; `done` with open work is `inconsistent` in `aw status`. The runtime derives `plan_state` from both declaration and counters.
 
-QUICK can **escalate live to SPEC** when the objective exceeds a quick (entry size gate) or the task grows mid-loop: with consent via structured-choice, the work line moves to the SPEC flow (draft via the `spec-new` procedure + `spec-refine-loop` directly); escalation to PLAN stays **deferred** (seed + pointer). See `loops/quick-loop/LOOP.md` § *QUICK delta*.
+QUICK can **escalate live to SPEC** when the objective exceeds a quick (entry size gate) or the task grows mid-loop: with consent via structured-choice, the work line moves to the SPEC flow (draft via the `spec-new` procedure + `spec-refine-loop` directly); escalation to PLAN stays **deferred** (seed + pointer). See `loops/quick-loop/LOOP.md` § *Rules*.
 
 Both authoring entry points can **split** with consent: `spec-new` may split a multi-part prompt into **sibling specs** (its split gate — one structured-choice before writing anything, decided **after** its bounded reconnaissance of the sources), and the plan loops may split a plan into independently deliverable **sibling plans** (`plan-new-loop` § *Split gate (multi-plan)*; plan-refine adds the in-place semantics). Siblings cross-reference **by path**; a split stays inside the same work line — it is not an escalation. The cut follows the **independent functional outcome**: distinct repos or technologies are evidence, never the reason.
 
 ### Operating context — where everything lands
 
-`aw hub-init --source alias:path[:rama]` adds local sources; `--hub <dir>` selects the exact hub from a source checkout (no silent parent fallback). `aw hub-move <destino>` moves a hub; `--repair` reconciles an external move. Source paths are local and portable. A document's registered branch takes precedence over the source's work branch; never fall back to `development`.
+`aw hub init --source alias:path[:rama]` adds local sources; `--hub <dir>` selects the exact hub from a source checkout (no silent parent fallback). `aw hub move <destino>` moves a hub; `--repair` reconciles an external move. Source paths are local and portable. A document's registered branch takes precedence over the source's work branch; never fall back to `development`.
 
 Before any loop, the AI resolves the **hub root** on every prompt (closest `.<ns>/agent-workflow.json` ancestor, otherwise the invoked directory). The marker is evidence of materialization, not permission to use aw; pure reads stay byte-identical. That decides where work lands:
 
@@ -113,7 +113,7 @@ With no flow command, recommend the **cheapest route that still covers the risk*
 | Route | Pick it when | Cost profile |
 |---|---|---|
 | **Direct** (no flow) | One clear, mechanical change; nothing to resume; no record wanted. | Cheapest; nothing outlives the conversation. |
-| **QUICK** | A scoped fix or tweak below the entry size gate, where safe git and the validation order are worth it. | Git is its record, no `docs/`; escalates live to SPEC if it grows. |
+| **QUICK** | A scoped fix or tweak below the entry size gate, where safe git and the validation order are worth it. | Git is its record; in `docs/` only SQL drafts; escalates live to SPEC if it grows. |
 | **Host plan mode** | The *what* is settled, the *how* needs read-only exploration, and execution fits in this conversation. | Cheap exploration and approval; the plan dies with the conversation unless adopted. |
 | **Plan mode → adopt → `plan-exec`** | As above, but execution spans several batches, compactions or conversations, needs per-batch validation and commits, or will be resumed or delegated. | Research happens once, in the host; adoption (`plan-new` mode 4 or `/w:persist`) adds none. A plan that fails `aw plan lint` needs `/w:plan-refine` before it runs. |
 | **PLAN directo** (`plan-new` mode 3, standalone plan) | The *what* is settled, the design is worth a durable plan, and no host plan exists to adopt. | The plan loop researches the *how*; skip it when a host plan already settled it. |
@@ -133,7 +133,7 @@ With no flow command, recommend the **cheapest route that still covers the risk*
 - `/w:plan-new` — starts `plan-new-loop` to derive an executable plan from the ready spec.
 - `/w:plan-refine` — starts `plan-refine-loop` to turn the plan, in place, into an executable sequence of functional states (auxiliary, **not mandatory**); it is also the return path when execution hits a structural deviation.
 - `/w:plan-exec` — executes planned states in live-inferred isolated/continuous batches; continuous units compile as they go and validate and commit only at batch close.
-- `/w:quick` — starts `quick-loop` (shortcut, no `docs/`; escalates live to SPEC when the objective exceeds a quick).
+- `/w:quick` — starts `quick-loop` (shortcut; in `docs/` only SQL drafts; escalates live to SPEC when the objective exceeds a quick).
 - `/w:export-scripts` — consolidates the SQL drafts of `docs/scripts/pendientes/`; diagrams, manuals and reports go straight to `docs/`; `/w:persist` saves work already done.
 
 ### Transversal skills (no flow) — `/w:status` · `/w:doctor` · `/w:persist` · `/w:resume` · `/w:recall`
@@ -185,7 +185,7 @@ The doctrine names abstract **capabilities**, never a concrete harness tool. A s
 
 Key capabilities:
 
-- **structured-choice** — ask the human ≤3 content questions + 1 `flow` control; each option has a short label and a one-sentence functional explanation/example. Use the native binding in `HARNESS.md` when the current client exposes it; otherwise use labeled markdown with `Aceptar recomendaciones`, never positional codes.
+- **structured-choice** — ask the human ≤3 content questions, optionally with the `flow` control; each option has a short label and a one-sentence functional explanation/example. Use the native binding in `HARNESS.md` when the current client exposes it; otherwise use labeled markdown with `Aceptar recomendaciones`, never positional codes.
 - **compaction** — shrink the context without losing the thread; its context-pressure signal feeds the loops' self-regulation (chassis § *Compact / resume*). Claude Code: `/compact`. Fallback: the document + `aw resume`.
 - **command-invocation** · **procedure-loading** · **subagent-dispatch** (opt.) · **persistent-context** · **external-data** (MCP) · **dry-run/preview**.
 
@@ -206,10 +206,10 @@ One language per plane — never mix them:
 ### The 6 hard invariants
 
 1. **The document is the record** — no run file or counter: the spec, the plan and git hold all state and evidence.
-2. **Each flow touches only its `docs/` folders** — SPEC→`specs` · PLAN→`plans` + deliverables (`diagrams`, `manuals`, `reports`, `scripts`) · QUICK→none. (`docs/tools` holds reusable tooling under its own contract; `docs/research` belongs to `/w:persist` or direct no-flow authoring.)
+2. **Each flow touches only its `docs/` folders** — SPEC→`specs` · PLAN→`plans` + the deliverables its work produces · QUICK→only SQL drafts in `scripts/pendientes/`. (`docs/tools` holds reusable tooling under its own contract; `docs/research` belongs to `/w:persist` or direct no-flow authoring.)
 3. **The spec and the plan are documents** (`docs/`) with a single state field each.
 4. **DB scripts-only** — the AI never executes DML/DDL; migrations are files in `docs/scripts/` and the user applies them. Only read-only reads via MCP.
-5. **Git within the flow** — verify each source's declared branch and unit; commit only the approved paths per source and integrate without discarding conflicted units.
+5. **Git within the flow** — verify each source's declared branch and unit; commit only the approved paths per source; merging a unit is ordinary git, and a conflicted one is never discarded.
 6. **Loop chassis** — the 5 loops run the same **common engine**; each loop is an heir adding only its deltas, nothing of the engine is re-declared. Detail: `loops/CHASSIS.md`.
 
 > **Scope of #2:** it governs the flows. *Direct no-flow authoring* (see § *Operating context*) is **another plane**: `docs/` is the only managed surface → the AI writes there by convention + numbering.

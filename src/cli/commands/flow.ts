@@ -54,7 +54,6 @@ export const flowCommand: CliCommand<FlowResult> = {
     notes: [
       "Nothing is kept between calls: each one derives its position from the document's state field, its boxes and git. The person approves in the conversation; no digest travels between calls.",
       "What the command notices and goes on with comes back in warnings (JSON) or under Avisos: (human); the exit code stays 0. --approval and --read-digest, required by the former two-step form, are ignored with a FLAG_IGNORED warning.",
-      "aw flow propose-commit was retired: it answers RENAMED and names aw flow commit.",
     ],
     actions: {
       read: {

@@ -71,7 +71,7 @@ async function inspectOriginal(
       sha256: expected.sha256,
       content_base64: content,
       content_limit_bytes: READ_LIMIT,
-      query: `aw hub-compact restore ${id} --path ${JSON.stringify(path)}`,
+      query: `aw hub compact restore ${id} --path ${JSON.stringify(path)}`,
     };
   } catch (error) {
     return {

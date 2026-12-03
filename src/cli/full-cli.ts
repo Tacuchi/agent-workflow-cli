@@ -35,10 +35,11 @@ import {
   NamespaceResolver,
 } from "../runtime/namespace-resolver.js";
 import { readPackageVersion } from "../runtime/version.js";
+import { groupsOf, resolveCommandPath, topLevelNames } from "./command-tree.js";
 import { ALL_COMMANDS } from "./commands/index.js";
 import { gateFlags } from "./commands/unknown-flags.js";
 import { planDispatch, resolveGlobalAlias } from "./dispatch-plan.js";
-import { commandHelpText, globalHelpText } from "./help-groups.js";
+import { commandHelpText, globalHelpText, groupHelpText, subcommandLines } from "./help-groups.js";
 import { OUTSIDE_HUB_TEXT, insideHub } from "./interactive-menu.js";
 import { nextStepOfError, nextStepOfRoots } from "./next-step-emit.js";
 import { ASCII_ENV, type OutputMode, resolveOutputMode } from "./output-mode.js";
@@ -87,7 +88,7 @@ async function run(argv: string[]): Promise<ExitCode> {
     );
   else if (retired.marker || retired.heading)
     writeStderr(
-      "El hub usa el nombre retirado Workline; aw hub-migrate muestra la migración y --apply la aplica.",
+      "El hub usa el nombre retirado Workline; aw hub migrate muestra la migración y --apply la aplica.",
     );
   const warning = initialized.ctx.directory
     ? await registerResolvedHub(fs, env.homeDir(), initialized.ctx.directory)
@@ -111,6 +112,7 @@ function prepareInvocation(argv: string[]): PreparedInvocation | ExitCode {
     emitError(retired);
     return 1;
   }
+  const routed = routedInvocation(parsed);
   const hasHelp = parsed.flags.has("--help") || parsed.flags.has("-h");
   // Global ONLY when nothing else was asked. With a command present `--version`
   // belongs to that command — `release-pass` names one on every verb — and
@@ -120,12 +122,30 @@ function prepareInvocation(argv: string[]): PreparedInvocation | ExitCode {
     return 0;
   }
   const isTTY = process.stdout.isTTY === true;
-  const output = resolveOutputMode(parsed, isTTY, process.env[ASCII_ENV]);
+  const output = resolveOutputMode(routed, isTTY, process.env[ASCII_ENV]);
   if (output.ok) {
     useAsciiStderr(output.mode.ascii);
-    return { parsed, isTTY, hasHelp, output: output.mode };
+    return { parsed: routed, isTTY, hasHelp, output: output.mode };
   }
   return outputModeFailure(output.message);
+}
+
+const COMMAND_NAMES: ReadonlySet<string> = new Set(ALL_COMMANDS.map((command) => command.name));
+const COMMAND_GROUPS: ReadonlySet<string> = groupsOf(COMMAND_NAMES);
+
+/**
+ * The invocation as the registry names it: `aw hub tidy --apply` runs the
+ * command `hub tidy` with the positionals that follow its name.
+ */
+function routedInvocation(parsed: ParsedArgs): ParsedArgs {
+  if (parsed.command === undefined) return parsed;
+  const { name, depth } = resolveCommandPath(parsed.command, parsed.rest, COMMAND_NAMES);
+  return depth === 0 ? parsed : { ...parsed, command: name, rest: parsed.rest.slice(depth) };
+}
+
+/** A name that only gathers subcommands, such as `hub` or `source set`. */
+function isGroupOnly(name: string | undefined): boolean {
+  return name !== undefined && COMMAND_GROUPS.has(name) && !COMMAND_NAMES.has(name);
 }
 
 function outputModeFailure(message: string): ExitCode {
@@ -218,7 +238,7 @@ async function resolveAgentWorkflowDirectory(
  * machine-scoped commands).
  */
 function exemptFromHubMigration(parsed: ParsedArgs): boolean {
-  return parsed.command === "hub-migrate" || runsWithoutHub(parsed);
+  return parsed.command === "hub migrate" || runsWithoutHub(parsed);
 }
 
 async function resolveCliDirectory(
@@ -228,7 +248,7 @@ async function resolveCliDirectory(
   env: NodeEnv,
 ): Promise<AgentWorkflowDirectory | null> {
   const directory = await resolver.resolveDirectory(parsed.values.get("namespace"));
-  if (parsed.command === "hub-init") return directory;
+  if (parsed.command === "hub init") return directory;
   try {
     return await resolveHubDirectory(
       fs,
@@ -260,7 +280,7 @@ function isHookCommand(parsed: ParsedArgs): boolean {
 // hub, so any cwd works — $HOME included.
 const MACHINE_SCOPED_COMMANDS: ReadonlySet<string> = new Set([
   "self",
-  "context-budget",
+  "context budget",
   "doctor",
   "hubs",
 ]);
@@ -269,6 +289,7 @@ function runsWithoutHub(parsed: ParsedArgs): boolean {
   return (
     parsed.command === undefined ||
     MACHINE_SCOPED_COMMANDS.has(parsed.command) ||
+    isGroupOnly(parsed.command) ||
     parsed.flags.has("--help") ||
     parsed.flags.has("-h")
   );
@@ -296,9 +317,10 @@ async function dispatchParsedCommand(input: ParsedCommandDispatch): Promise<Exit
     return 0;
   }
 
+  if (isGroupOnly(plan.name)) return groupAnswer(plan.name, parsed.rest[0], plan.help, output);
   const command = registry.resolve(plan.name);
   if (command === undefined) {
-    emitError(formatUnknownCommand(plan.name, registry.list()));
+    emitError(formatUnknownCommand(plan.name, topLevelNames([...COMMAND_NAMES])));
     return 1;
   }
 
@@ -309,6 +331,37 @@ async function dispatchParsedCommand(input: ParsedCommandDispatch): Promise<Exit
   }
 
   return await executeCommand(parsed, ctx, command, output, hubFs);
+}
+
+/** A group runs nothing: its help lists the subcommands, and so does its usage error. */
+function groupAnswer(
+  group: string,
+  typed: string | undefined,
+  help: boolean,
+  output: OutputMode,
+): ExitCode {
+  if (help) {
+    writeStdout(forPerson(`${groupHelpText(group, ALL_COMMANDS)}\n`, output));
+    return 0;
+  }
+  const subcommands = [...COMMAND_NAMES]
+    .filter((name) => name.startsWith(`${group} `))
+    .map((name) => name.slice(group.length + 1).split(" ")[0] as string);
+  const available = [...new Set(subcommands)];
+  emitError(
+    typed === undefined
+      ? {
+          code: "ARGS_INVALID",
+          message: `aw ${group} necesita un subcomando: ${available.join(", ")}`,
+          details: { command: group, subcommands: available },
+        }
+      : {
+          code: "UNKNOWN_COMMAND",
+          message: `aw ${group} no tiene el subcomando ${typed}; acepta ${available.join(", ")}`,
+          details: { command: `${group} ${typed}`, subcommands: available },
+        },
+  );
+  return 1;
 }
 
 async function runInteractiveMenu(ctx: CliContext, output: OutputMode): Promise<ExitCode> {
@@ -365,7 +418,7 @@ async function executeCommand(
 
 /** The cleanup itself reports what it deletes. */
 function cleansLeftovers(parsed: ParsedArgs): boolean {
-  return parsed.command === "hub-migrate" && parsed.flags.has("--documents");
+  return parsed.command === "hub migrate" && parsed.flags.has("--documents");
 }
 
 /** What the session model left in the hub, named once with the command that deletes it. */
@@ -417,7 +470,7 @@ async function machineScopedWithoutHub(command: string, ctx: CliContext): Promis
 }
 
 function commandOwnsMaterializationReceipt(command: string): boolean {
-  return command === "hub-init" || command === "session-create";
+  return command === "hub init";
 }
 
 /**
@@ -425,7 +478,7 @@ function commandOwnsMaterializationReceipt(command: string): boolean {
  *
  * The receipt already travelled in `result.data`, and in a terminal nobody reads
  * that: the human projection is each command's own `renderHuman`, and the only
- * one that printed the adoption was `hub-init` — the command nobody needs
+ * one that printed the adoption was `hub init` — the command nobody needs
  * to be told by. So adopting a directory was silent exactly where it matters,
  * and a command launched one folder down from a real hub could found a
  * second one inside it without a word. It is emitted once, by the dispatcher, so
@@ -499,7 +552,7 @@ function effectiveCommandName(parsed: ParsedArgs): string | undefined {
 function isStrictReadCommand(parsed: ParsedArgs): boolean {
   const command = effectiveCommandName(parsed);
   if (
-    command === "hub-compact" &&
+    command === "hub compact" &&
     parsed.rest[0] !== "apply" &&
     !(parsed.rest[0] === "restore" && parsed.values.has("approval"))
   )
@@ -622,7 +675,9 @@ function printCommandHelp(
   mode: Pick<OutputMode, "ascii">,
   action?: string,
 ): void {
-  writeStdout(forPerson(`${commandHelpText(command, action)}\n`, mode));
+  const subcommands = action === undefined ? subcommandLines(command.name, ALL_COMMANDS) : [];
+  const text = commandHelpText(command, action);
+  writeStdout(forPerson(`${text}${subcommands.map((line) => `${line}\n`).join("")}\n`, mode));
 }
 
 // Do not force-exit after writing JSON: a large response may still

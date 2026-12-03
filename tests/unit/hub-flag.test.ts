@@ -47,7 +47,7 @@ it("--hub nombra la raíz exacta desde otro cwd y rechaza una subcarpeta", () =>
   const legacyRun = run(legacy);
   expect(legacyRun.status, legacyRun.stdout + legacyRun.stderr).toBe(0);
   expect(legacyRun.stdout).toContain("HUB_SESSION_LEFTOVERS");
-  expect(legacyRun.stdout).toContain("aw hub-migrate --documents");
+  expect(legacyRun.stdout).toContain("aw hub migrate --documents");
   const fresh = join(root, "nuevo");
   mkdirSync(fresh);
   expect(run(fresh).status).toBe(0);

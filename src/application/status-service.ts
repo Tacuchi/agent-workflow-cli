@@ -62,7 +62,7 @@ export interface StatusOutput {
   orphan_units: OrphanUnit[];
   unreadable_sources?: UnreadableSource[];
   isolation_error?: string;
-  /** Invalid `[docs]` config: no documentary path was guessed. */
+  /** A `[docs]` table that is no longer read. */
   docs_table_ignored?: string[];
   /** Documents out of order, only when there is at least one. */
   unsorted_docs?: UnsortedDocs;

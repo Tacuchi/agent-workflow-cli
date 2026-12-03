@@ -3,7 +3,7 @@ import type { CliCommand } from "../registry.js";
 import { fail } from "../render.js";
 
 export const setEditModeCommand: CliCommand = {
-  name: "set-edit-mode",
+  name: "source set edit-mode",
   flags: { known: [] },
   help: {
     purpose: "Declare whether the hub edits sources in place or in isolation units.",
@@ -14,7 +14,7 @@ export const setEditModeCommand: CliCommand = {
   async execute(args, ctx) {
     const mode = args.rest[0];
     if (args.rest.length !== 1 || (mode !== "in-place" && mode !== "unit"))
-      return fail("INVALID_INPUT", "Usage: aw set-edit-mode in-place|unit");
+      return fail("INVALID_INPUT", "Usage: aw source set edit-mode in-place|unit");
     const result = await runHubBlockUpsertWrite(ctx.fs, ctx.env, ctx.paths, {
       op: "init",
       editMode: mode,

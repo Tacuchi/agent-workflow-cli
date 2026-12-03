@@ -22,7 +22,7 @@ Every invoked directory is a usable implicit hub. The closest ancestor with `.<n
 | [`plan-new`](plan-new.md) | Derives the executable plan (`docs/plans/PPP-plan-<slug>.md`) from the spec | starts `plan-new-loop` |
 | [`plan-refine`](plan-refine.md) | Refines the plan **in place** before executing (aux, optional) | starts `plan-refine-loop` |
 | [`plan-exec`](plan-exec.md) | Executes the plan (code/DB/git) and maintains it as a living doc | starts `plan-exec-loop` |
-| [`quick`](quick.md) | Lightweight shortcut for scoped work; never touches `docs/` | starts `quick-loop` |
+| [`quick`](quick.md) | Lightweight shortcut for scoped work; in `docs/` only SQL drafts | starts `quick-loop` |
 | [`doctor`](doctor.md) | Read-only diagnosis across every host + repair of what aw owns | single-pass (transversal) |
 | [`status`](status.md) | Read-only hub dashboard | single-pass (transversal) |
 | [`persist`](persist.md) | Saves in-conversation work into `docs/` (classify → `research` · spec draft · plan adoption) | single-pass (transversal) |
@@ -45,4 +45,4 @@ Every `<command>.md` in this folder uses this frontmatter + body structure — t
 | `allowed-tools:` | YAML list (typically `Bash`/`Read`/`Write`/`Edit`). Loops/exports are **read-and-followed**, not invoked with `Skill:` — so `Skill` is **not** in `allowed-tools`. |
 | Body | 1-3 orienting lines, then the invocation: **read-and-follow** the sibling loop/export doc (`LOOP.md` / `EXPORT.md`), or call the `aw` CLI; then `## Plan mode`, `## Resources` |
 
-Every `aw context-plan` call pins `--root "${CLAUDE_PLUGIN_ROOT}/skills/w"`. Claude expands that official plugin placeholder in command content; `aw self install-skill` replaces it with the absolute installed bundle path in native and synthesized wrappers. A receipt therefore describes the same tree the host command reads, even when the globally installed CLI is a different version.
+Every `aw context plan` call pins `--root "${CLAUDE_PLUGIN_ROOT}/skills/w"`. Claude expands that official plugin placeholder in command content; `aw self install-skill` replaces it with the absolute installed bundle path in native and synthesized wrappers. A receipt therefore describes the same tree the host command reads, even when the globally installed CLI is a different version.

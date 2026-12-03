@@ -19,7 +19,7 @@ afterEach(async () => {
   root = null;
 });
 
-it("aw sources informa el otro hub y avisa cuando el checkout usa la rama ajena", async () => {
+it("aw source list informa el otro hub y avisa cuando el checkout usa la rama ajena", async () => {
   root = await mkdtemp(join(tmpdir(), "aw-shared-sources-"));
   const home = join(root, "home");
   const repo = join(root, "source");

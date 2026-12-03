@@ -36,4 +36,4 @@ Without structured-choice, use labeled Markdown options including `flow`.
 
 ## More context
 
-`aw context-plan --command recall --root "${CLAUDE_PLUGIN_ROOT}/skills/w"` returns the extra documents a case needs; read exactly what it lists.
+`aw context plan --command recall --root "${CLAUDE_PLUGIN_ROOT}/skills/w"` returns the extra documents a case needs; read exactly what it lists.

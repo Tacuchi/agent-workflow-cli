@@ -17,13 +17,13 @@ type HubTidyData =
 
 /** The retired stages and what replaced each one. */
 const RETIRED_STAGES: ReadonlyMap<string, string> = new Map([
-  ["prepare", "aw hub-tidy"],
-  ["validate", "aw hub-tidy"],
-  ["apply", "aw hub-tidy --apply"],
+  ["prepare", "aw hub tidy"],
+  ["validate", "aw hub tidy"],
+  ["apply", "aw hub tidy --apply"],
 ]);
 
 export const hubTidyCommand: CliCommand<HubTidyData> = {
-  name: "hub-tidy",
+  name: "hub tidy",
   flags: {
     // `approval` stays known so `apply --approval` reaches its RENAMED answer.
     known: ["apply", "only", "approval"],
@@ -60,14 +60,14 @@ export const hubTidyCommand: CliCommand<HubTidyData> = {
     if (stage !== undefined) {
       const replacement = RETIRED_STAGES.get(stage);
       if (replacement === undefined) {
-        return fail("ARGS_INVALID", "uso: aw hub-tidy [--apply] [--only <ruta>]");
+        return fail("ARGS_INVALID", "uso: aw hub tidy [--apply] [--only <ruta>]");
       }
       return {
         ok: false,
         error: {
           code: "RENAMED",
-          message: `aw hub-tidy ${stage} se retiró; usá ${replacement}`,
-          details: { command: `hub-tidy ${stage}`, replacement },
+          message: `aw hub tidy ${stage} se retiró; usá ${replacement}`,
+          details: { command: `hub tidy ${stage}`, replacement },
         },
         exitCode: 1,
       };
@@ -100,23 +100,23 @@ export const hubTidyCommand: CliCommand<HubTidyData> = {
     if (data === undefined) return "";
     if (data.applied) {
       const lines = [
-        `hub-tidy · ${data.moved.length} archivo(s) movido(s), ${data.edited.length} editado(s)`,
+        `hub tidy · ${data.moved.length} archivo(s) movido(s), ${data.edited.length} editado(s)`,
       ];
       if (data.next_commit !== null) lines.push(`  Para commitear: ${data.next_commit}`);
       return `${lines.join("\n")}\n`;
     }
     if (data.moves.length === 0 && data.untouched.length === 0) {
-      return "hub-tidy · nada que ordenar\n";
+      return "hub tidy · nada que ordenar\n";
     }
     return `${[
-      `hub-tidy · ${data.moves.length} sugerencia(s) — nada se escribió`,
+      `hub tidy · ${data.moves.length} sugerencia(s) — nada se escribió`,
       ...data.moves.map((move) => `  Mueve      ${move.from} → ${move.to}`),
       ...data.links_updated.map((link) => `  Enlace     ${link.file}: ${link.from} → ${link.to}`),
       ...data.links_stale.map(
         (link) => `  Sin tocar  ${link.file}: ${link.from} (seguirá apuntando a la ruta vieja)`,
       ),
       ...data.untouched.map((item) => `  Queda      ${item.path} (${item.reason})`),
-      ...(data.moves.length > 0 ? ["  Para aplicar: aw hub-tidy --apply"] : []),
+      ...(data.moves.length > 0 ? ["  Para aplicar: aw hub tidy --apply"] : []),
     ].join("\n")}\n`;
   },
 };

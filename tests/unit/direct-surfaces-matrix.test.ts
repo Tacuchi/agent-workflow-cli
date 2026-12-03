@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { topLevelNames } from "../../src/cli/command-tree.js";
 import { ALL_COMMANDS } from "../../src/cli/commands/index.js";
 import { commandHelpText, groupCommands } from "../../src/cli/help-groups.js";
 import { resolveOutputMode } from "../../src/cli/output-mode.js";
@@ -18,11 +19,12 @@ import { CommandRegistry } from "../../src/cli/registry.js";
 const SKILL_ROOT = resolve(__dirname, "..", "..", "skills", "w");
 
 /** The direct commands still available, with their classification. */
+/** `doc` is the skill command file that wraps it, named apart from the CLI command. */
 const SURFACES = [
-  { name: "status", kind: "cli-complete", writes: null },
-  { name: "resume", kind: "cli-complete", writes: null },
-  { name: "hub-init", kind: "cli-complete", writes: ".workflow" },
-  { name: "export-scripts", kind: "hybrid", writes: "docs/scripts" },
+  { name: "status", doc: "status", kind: "cli-complete", writes: null },
+  { name: "resume", doc: "resume", kind: "cli-complete", writes: null },
+  { name: "hub init", doc: "hub-init", kind: "cli-complete", writes: ".workflow" },
+  { name: "export-scripts", doc: "export-scripts", kind: "hybrid", writes: "docs/scripts" },
 ] as const;
 
 function purposes(): ReadonlyMap<string, string> {
@@ -45,15 +47,17 @@ describe("C1 · every declared surface is a real, registered command", () => {
   it("no command falls into the help catch-all", () => {
     // Hook targets are listed apart, by their attribute: they have no family.
     const agentFacing = ALL_COMMANDS.filter((command) => command.hook !== true);
-    const groups = groupCommands(agentFacing.map((command) => command.name));
+    const groups = groupCommands(topLevelNames(agentFacing.map((command) => command.name)));
     expect(groups.find((g) => g.name === "Other")).toBeUndefined();
   });
 
-  it("set-pipeline se publica en la familia de fuentes", () => {
+  it("source set pipeline se publica en la familia de fuentes", () => {
     expect(
-      groupCommands(registry().list()).find((g) => g.name === "Sources / Branches")?.commands,
-    ).toContain("set-pipeline");
-    expect(purposes().get("set-pipeline")).toMatch(/build or test/);
+      groupCommands(topLevelNames(registry().list())).find(
+        (g) => g.name === "Hub / Sources / Documents",
+      )?.commands,
+    ).toContain("source");
+    expect(purposes().get("source set pipeline")).toMatch(/build or test/);
   });
 
   it("every surface carries a help whose usage names it", () => {
@@ -112,35 +116,35 @@ describe("C12/C13 · the output matrix is one rule for every command", () => {
   // line per adopter, whether they arrived later or adopted it later. What the
   // guard refuses is a command acquiring a renderer without anyone declaring it.
   const LATER_ADOPTERS: readonly string[] = [
-    "context-budget", // plan 010 — the context budget report
-    "context-plan", // plan 010 — the read-set an invocation must load
+    "context budget", // plan 010 — the context budget report
+    "context plan", // plan 010 — the read-set an invocation must load
     "skills", // plan 014 — capability readiness, widened only under --detail
     "flow", // plan 015 — the boundary directive, derived from the same directive
     "session-artifacts", // plan 022 — el recorrido de la sesión, bajo --format human
     // plan 024 — la vista previa de un retiro y su resultado. La proyección humana
     // es obligatoria acá, no opcional: lo que una persona aprueba es exactamente
     // este texto, y el JSON del host de agente sale del mismo objeto sellado.
-    "discard",
+    "doc discard",
     "reset",
     // WS-9 — el drift de visibilidad host por host, proyectado del mismo
     // resultado que viaja en el JSON. Era el único comando sin proyección
     // humana: `--format human` imprimía el JSON crudo.
-    "visibility",
+    "doctor visibility",
     // plan 026 F5 — la vista previa de la migración de un hub legacy. La
     // proyección humana es obligatoria acá por la misma razón que en `discard`:
     // lo que una persona lee antes de tipear `--apply` es exactamente este
     // texto, y sale del mismo plan que viaja en el JSON.
-    "hub-migrate",
+    "hub migrate",
     // La mudanza informa cada referencia reparada y cualquier archivo manual preservado.
-    "hub-move",
+    "hub move",
     // La vista previa de un ordenamiento: lo que la persona aprueba es este texto.
-    "hub-tidy",
+    "hub tidy",
     // La vista previa de un re-sello, y la razón es la misma que en `discard`
     // llevada un paso más lejos: re-sellar es una AFIRMACIÓN humana («revisé el
     // plan contra la spec vigente y sigue valiendo»), así que lo que una persona
     // lee —sello vigente, sello nuevo, la línea exacta— es lo que aprueba con el
     // digest, y el JSON del host sale del mismo objeto sellado.
-    "reseal",
+    "doc reseal",
     // plan 040 — el informe agregado del doctor. La proyección humana es
     // obligatoria acá porque el veredicto viaja en el CÓDIGO DE SALIDA y no en
     // `ok`: si el informe fuera `ok:false` al bloquear, el runtime no llamaría a
@@ -152,13 +156,13 @@ describe("C12/C13 · the output matrix is one rule for every command", () => {
     // corregir —qué se reemplazó, con qué, bajo qué declaración y con qué
     // comando se deshace— es exactamente lo que el registro append-only guarda,
     // y el JSON del host sale del mismo objeto.
-    "amend",
+    "doc amend",
     // El saldo de una obligación, y la razón es la de `reseal` una vez más:
     // aplicar AFIRMA que el trabajo compensatorio se hizo, o que era de otra
     // gente. Lo que una persona lee —cada obligación con su clase, si esa clase
     // la declaró alguien, qué suelta el sucesor y qué conserva— es exactamente
     // lo que aprueba con el digest, y el JSON del host sale del mismo objeto.
-    "settle",
+    "doc settle",
     // plan 055 — el lint de un plan: la proyección humana lista cada violación
     // con su línea, su regla y el gate que la juzga, del mismo informe que viaja
     // en el JSON; el veredicto viaja en el código de salida, como en `doctor`.
@@ -169,7 +173,7 @@ describe("C12/C13 · the output matrix is one rule for every command", () => {
     // plan 088: el registro de hubs. La lista, el escaneo, la poda y el estado
     // dan una línea por hub en humano, del mismo objeto que viaja en el JSON.
     "hubs",
-    "hub-compact",
+    "hub compact",
   ];
 
   it("no undeclared command acquired a human projection", () => {
@@ -182,12 +186,15 @@ describe("C12/C13 · the output matrix is one rule for every command", () => {
 // ── C1/C9 · the skills delegate instead of re-deriving ───────────────────────
 
 describe("C1/C9 · every wrapper invokes the CLI and re-decides nothing", () => {
-  it.each(SURFACES.map((s) => s.name))("`%s.md` invokes its own CLI command", async (name) => {
-    const doc = await readFile(join(SKILL_ROOT, "commands", `${name}.md`), "utf8");
-    expect(doc).toContain(`aw ${name} `);
-  });
+  it.each(SURFACES.map((s) => [s.doc, s.name]))(
+    "`%s.md` invokes its own CLI command",
+    async (file, name) => {
+      const doc = await readFile(join(SKILL_ROOT, "commands", `${file}.md`), "utf8");
+      expect(doc).toContain(`aw ${name} `);
+    },
+  );
 
-  it.each(SURFACES.filter((s) => s.kind === "hybrid").map((s) => s.name))(
+  it.each(SURFACES.filter((s) => s.kind === "hybrid").map((s) => s.doc))(
     "`%s.md` states the CLI owns the write",
     async (name) => {
       const doc = await readFile(join(SKILL_ROOT, "commands", `${name}.md`), "utf8");
@@ -201,7 +208,7 @@ describe("C1/C9 · every wrapper invokes the CLI and re-decides nothing", () => 
   // heading which no longer exists.
   it("no direct wrapper keeps a write tool in allowed-tools", async () => {
     for (const surface of SURFACES) {
-      const doc = await readFile(join(SKILL_ROOT, "commands", `${surface.name}.md`), "utf8");
+      const doc = await readFile(join(SKILL_ROOT, "commands", `${surface.doc}.md`), "utf8");
       const frontmatter = doc.slice(0, doc.indexOf("\n---", 4));
       expect(frontmatter, surface.name).not.toContain('"Write"');
       expect(frontmatter, surface.name).not.toContain('"Edit"');
@@ -219,7 +226,7 @@ describe("C15/C16/C18 · each surface declares one destination and no session", 
 
   it("no direct surface documents creating a session", async () => {
     for (const surface of SURFACES) {
-      const doc = await readFile(join(SKILL_ROOT, "commands", `${surface.name}.md`), "utf8");
+      const doc = await readFile(join(SKILL_ROOT, "commands", `${surface.doc}.md`), "utf8");
       expect(doc, surface.name).not.toMatch(/aw session-create/);
     }
   });
@@ -231,7 +238,7 @@ describe("activation cost — recorded, not budgeted", () => {
   it("records the wrapper bytes of every surface", async () => {
     const sizes: Record<string, number> = {};
     for (const surface of SURFACES) {
-      const doc = await readFile(join(SKILL_ROOT, "commands", `${surface.name}.md`), "utf8");
+      const doc = await readFile(join(SKILL_ROOT, "commands", `${surface.doc}.md`), "utf8");
       sizes[surface.name] = Buffer.byteLength(doc, "utf8");
     }
     // Deliberately no threshold: spec 009 owns the budgets. What this pins is

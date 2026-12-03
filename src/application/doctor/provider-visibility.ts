@@ -137,7 +137,7 @@ function driftFindings(report: VisibilityHostReport): DoctorFinding[] {
         impact:
           "la comparación de rutas es incompleta; ninguna ruta registrada se considera sobrante",
         evidence: [report.detail ?? "ruta de fuente ausente"],
-        remediation: { kind: "manual", action: null, guidance: ["aw add-source <alias>:<ruta>"] },
+        remediation: { kind: "manual", action: null, guidance: ["aw source add <alias>:<ruta>"] },
       },
     ];
   }
@@ -149,7 +149,7 @@ function driftFindings(report: VisibilityHostReport): DoctorFinding[] {
       summary: `${host} no tiene registradas ${report.missing.length} ruta(s) declarada(s)`,
       impact: "el host no ve esas fuentes: sus lecturas y ediciones ahí fallan",
       evidence: report.missing.map((path) => `falta: ${path}`),
-      remediation: { kind: "manual", action: null, guidance: ["aw attach-multiroot"] },
+      remediation: { kind: "manual", action: null, guidance: ["aw multiroot attach"] },
       proposal: {
         op: "multiroot.attach",
         args: { scope: report.scope, host: report.host, paths: JSON.stringify(report.missing) },
@@ -164,7 +164,7 @@ function driftFindings(report: VisibilityHostReport): DoctorFinding[] {
       summary: `${host} tiene registradas ${report.extra.length} ruta(s) que nadie declaró`,
       impact: "el host ve directorios fuera del hub declarado",
       evidence: report.extra.map((path) => `sobra: ${path}`),
-      remediation: { kind: "manual", action: null, guidance: ["aw detach-multiroot"] },
+      remediation: { kind: "manual", action: null, guidance: ["aw multiroot detach"] },
       proposal: {
         op: "multiroot.detach",
         args: { scope: report.scope, host: report.host, paths: JSON.stringify(report.extra) },
@@ -179,7 +179,7 @@ function driftFindings(report: VisibilityHostReport): DoctorFinding[] {
       summary: `${host} no tiene el archivo de configuración que declara sus rutas`,
       impact: "el host no ve ninguna fuente declarada del hub",
       evidence: [`archivo esperado: ${report.target}`],
-      remediation: { kind: "manual", action: null, guidance: ["aw attach-multiroot"] },
+      remediation: { kind: "manual", action: null, guidance: ["aw multiroot attach"] },
       proposal: {
         op: "multiroot.attach",
         args: {

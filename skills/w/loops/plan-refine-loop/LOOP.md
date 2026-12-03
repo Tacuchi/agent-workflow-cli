@@ -58,7 +58,7 @@ Read **[`../CHASSIS.md`](../CHASSIS.md)** — the loop's **full engine** — **a
 
 ## Run state — none
 
-`aw flow read --flow plan-refine --doc <plan>` returns the plan's state and the `read_digest`. Pass that digest as `--read-digest <read_digest>` on **both** save calls: the preview and the approved write. Use `aw flow save --flow plan-refine --doc <plan> --read-digest <read_digest>` with the refined bytes on stdin. The approved write also takes `--approval <approval_digest>`. A changed plan is refused with `DOC_CHANGED_SINCE_READ`. Nothing else is stored.
+`aw flow read --flow plan-refine --doc <plan>` returns the plan's state. Once the person approves, `aw flow save --flow plan-refine --doc <plan>` writes the refined bytes from stdin in one call; `--dry-run` previews them. Nothing else is stored.
 
 ## Delta 1 — Deliverable: the PLAN, edited in place
 
@@ -87,7 +87,7 @@ Reuses plan-new-loop's gap taxonomy **in full** ([`plan-new-loop`](../plan-new-l
 
 | Gap | Signal | Resolved by |
 |---|---|---|
-| Plan↔spec drift | the spec changed **functionally** (requirement, scope, criteria, scenarios, behavioral changes) and the plan fell out of line — an editorial edit of the spec is not drift: a `> Baseline:` that still reads one as divergent is closed by **re-sealing** (`aw reseal`, or the re-publication of the plan this loop's own save performs), never by a redesign, and the run does not converge leaving it divergent | **research** (re-reads the spec) / **human** |
+| Plan↔spec drift | the spec changed **functionally** (requirement, scope, criteria, scenarios, behavioral changes) and the plan fell out of line — an editorial edit of the spec is not drift: a `> Baseline:` that still reads one as divergent is closed by **re-sealing** (`aw doc reseal`, or the re-publication of the plan this loop's own save performs), never by a redesign, and the run does not converge leaving it divergent | **research** (re-reads the spec) / **human** |
 
 > **A spec-less plan is a first-class mode (standalone / hand-written / adopted).** When the plan has **no source spec** (`> Standalone:`, or `## Origin` = adopted / hand-written), the spec-anchored checks do not apply: "spec criteria uncovered" and "plan↔spec drift" are out, and criterion→task traceability anchors to the plan's **own** Final behavior block (in `## Solution`) / `## Validations` instead. The rest of the taxonomy (phase shape, simulation, evidence, deps, Impacted↔Solution) applies unchanged. Normalizing an adopted plan to the full Delta 1 schema **is** this loop's job (missing `(core)` sections are gaps).
 
@@ -141,7 +141,7 @@ The CLI alone seals `> Cierre:` with run evidence and `> Assurance:` after final
 ```
 plan-refine-loop(plan):
   input = glob(docs/plans/PPP-plan-*.md) | argument path       # always the plan itself (in place)
-  read = aw flow read --flow plan-refine --doc <plan>       # read_digest; nothing stored
+  read = aw flow read --flow plan-refine --doc <plan>       # state; nothing stored
   work = read(plan) (+ the spec if realignment is needed; + its batch evidence if returning from plan-exec)
   journey = map(observable contract, technical journey, incremental strategy, evidence)  # bounded research
   work = phases grouped by verifiable state (phase contract) + simulation lifecycle if any + primary proof each
@@ -161,10 +161,9 @@ plan-refine-loop(plan):
     - re-refine's own check: the plan is REALIGNED with what changed
     whatever fails → comes back as a gap
   if split accepted (plan-new-loop § Split gate (multi-plan)): the bytes carry the original reduced + the extracted siblings
-  aw flow save --flow plan-refine --doc <plan> --read-digest <read_digest> (no --approval) with the exact bytes of the refined plan, normalized and with its Refinement decisions
-  the CLI seals the state (ready, or draft with Open questions) and shows the preview
-    structured_choice(content: [Aprobar y guardar, Refinar], flow: [Compactar, Cerrar])
-    Aprobar y guardar → aw flow save --flow plan-refine --doc <plan> --read-digest <read_digest> --approval <approval_digest>: same bytes, written only if the plan is still the one read
+  show the refined plan, normalized and with its Refinement decisions (aw flow save --dry-run when a preview helps)
+    structured_choice(content: [Aprobar y guardar, Refinar], optional flow: [Compactar, Cerrar])
+    Aprobar y guardar → aw flow save --flow plan-refine --doc <plan>: one call; the CLI seals the state (ready, or draft with Open questions)
     Refinar          → nothing is written and the refinement stays open
 report: the plan saved, its state and the next step
 ```

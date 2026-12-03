@@ -504,15 +504,15 @@ describe("host-run review AC1–AC6", () => {
         env: { PATH: "/usr/bin:/bin", HOME: p.home },
       });
     const outside = [
-      ["context-plan", "--root", "/"],
-      ["context-plan", "--root", "//"],
-      ["context-plan", "--root=/"],
-      ["context-plan", "--root", "/Users"],
+      ["context", "plan", "--root", "/"],
+      ["context", "plan", "--root", "//"],
+      ["context", "plan", "--root=/"],
+      ["context", "plan", "--root", "/Users"],
       ["flow", "start", "--root", dir],
       ["flow", "start", "--root", "/checkout/skills/w"],
-      ["context-plan", "--root", "../.."],
-      ["context-plan", "--root", `${root}/../elsewhere`],
-      ["context-plan", "--root", "escape/skills"],
+      ["context", "plan", "--root", "../.."],
+      ["context", "plan", "--root", `${root}/../elsewhere`],
+      ["context", "plan", "--root", "escape/skills"],
       ["status", "--hub", "/etc"],
       ["status", "--hub="],
     ];
@@ -524,8 +524,8 @@ describe("host-run review AC1–AC6", () => {
       expect(r.stderr).toMatch(/outside the disposable root refused/);
     }
     for (const args of [
-      ["context-plan", "--root", `${root}/home/.claude/skills/w`],
-      ["context-plan", `--root=${root}/cli`],
+      ["context", "plan", "--root", `${root}/home/.claude/skills/w`],
+      ["context", "plan", `--root=${root}/cli`],
       ["status", "--hub", p.workspace],
     ]) {
       const r = aw(...args);

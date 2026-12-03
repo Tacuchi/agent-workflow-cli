@@ -89,7 +89,7 @@ allowed-tools:
 
 # quick — trampoline
 
-Run \`aw context-plan --command quick --root "\${CLAUDE_PLUGIN_ROOT}/skills/w"\`. Read \`../loops/quick-loop/LOOP.md\`, consult \`../harness/HARNESS.md\`, and follow the loop taking \`$ARGUMENTS\` as the task.
+Run \`aw context plan --command quick --root "\${CLAUDE_PLUGIN_ROOT}/skills/w"\`. Read \`../loops/quick-loop/LOOP.md\`, consult \`../harness/HARNESS.md\`, and follow the loop taking \`$ARGUMENTS\` as the task.
 `;
 
 function portablePath(path: string): string {
@@ -1033,9 +1033,9 @@ describe("selfInstallSkill · /w:hub-compact reaches every host in temporary ins
         expect(surfaces.length, target).toBeGreaterThan(0);
         for (const path of surfaces) {
           const body = await readFile(path, "utf8");
-          expect(body).toContain("hub-compact prepare --input-json -");
+          expect(body).toContain("aw hub compact prepare --input-json -");
           expect(body).toContain("--approval");
-          expect(body).toContain("hub-compact restore");
+          expect(body).toContain("aw hub compact restore");
         }
       } finally {
         await rm(root, { recursive: true, force: true });

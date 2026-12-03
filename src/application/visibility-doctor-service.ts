@@ -320,7 +320,7 @@ function globalPollutionReport(
     status,
     ...(polluted.length > 0
       ? {
-          detail: `${polluted.length} path(s) del hub también en ${describeTargets(targets)}. Sugerencia: 'agent-workflow detach-multiroot --global --from-sources'`,
+          detail: `${polluted.length} path(s) del hub también en ${describeTargets(targets)}. Sugerencia: 'aw multiroot detach --global --from-sources'`,
         }
       : {}),
   };

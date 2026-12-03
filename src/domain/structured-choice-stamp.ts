@@ -29,7 +29,7 @@ import { type HarnessSpec, type InstallTarget, harnessByInstallTarget } from "./
  * wordings would read as two different fallbacks.
  */
 const LABELED_MARKDOWN =
-  "labeled markdown — every option as `Label — functional sentence`, the `flow` control (`Compactar`/`Cerrar`) always among them, answered by label or `Aceptar recomendaciones`";
+  "labeled markdown — every option as `Label — functional sentence`, the optional `flow` control (`Compactar`/`Cerrar`) among them when offered, answered by label or `Aceptar recomendaciones`";
 
 const CONTENT_RULE =
   "Degrade the mechanism, never the content: no alternative is merged, truncated or dropped to fit, and any loss is declared as a degradation.";
@@ -118,7 +118,7 @@ export function stampForInstallTarget(target: InstallTarget): string {
  */
 function ceilingClause(ceilings: { questions: number; options: number } | null): string {
   const flowSlot =
-    ", always reserving one question slot for the `flow` control (`Compactar`/`Cerrar`)";
+    ", leaving one question slot for the optional `flow` control (`Compactar`/`Cerrar`) when it helps, such as under context pressure or at a long boundary";
   if (ceilings === null) {
     return `, whose per-call ceilings this host does not declare — keep the chassis' ≤3 content questions${flowSlot}`;
   }

@@ -11,7 +11,7 @@ import type { CliCommand } from "../registry.js";
 import { fail } from "../render.js";
 
 export const hubCompactCommand: CliCommand = {
-  name: "hub-compact",
+  name: "hub compact",
   flags: {
     known: [],
     actions: {
@@ -130,7 +130,7 @@ async function runCommand(args: ParsedArgs, deps: CompactionDeps): Promise<unkno
         : applyRestore(deps, id ?? "", approval, paths);
     }
     default:
-      throw compactionError("INPUT", "Uso: aw hub-compact inventory|prepare|apply|inspect|restore");
+      throw compactionError("INPUT", "Uso: aw hub compact inventory|prepare|apply|inspect|restore");
   }
 }
 

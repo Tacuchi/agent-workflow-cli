@@ -46,7 +46,7 @@ describe("parsePlanStatus — the plan's own state, told apart by position", () 
   });
 
   it("reads the legacy one-line form and flags it for migration", () => {
-    // Compatibility is for READING old plans: only `aw hub-migrate` may act on
+    // Compatibility is for READING old plans: only `aw hub migrate` may act on
     // them, and `unmigrated` is what lets every other surface say so.
     expect(parsePlanStatus(planWithPreamble("> Estado: done — 2026-07-27 · sesión 123"))).toEqual({
       declared: "done",

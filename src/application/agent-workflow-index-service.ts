@@ -1059,7 +1059,7 @@ export function planPresentation(plan: IndexedPlan): {
     return {
       kind: "plan-open",
       detail: { ...base, next: owed.headline, obligation: true },
-      // Nunca `command: null`: la salida existe —la corrida abierta o `aw settle`—
+      // Nunca `command: null`: la salida existe —la corrida abierta o `aw doc settle`—
       // y un tablero que la calla convierte un rechazo accionable en una pared.
       action: { kind: "continue", command: owed.command, mode: "settlement" },
     };
@@ -1247,7 +1247,7 @@ function normalPlanNext(plan: IndexedPlan): Pick<PipelineItemDetail, "next" | "o
  * The divergent line also names the CHEAP exit, because "review the plan against
  * the spec" has two possible outcomes and only one of them needs a redesign. When
  * the review concludes the plan still holds — the whole of the case for a legacy
- * byte-exact seal, which any editorial edit turns divergent — `aw reseal` closes
+ * byte-exact seal, which any editorial edit turns divergent — `aw doc reseal` closes
  * it in two commands. The handoff to `/w:plan-refine` stays the recommended
  * action, and this is the alternative to it, never its replacement.
  *
@@ -1262,7 +1262,7 @@ function describeUnprovenBaseline(plan: IndexedPlan): string {
     if (baseline.unclosed_fence !== undefined) {
       return `BASELINE DIVERGENTE — la spec tiene un fence sin cerrar en la línea ${baseline.unclosed_fence + 1}: cerralo y volvé a mirar; hasta entonces el sello cae al byte-exacto y cualquier edición vuelve a divergir`;
     }
-    return `BASELINE DIVERGENTE — la spec cambió desde que se selló (${baseline.sealed_digest} → ${baseline.current_digest}): revisá el plan contra la spec vigente antes de seguir; si el plan sigue vigente tal cual, cerrá la divergencia con 'aw reseal prepare ${plan.file}'`;
+    return `BASELINE DIVERGENTE — la spec cambió desde que se selló (${baseline.sealed_digest} → ${baseline.current_digest}): revisá el plan contra la spec vigente antes de seguir; si el plan sigue vigente tal cual, cerrá la divergencia con 'aw doc reseal prepare ${plan.file}'`;
   }
   if (baseline.status === "malformed") {
     return `BASELINE ILEGIBLE — ${baseline.why}: ${baseline.action}`;
