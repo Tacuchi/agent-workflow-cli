@@ -1,6 +1,7 @@
-// La frontera del commit del hub: acepta lo nuevo en cualquier carpeta de docs/,
-// con o sin número, rechaza lo nuevo fuera de docs/ y acepta retirar lo que el
-// orden desplaza, nunca una spec, un plan ni un archivo propio del hub.
+// La frontera del commit del hub: lleva sin aviso lo nuevo en cualquier carpeta
+// de docs/, con o sin número, y retirar lo que el orden desplaza. Lo nuevo fuera
+// de docs/ y retirar una spec, un plan o un archivo propio del hub salen como
+// aviso, y el commit los lleva igual.
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -15,27 +16,31 @@ describe("frontera del commit del hub", () => {
     mkdirSync(dirname(join(hub.root, path)), { recursive: true });
     writeFileSync(join(hub.root, path), text);
   };
-  const propose = (...paths: string[]) =>
+  const commit = (...paths: string[]) =>
     hub.aw([
       "flow",
-      "propose-commit",
+      "commit",
       "--source",
       "hub",
       "--message",
       "docs: orden",
       ...paths.flatMap((path) => ["--path", path]),
     ]);
+  const committed = () => hub.git("show", "--name-only", "--format=", "HEAD").trim();
   const accepted = (...paths: string[]) => {
-    const result = propose(...paths);
+    const result = commit(...paths);
     expect(result.status, JSON.stringify(result.json)).toBe(0);
+    expect(dataOf(result.json).warnings).toBeUndefined();
     return dataOf(result.json);
   };
-  const refusal = (...paths: string[]) => {
-    const result = propose(...paths);
-    expect(result.status).toBe(1);
-    const error = result.json.error as { code: string; message: string };
-    expect(error.code).toBe("DELIVERABLE_OUTSIDE_DOCS");
-    return error.message;
+  /** Committed anyway, with one warning per path; returns the warnings' text. */
+  const warned = (code: string, ...paths: string[]) => {
+    const result = commit(...paths);
+    expect(result.status, JSON.stringify(result.json)).toBe(0);
+    const warnings = dataOf(result.json).warnings as { code: string; message: string }[];
+    expect(warnings.map((warning) => warning.code)).toEqual(paths.map(() => code));
+    expect(committed().split("\n").sort()).toEqual([...paths].sort());
+    return warnings.map((warning) => warning.message).join(" · ");
   };
 
   beforeEach(() => {
@@ -80,9 +85,9 @@ describe("frontera del commit del hub", () => {
     expect(accepted(...paths).paths).toHaveLength(paths.length);
   });
 
-  it("rechaza lo nuevo fuera de docs/", () => {
+  it("lo nuevo fuera de docs/ sale como aviso y se commitea", () => {
     write("insumos/acta.md");
-    expect(refusal("insumos/acta.md")).toContain("fuera de docs/");
+    expect(warned("DELIVERABLE_OUTSIDE_DOCS", "insumos/acta.md")).toContain("fuera de docs/");
   });
 
   it("acepta editar un documento ya versionado sin número, el SQL legado y el README del hub", () => {
@@ -92,18 +97,22 @@ describe("frontera del commit del hub", () => {
     accepted("docs/reports/viejo.md", "docs/scripts/viejo.sql", "README.md");
   });
 
-  it("acepta retirar lo que el orden desplaza y rechaza retirar specs, planes y lo numerado", () => {
+  it("acepta retirar lo que el orden desplaza y avisa al retirar specs, planes y lo numerado", () => {
     rmSync(join(hub.root, "docs/scripts/viejo.sql"));
     rmSync(join(hub.root, "docs/notas.md"));
     rmSync(join(hub.root, "docs/reports/viejo.md"));
     accepted("docs/scripts/viejo.sql", "docs/notas.md", "docs/reports/viejo.md");
 
     rmSync(join(hub.root, "docs/specs/001-spec-x.md"));
-    expect(refusal("docs/specs/001-spec-x.md")).toContain("una spec o un plan no se retiran");
+    expect(warned("DELIVERABLE_REMOVAL", "docs/specs/001-spec-x.md")).toContain(
+      "una spec o un plan no se retiran",
+    );
     rmSync(join(hub.root, "docs/research/001-research-x.md"));
-    expect(refusal("docs/research/001-research-x.md")).toContain("solo se retira");
+    expect(warned("DELIVERABLE_REMOVAL", "docs/research/001-research-x.md")).toContain(
+      "solo se retira",
+    );
     rmSync(join(hub.root, "CLAUDE.md"));
-    expect(refusal("CLAUDE.md")).toContain("archivo propio del hub");
+    expect(warned("DELIVERABLE_REMOVAL", "CLAUDE.md")).toContain("archivo propio del hub");
   });
 
   it("retirar lo que está sin número en docs/specs se acepta; una spec numerada no", () => {
@@ -119,7 +128,9 @@ describe("frontera del commit del hub", () => {
     write("docs/guias/suelto.md");
     accepted("docs/guias/suelto.md");
     write("knowledge/guias/001-manual-uso.md");
-    expect(refusal("knowledge/guias/001-manual-uso.md")).toContain("fuera de docs/");
+    expect(warned("DELIVERABLE_OUTSIDE_DOCS", "knowledge/guias/001-manual-uso.md")).toContain(
+      "fuera de docs/",
+    );
   });
 
   it("el registro de publicaciones viaja con el acto; ningún otro archivo de .workflow", () => {
@@ -128,10 +139,9 @@ describe("frontera del commit del hub", () => {
     write("docs/research/002-research-y.md", "# Research 002 — y\n");
     accepted(ledger, "docs/research/002-research-y.md");
     write(".workflow/otro.json", "{}\n");
-    expect(refusal(".workflow/otro.json")).toContain("fuera de");
-    hub.checkpoint("con registro");
+    expect(warned("DELIVERABLE_OUTSIDE_DOCS", ".workflow/otro.json")).toContain("fuera de");
     rmSync(join(hub.root, ledger));
-    expect(refusal(ledger)).toContain(ledger);
+    expect(warned("DELIVERABLE_REMOVAL", ledger)).toContain(ledger);
   });
 
   it("un commit de spec o plan se acepta igual que antes", () => {

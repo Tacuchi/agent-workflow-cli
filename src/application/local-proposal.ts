@@ -107,7 +107,7 @@ export async function applyLocalProposal(
       ok: false,
       applied: [],
       failure: {
-        code: "HUB_MISMATCH",
+        code: "PROPOSAL_OTHER_HUB",
         message: `Propuesta preparada en ${input.proposal.scope.hub_root}; hub actual ${paths.hubDir()}.`,
         action: "vuelve al hub de preparación o prepara una propuesta nueva aquí",
       },

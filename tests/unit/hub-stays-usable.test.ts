@@ -43,16 +43,13 @@ describe("next-number --publish y export-scripts dejan el hub utilizable", () =>
     const flags = ["--date", DATE];
     const prepared = ok(hub.aw(["export-scripts", "prepare", ...flags])).prepared as {
       unit: string;
-      reservation: string;
       scope: unknown;
-      request: { input_digest: string };
     };
     usable();
     const unit = prepared.unit.replace("<slug>", "tabla-algo");
     const raw = JSON.stringify({
       version: 1,
       operation: "export-scripts",
-      input_digest: prepared.request.input_digest,
       state: "proposed",
       scope: prepared.scope,
       slug: "tabla-algo",
@@ -67,19 +64,14 @@ describe("next-number --publish y export-scripts dejan el hub utilizable", () =>
         },
       ],
     });
-    const validated = ok(hub.aw(["export-scripts", "validate", ...flags], raw));
+    ok(hub.aw(["export-scripts", "apply", "--dry-run"], raw));
     usable();
-    ok(
-      hub.aw(
-        ["export-scripts", "apply", ...flags, "--approval", validated.approval_digest as string],
-        raw,
-      ),
-    );
+    ok(hub.aw(["export-scripts", "apply"], raw));
     usable();
 
     const ledger = readFileSync(join(hub.root, ".workflow/publications.jsonl"), "utf8");
     expect(ledger).toContain(`${unit}/bundle.json`);
-    expect(existsSync(join(hub.root, prepared.reservation, ".aw-reservation"))).toBe(false);
+    expect(existsSync(join(hub.root, unit, ".aw-consumed"))).toBe(false);
   });
 
   it("un hub con sessions/ sigue recibiendo HUB_MIGRATION_REQUIRED", () => {

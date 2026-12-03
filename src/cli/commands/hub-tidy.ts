@@ -89,7 +89,7 @@ export const hubTidyCommand: CliCommand<HubTidyData> = {
         next_commit:
           paths.length === 0
             ? null
-            : `aw flow propose-commit --source hub --message "<mensaje>" ${paths.map((path) => `--path ${path}`).join(" ")}`,
+            : `aw flow commit --source hub --message "<mensaje>" ${paths.map((path) => `--path ${path}`).join(" ")}`,
       },
       exitCode: 0,
     };

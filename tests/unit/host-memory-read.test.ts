@@ -323,10 +323,17 @@ describe("aw host-memory · reads and never writes", () => {
     expect(snapshot()).toEqual(before);
   });
 
-  it("refuses an unknown flag and an unknown host instead of running as if they were not there", async () => {
+  it("runs past an unknown flag with a warning, and refuses an unknown host", async () => {
     const unknown = await run(["--hots", "codex"]);
-    expect(unknown.ok).toBe(false);
-    expect(unknown.error?.code).toBe("UNKNOWN_FLAG");
+    const plain = await run([]);
+    expect(unknown.ok).toBe(plain.ok);
+    expect(unknown.data).toEqual(plain.data);
+    expect(unknown.warnings).toEqual([
+      expect.objectContaining({
+        code: "UNKNOWN_FLAG",
+        message: expect.stringContaining("--hots no es un flag de este comando"),
+      }),
+    ]);
     const invalid = await run(["--host", "vim"]);
     expect(invalid.ok).toBe(false);
     expect(invalid.error?.code).toBe("INVALID_INPUT");

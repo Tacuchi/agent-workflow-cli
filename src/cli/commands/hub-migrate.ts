@@ -59,12 +59,12 @@ export const hubMigrateCommand: CliCommand<HubMigrateOutput> = {
           "Bring a 30.x hub to the documents model of 31.0.0: preview each plan's state mapping, the open runs and the legacy records to delete; nothing is written without the answers.",
       },
       commit: {
-        effect: "With --documents: make the single migration commit its --apply proposed.",
+        effect:
+          "With --documents: commit, in one call, the changes its --apply left (an --approval passed with it is ignored with a warning).",
       },
       approval: {
         value: "<digest>",
-        effect:
-          "With --documents --apply: the preview's digest; with --commit: the commit's digest.",
+        effect: "With --documents --apply: the preview's digest.",
       },
       keep: {
         value: "<AGENTS.md|CLAUDE.md>",

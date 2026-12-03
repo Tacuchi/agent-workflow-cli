@@ -68,13 +68,21 @@ describe("la superficie de base de datos ya no existe", () => {
     ]);
   });
 
-  it("export-scripts rechaza --catalog como opción desconocida", () => {
+  it("export-scripts avisa de --catalog como opción desconocida y prepara igual", () => {
     const { hub, home } = fixture();
     expect(run(hub, home, ["hub-init", "--json"]).status).toBe(0);
     const result = run(hub, home, ["export-scripts", "prepare", "--catalog", "db", "--json"]);
-    expect(result.status).toBe(1);
-    expect(result.stdout).toContain("--catalog");
-    expect(errorCode(result.stdout)).toBe("UNKNOWN_FLAG");
+    const output = JSON.parse(result.stdout) as {
+      data?: { stage?: string };
+      warnings?: Array<{ code: string; message: string }>;
+    };
+    expect(errorCode(result.stdout)).not.toBe("UNKNOWN_FLAG");
+    expect(output.warnings).toEqual([
+      expect.objectContaining({
+        code: "UNKNOWN_FLAG",
+        message: expect.stringContaining("--catalog"),
+      }),
+    ]);
   });
 
   it("un host con el descriptor dbhub y el dsn.env anteriores recibe un comando desconocido y nada los toca", () => {

@@ -27,6 +27,16 @@ const RETIRED_COMMANDS: ReadonlyMap<string, string> = new Map([
   ["persist", "next-number <carpeta> --publish <nombre>"],
 ]);
 
+/**
+ * Subcommands retired in favour of another form of their command, keyed by
+ * `<command> <subcommand>` as typed. Same clean cut: the old spelling runs
+ * nothing and names its replacement. One row per retired subcommand.
+ */
+const RETIRED_SUBCOMMANDS: ReadonlyMap<string, string> = new Map([
+  ["flow propose-commit", "flow commit"],
+  ["export-scripts validate", "export-scripts apply --dry-run"],
+]);
+
 const RENAMED_FLAGS: ReadonlyMap<string, string> = new Map([
   ["workspace", "hub"],
   ["proyecto", "nombre"],
@@ -55,6 +65,8 @@ function renamed(kind: "command" | "flag", name: string, replacement: string): E
  * the answer depends on the directory and `hubs.json` has already been written.
  */
 export function renamedInvocation(parsed: ParsedArgs): ErrorEnvelope | null {
+  const subcommand = retiredSubcommand(parsed);
+  if (subcommand !== null) return subcommand;
   const retired = parsed.command === undefined ? undefined : RETIRED_COMMANDS.get(parsed.command);
   if (parsed.command !== undefined && retired !== undefined) {
     return {
@@ -70,4 +82,17 @@ export function renamedInvocation(parsed: ParsedArgs): ErrorEnvelope | null {
   for (const [name, replacement] of RENAMED_FLAGS)
     if (flags.has(name)) return renamed("flag", name, replacement);
   return null;
+}
+
+function retiredSubcommand(parsed: ParsedArgs): ErrorEnvelope | null {
+  const [verb] = parsed.rest;
+  if (parsed.command === undefined || verb === undefined) return null;
+  const typed = `${parsed.command} ${verb}`;
+  const replacement = RETIRED_SUBCOMMANDS.get(typed);
+  if (replacement === undefined) return null;
+  return {
+    code: "RENAMED",
+    message: `aw ${typed} se retiró; usá aw ${replacement}`,
+    details: { command: typed, replacement },
+  };
 }

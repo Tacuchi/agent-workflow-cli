@@ -1,18 +1,17 @@
-import type { CommandResult } from "../../domain/types.js";
+import type { CliWarning } from "../../domain/types.js";
 import { usageLine } from "../help-groups.js";
 import type { ParsedArgs } from "../parser.js";
-import type { CliCommand, CommandFlags, FlagMode } from "../registry.js";
-import { fail } from "../render.js";
+import type { CliCommand, CommandFlags } from "../registry.js";
 
 /**
- * Refusing a flag a command does not know — once, in the dispatcher.
+ * Reporting a flag a command does not know — once, in the dispatcher.
  *
  * The parser accepts any `--anything` and drops it in a map nobody reads, so a
- * mistyped flag runs the command as if it had never been passed and exits 0.
- * Worse when the command reads stdin: `aw flow submit --file x.json` ignored
- * `--file` and waited on stdin forever. The parser cannot refuse it (it does not
- * know which command runs), so every command declares its flags and the
- * dispatcher checks them before `execute`, which is before any stdin read.
+ * mistyped flag would run the command as if it had never been passed, in
+ * silence. The parser cannot tell (it does not know which command runs), so
+ * every command declares its flags and the dispatcher checks them before
+ * `execute`. The act goes on, and the flag comes back as a warning that names
+ * what the command does accept.
  *
  * A retired flag is NOT unknown: it is accepted, because failing on something
  * this CLI itself told callers to pass would break them for spelling a name we
@@ -100,7 +99,7 @@ export function reviewFlags(args: ParsedArgs, contract: FlagContract): FlagRevie
   return review;
 }
 
-/** The refusal message, naming what the command does accept. */
+/** The warning's message, naming what the command does accept. */
 export function unknownFlagMessage(review: FlagReview, contract: FlagContract): string {
   const accepted = [...contract.known].sort().map((name) => `--${name}`);
   const subject = `${review.unknown.join(", ")} no ${review.unknown.length === 1 ? "es un flag" : "son flags"} de este comando`;
@@ -110,44 +109,39 @@ export function unknownFlagMessage(review: FlagReview, contract: FlagContract): 
 }
 
 /** The contract that applies to this invocation: the common flags plus its action's. */
-export function contractFor(
-  flags: CommandFlags,
-  action: string | undefined,
-): FlagContract & { mode: FlagMode } {
+export function contractFor(flags: CommandFlags, action: string | undefined): FlagContract {
   const own = action !== undefined ? flags.actions?.[action] : undefined;
   const retired = [...(flags.retired ?? []), ...(own?.retired ?? [])];
   return {
     known: [...flags.known, ...(own?.known ?? [])],
     ...(retired.length > 0 ? { retired } : {}),
-    mode: own?.mode ?? flags.mode ?? "reject",
   };
 }
 
-export type FlagGate =
-  /** Run the command; `notice` is the stderr line a hook-run command owes. */
-  { kind: "run"; notice?: string } | { kind: "refuse"; result: CommandResult };
+/**
+ * What the dispatcher owes the invocation's flags before `execute`: the
+ * warnings to add to the command's result. The command always runs.
+ */
+export interface FlagGate {
+  warnings: CliWarning[];
+}
 
-/** What the dispatcher does with the invocation's flags, before `execute`. */
+/** The unknown flags of this invocation, as warnings; none when every flag is known. */
 export function gateFlags(command: CliCommand, args: ParsedArgs): FlagGate {
   const contract = contractFor(command.flags, args.rest[0]);
   const review = reviewFlags(args, contract);
-  if (review.unknown.length === 0) return { kind: "run" };
-  const message = unknownFlagMessage(review, contract);
-  if (contract.mode === "warn") {
-    return { kind: "run", notice: `aw ${command.name}: ${message}; se ignora y sigue\n` };
-  }
-  if (command.flags.refuse !== undefined) {
-    return { kind: "refuse", result: command.flags.refuse(message) };
-  }
+  if (review.unknown.length === 0) return { warnings: [] };
   const usage = usageLine(
     command,
     command.flags.actions?.[args.rest[0] ?? ""] ? args.rest[0] : undefined,
   );
   return {
-    kind: "refuse",
-    result: fail("UNKNOWN_FLAG", message, {
-      unknown_flags: review.unknown,
-      action: `corregí el flag y reintentá: \`${usage}\``,
-    }),
+    warnings: [
+      {
+        code: "UNKNOWN_FLAG",
+        message: `${unknownFlagMessage(review, contract)}; se ignoró y el comando siguió`,
+        action: `corregí el flag si querías otro: \`${usage}\``,
+      },
+    ],
   };
 }

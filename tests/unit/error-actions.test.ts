@@ -180,7 +180,7 @@ describe("determinable errors name the exact command — through the binary", ()
   it("ARGS_INVALID of flow and export: the usage generated from the contract", async () => {
     const flow = await aw(ws, "flow", "retract");
     expect(flow.error?.code).toBe("ARGS_INVALID");
-    expect(flow.data?.action).toContain("aw flow read | save | propose-commit");
+    expect(flow.data?.action).toContain("aw flow read | save | commit");
     const exported = await aw(ws, "export-scripts", "bogus");
     expect(exported.error?.code).toBe("ARGS_INVALID");
     expect(exported.data?.action).toContain("aw export-scripts <action>");

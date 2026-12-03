@@ -5,9 +5,9 @@ import {
   type ExportBase,
   type ExportCategory,
   type ExportPrepared,
+  type ExportPreview,
   type ExportScope,
   type ExportSelection,
-  type ExportValidation,
   applyExport,
   checkBundle,
   conflictingScopeFlags,
@@ -24,14 +24,12 @@ import { type ParsedArgs, flagValue } from "../parser.js";
 import type { CliCommand, CommandFlags, CommandHelp, HumanRenderContext } from "../registry.js";
 import { failSemantic } from "../render.js";
 import type { CliContext } from "../types.js";
+import { ignoredFlagWarnings, withWarnings } from "../warnings.js";
 
 type ExportData =
   | { stage: "prepare"; prepared: ExportPrepared }
-  | ({ stage: "validate" } & ExportValidation)
-  | ({
-      stage: "apply";
-      next_commit?: string;
-    } & ExportApplied)
+  | { stage: "apply"; dry_run: true; preview: ExportPreview }
+  | ({ stage: "apply"; next_commit?: string } & Omit<ExportApplied, "warnings">)
   | ({ stage: "check"; action?: string } & BundleCheck);
 
 const PURPOSES: Record<ExportCategory, string> = {
@@ -60,14 +58,14 @@ const PURPOSES: Record<ExportCategory, string> = {
  * is read while composing an answer, not on every run.
  */
 const ENVELOPE_NOTES = [
-  "Envelope: one JSON object on stdin, fields at the TOP level. Required: version (the request's version), operation ('export-<category>', copied from the request), input_digest (the request's input_digest, verbatim), state (proposed | ambiguous | unsupported).",
-  "proposed: artifacts [{path, content}], each path inside the request's allowed_destinations. scope: the request's scope copied VERBATIM, including scope.seal per key; it is the prepared scope (catalog too when requested), so validate and apply read it instead of re-deriving it and the scope flags need not be repeated. An added, removed or different key is rejected by name.",
+  "Envelope: one JSON object on stdin, fields at the TOP level. Required: version (the request's version), operation ('export-<category>', copied from the request), state (proposed | ambiguous | unsupported). An input_digest is not needed: one sent is ignored with a warning.",
+  "proposed: artifacts [{path, content}], each path inside the request's allowed_destinations. scope (optional): the request's scope copied VERBATIM, so apply rebuilds the same material without the scope flags being repeated; a malformed one is rejected by name.",
   "ambiguous / unsupported: reason, why it cannot be decided or does not apply. Nothing is written.",
 ] as const;
 
 /** export-scripts only: the bundle manifest is the CLI's, never an artifact. */
 const SCRIPTS_ENVELOPE_NOTE =
-  "scripts: slug (top level, [a-z0-9-], describes the bundle; every artifact path is inside docs/scripts/<next>-<slug>/) and decisions {supersedes: [names], requires: [names]}. The CLI generates bundle.json from those names, every source file and every bundle file, and includes it in the preview and the approval; never send it in artifacts.";
+  "scripts: slug (top level, [a-z0-9-], describes the bundle; every artifact path is inside docs/scripts/<next>-<slug>/) and decisions {supersedes: [names], requires: [names]}. The CLI generates bundle.json from those names, every source file and every bundle file, and shows it in the dry run; never send it in artifacts.";
 
 /**
  * The four exports are the same command with a different policy: same stages,
@@ -75,9 +73,9 @@ const SCRIPTS_ENVELOPE_NOTE =
  * they are built here instead of copied four times.
  */
 /**
- * The scope flags travel on every stage (a later stage refuses one that
- * contradicts the envelope); the approval and the overwrite only mean something
- * where the publication happens.
+ * The scope flags travel on every stage (apply refuses one that contradicts
+ * the envelope); the overwrite only means something where the publication
+ * happens.
  */
 function exportFlags(category: ExportCategory): CommandFlags {
   const scope = ["source", "date"];
@@ -85,12 +83,12 @@ function exportFlags(category: ExportCategory): CommandFlags {
     known: category === "scripts" ? [...scope, "from", "exclude", "environment"] : scope,
     repeatable: category === "scripts" ? ["exclude"] : [],
     actions: {
+      // A passed `--approval` is tolerated, and answered with a warning.
       apply: {
-        known: category === "manuals" ? ["approval", "overwrite"] : ["approval"],
-        required: ["approval"],
+        known: category === "manuals" ? ["dry-run", "overwrite"] : ["dry-run"],
+        retired: ["approval"],
       },
       prepare: { known: [] },
-      validate: { known: [] },
       ...(category === "scripts" ? { check: { known: [] } } : {}),
     },
   };
@@ -128,7 +126,7 @@ function exportHelp(category: ExportCategory): CommandHelp {
         : {}),
     },
     notes: [
-      "Stages: prepare returns the request; the agent answers it; validate checks the answer and returns the approval digest; apply publishes with that digest. Each stage rebuilds the request from the hub, so material that moved meanwhile makes the answer stale. It writes ONLY to its own folder.",
+      "Stages: prepare returns the request (material, contract, suggested number) and writes nothing; the agent answers it; once the person approves in the conversation, apply publishes the answer in one call. apply --dry-run shows what it would write and delete. apply reads the hub again and assigns the number under the lock: if another bundle took the suggested one, it publishes with the next and warns. It writes ONLY to its own folder.",
       ...(category === "scripts"
         ? [
             "Publishing deletes what the bundle consumed — the drafts of docs/scripts/pendientes/ and the legacy loose SQL — in the same act, or deletes nothing; bundle.json records each one with its digest. A superseded bundle stays where it is.",
@@ -139,32 +137,24 @@ function exportHelp(category: ExportCategory): CommandHelp {
     actions: {
       prepare: {
         purpose:
-          "Build the export request: destination, material inventory, contract and input digest; writes nothing.",
+          "Build the export request: destination, material inventory, contract and suggested number; writes nothing.",
         output:
-          '{stage: "prepare", prepared {category, request (the semantic request: version, operation, input_digest, scope, allowed_destinations, inventory, read_set, contract, metrics), dir, scope, next, unit, ...}}.',
-      },
-      validate: {
-        purpose:
-          "Check the answer envelope from stdin and return its preview and approval digest; writes nothing.",
-        output:
-          '{stage: "validate", preview {category, destination, files[] ({path, bytes}), overwrites, replacements?, mode?, removes[]? ({path, kind: draft|legacy-sql})}, approval_digest}.',
-        notes: envelope,
+          '{stage: "prepare", prepared {category, request (the semantic request: version, operation, scope, allowed_destinations, inventory, read_set, contract, metrics), dir, scope, next (suggested), unit, ...}}.',
       },
       apply: {
         purpose:
-          "Publish the validated answer from stdin, approved by the digest validate returned.",
+          "Publish the answer from stdin in one call, after the person approved it in the conversation; --dry-run only shows it.",
         flags: {
-          approval: {
-            value: "<digest>",
-            effect: "The approval_digest validate returned; a flag, never inside the envelope.",
+          "dry-run": {
+            effect: "Check the answer and show what would be written and deleted; writes nothing.",
           },
           ...(category === "manuals"
             ? { overwrite: { effect: "Allow replacing an existing manual file; never implicit." } }
             : {}),
         },
         output:
-          '{stage: "apply", category, written[], removed[]?, next_commit (the hub commit of what was written and deleted)}.',
-        notes: ["The same envelope validate accepted goes on stdin again."],
+          '{stage: "apply", category, written[], removed[]?, next_commit (the hub commit of what was written and deleted)}; with --dry-run {stage: "apply", dry_run: true, preview {category, destination, files[] ({path, bytes}), overwrites, replacements?, mode?, removes[]? ({path, kind: draft|legacy-sql})}}. warnings[] names what the act ignored or corrected (input_digest, --approval, a reassigned number, material changed since prepare).',
+        notes: envelope,
       },
       ...(category === "scripts"
         ? {
@@ -200,38 +190,34 @@ function exportCommand(category: ExportCategory): CliCommand<ExportData> {
     async execute(args: ParsedArgs, ctx: CliContext): Promise<CommandResult<ExportData>> {
       const stage = args.rest[0];
       if (stage === "check") return await runCheck(category, args, ctx);
-      if (stage !== "prepare" && stage !== "validate" && stage !== "apply") {
-        return unknownStage(category);
-      }
+      if (stage !== "prepare" && stage !== "apply") return unknownStage(category);
 
-      // stdin FIRST on the later stages: the answer carries the scope its
-      // proposal was written against, and rebuilding the request without it is
-      // what used to reject a perfectly current answer as stale.
+      // stdin FIRST on apply: the answer may carry the scope it was written
+      // against, and the material is rebuilt from it.
       const raw = stage === "prepare" ? "" : await readRequiredStdin();
       const scope = resolveStageScope(stage, raw, args);
       if (!scope.ok) return failSemantic(scope.failure);
 
-      // Each stage rebuilds the request from the hub: stateless, and the
-      // material digest is what detects a draft that moved meanwhile.
+      // Each stage reads the hub as it is now: nothing travels between them.
       const prepared = await prepareExport(ctx.fs, ctx.env, ctx.paths, category, scope.selection);
       if (!prepared.ok) return failSemantic(prepared.failure);
 
       if (stage === "prepare") {
         return { ok: true, data: { stage: "prepare", prepared: prepared.value }, exitCode: 0 };
       }
-      return stage === "validate"
-        ? runValidate(raw, prepared.value)
+      const ignored = ignoredFlagWarnings(args, ["approval"]);
+      const result = args.flags.has("--dry-run")
+        ? runDryRun(raw, prepared.value)
         : await runApply(args, ctx, raw, prepared.value);
+      return withWarnings(result, ignored);
     },
 
     renderHuman(result: CommandResult<ExportData>, context: HumanRenderContext): string {
       const data = result.data;
       if (data === undefined) return "";
       if (data.stage === "prepare") return renderPrepare(category, data.prepared, context);
-      if (data.stage === "validate") {
-        return renderValidatedExport(category, data);
-      }
       if (data.stage === "check") return renderCheck(data);
+      if ("dry_run" in data) return renderDryRun(category, data.preview);
       const lines = [
         `export-${category} · publicados ${data.written.length} archivo(s):`,
         ...data.written.map((w) => `  ${w}`),
@@ -246,7 +232,7 @@ function unknownStage(category: ExportCategory): CommandResult<ExportData> {
   const check = category === "scripts" ? " | check <bundle>" : "";
   return failSemantic({
     code: "ARGS_INVALID",
-    message: `uso: aw export-${category} prepare | validate | apply --approval <digest>${check}`,
+    message: `uso: aw export-${category} prepare | apply [--dry-run]${check}`,
     ...usageAction(category),
   });
 }
@@ -356,10 +342,17 @@ function describeScope(scope: ExportScope): string {
   return parts.join(" ");
 }
 
-function runValidate(raw: string, prepared: ExportPrepared): CommandResult<ExportData> {
+function runDryRun(raw: string, prepared: ExportPrepared): CommandResult<ExportData> {
   const result = validateExport(raw, prepared);
   if (!result.ok) return failSemantic(result.failure);
-  return { ok: true, data: { stage: "validate", ...result.value }, exitCode: 0 };
+  return withWarnings(
+    {
+      ok: true,
+      data: { stage: "apply", dry_run: true, preview: result.value.preview },
+      exitCode: 0,
+    },
+    result.value.warnings,
+  );
 }
 
 async function runApply(
@@ -368,36 +361,31 @@ async function runApply(
   raw: string,
   prepared: ExportPrepared,
 ): Promise<CommandResult<ExportData>> {
-  const approval = args.values.get("approval");
-  if (approval === undefined) {
-    return failSemantic({
-      code: "ARGS_INVALID",
-      message: "apply exige --approval <digest>: el que devolvió validate",
-      ...usageAction(prepared.category, "apply"),
-    });
-  }
   const result = await applyExport(ctx.fs, ctx.env, ctx.paths, {
     raw,
     prepared,
-    approval,
     // Replacing the category's overwritable file is never implicit.
     allowOverwrite: args.flags.has("--overwrite"),
   });
   if (!result.ok) return failSemantic(result.failure);
+  const { warnings, ...applied } = result.value;
   // The bundle travels in the hub's commit with every deletion of the act,
   // when git was tracking the deleted file.
-  const paths = (await hubCommitPaths(ctx, result.value.written, [], result.value.removed ?? []))
+  const paths = (await hubCommitPaths(ctx, applied.written, [], applied.removed ?? []))
     .map((path) => `--path ${path}`)
     .join(" ");
-  return {
-    ok: true,
-    data: {
-      stage: "apply",
-      ...result.value,
-      next_commit: `aw flow propose-commit --source hub --message "<mensaje>" ${paths}`,
+  return withWarnings(
+    {
+      ok: true,
+      data: {
+        stage: "apply",
+        ...applied,
+        next_commit: `aw flow commit --source hub --message "<mensaje>" ${paths}`,
+      },
+      exitCode: 0,
     },
-    exitCode: 0,
-  };
+    warnings,
+  );
 }
 
 function selection(args: ParsedArgs): ExportSelection {
@@ -422,23 +410,20 @@ function selection(args: ParsedArgs): ExportSelection {
 
 export const exportScriptsCommand = exportCommand("scripts");
 
-function renderValidatedExport(
-  category: ExportCategory,
-  data: Extract<ExportData, { stage: "validate" }>,
-): string {
+function renderDryRun(category: ExportCategory, preview: ExportPreview): string {
   const lines = [
-    `export-${category} · propuesta validada — falta tu aprobación`,
-    `  Destino    ${data.preview.destination}`,
+    `export-${category} · vista previa — no escribió nada`,
+    `  Destino    ${preview.destination}`,
   ];
-  for (const file of data.preview.files) lines.push(`    ${file.path} (${file.bytes} B)`);
-  for (const file of data.preview.removes ?? []) {
+  for (const file of preview.files) lines.push(`    ${file.path} (${file.bytes} B)`);
+  for (const file of preview.removes ?? []) {
     lines.push(`  Borra      ${file.path} — consumido, queda en bundle.json con su digest`);
   }
-  for (const path of data.preview.replacements ??
-    (data.preview.overwrites === null ? [] : [data.preview.overwrites])) {
+  for (const path of preview.replacements ??
+    (preview.overwrites === null ? [] : [preview.overwrites])) {
     lines.push(`  REEMPLAZA  ${path} — exige --overwrite`);
   }
-  lines.push(`  Aprobación aw export-${category} apply --approval ${data.approval_digest}`, "");
+  lines.push(`  Publicar   aw export-${category} apply, con la misma respuesta por stdin`, "");
   return lines.join("\n");
 }
 

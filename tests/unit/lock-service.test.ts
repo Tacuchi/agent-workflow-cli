@@ -38,7 +38,7 @@ describe("acquireLock — concurrent acquire", () => {
     await acquireLock(LOCK_PATH, fs, { pid: 100, now: now1 });
 
     const now2 = () => 1700000010000;
-    await expect(acquireLock(LOCK_PATH, fs, { pid: 200, now: now2 })).rejects.toThrow(
+    await expect(acquireLock(LOCK_PATH, fs, { pid: 200, now: now2, waitMs: 0 })).rejects.toThrow(
       LockBusyError,
     );
   });
@@ -48,7 +48,7 @@ describe("acquireLock — concurrent acquire", () => {
     await acquireLock(LOCK_PATH, fs, { pid: 100, now: () => 1700000000000 });
 
     try {
-      await acquireLock(LOCK_PATH, fs, { pid: 200, now: () => 1700000010000 });
+      await acquireLock(LOCK_PATH, fs, { pid: 200, now: () => 1700000010000, waitMs: 0 });
       expect.fail("expected LockBusyError");
     } catch (err) {
       expect(err).toBeInstanceOf(LockBusyError);
@@ -79,9 +79,9 @@ describe("acquireLock — stale lock steal", () => {
     await acquireLock(LOCK_PATH, fs, { pid: 100, now: () => 1700000000000 });
 
     const exactlyTtl = 1700000000000 + DEFAULT_LOCK_TTL_MS;
-    await expect(acquireLock(LOCK_PATH, fs, { pid: 200, now: () => exactlyTtl })).rejects.toThrow(
-      LockBusyError,
-    );
+    await expect(
+      acquireLock(LOCK_PATH, fs, { pid: 200, now: () => exactlyTtl, waitMs: 0 }),
+    ).rejects.toThrow(LockBusyError);
   });
 });
 

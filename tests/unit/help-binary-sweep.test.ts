@@ -108,12 +108,19 @@ describe("aw <command> [<action>] --help — through the binary", () => {
 });
 
 describe("errors and directives stay in Spanish", () => {
-  it("an unknown flag is refused in Spanish", async () => {
+  it("an unknown flag is a warning in Spanish and the command still runs", async () => {
+    // execFile rejects on a non-zero exit: resolving is the command having run.
     const { stdout } = await run(process.execPath, [CLI, "status", "--bogus", "--json"], {
       cwd: hub,
       encoding: "utf8",
       env,
-    }).catch((error: { stdout: string }) => error);
-    expect(stdout).toContain("no es un flag de este comando");
+    });
+    const output = JSON.parse(stdout) as {
+      counts?: unknown;
+      warnings?: Array<{ code: string; message: string }>;
+    };
+    expect(output.counts).toBeDefined();
+    expect(output.warnings?.[0]?.code).toBe("UNKNOWN_FLAG");
+    expect(output.warnings?.[0]?.message).toContain("--bogus no es un flag de este comando");
   });
 });

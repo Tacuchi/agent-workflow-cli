@@ -26,19 +26,16 @@ export interface LockOptions {
   pid?: number;
   now?: () => number;
   /**
-   * Total budget to WAIT for a lock another holder is actively using, instead of
-   * failing fast. `0` (the default) keeps the historical behaviour: a live holder
-   * is a `LockBusyError` on the spot.
-   *
-   * Waiting is what a CLAIM needs and a reconciliation does not. `HISTORY.md` and
-   * the hub block fail fast on purpose — their caller can retry a whole
-   * command. A correlative mint and the process registry cannot: by the time they
-   * take the lock the number is being handed out or the process is already
-   * spawned, so losing the race there loses real work rather than a retry.
+   * Total budget to WAIT for a lock another holder is actively using before a
+   * `LockBusyError`. Absent, it is {@link DEFAULT_LOCK_WAIT_MS}: a hub busy with
+   * another command for a few seconds is not a reason to fail this one. An
+   * explicit value always wins, `0` included (fail on the spot).
    */
   waitMs?: number;
   /** Poll step while waiting for a busy lock. */
   waitStepMs?: number;
+  /** How a wait step passes. Injected so a test spends no real time waiting. */
+  sleep?: (ms: number) => Promise<void>;
   /**
    * Retained for source compatibility. Releases now always remove their own
    * lock rather than writing the historical empty marker: a marker let two
@@ -48,16 +45,34 @@ export interface LockOptions {
 }
 
 export class LockBusyError extends Error {
+  /** The code a command that lets this error through answers with. */
+  readonly code = "LOCK_BUSY";
+
   constructor(
     public lockPath: string,
     public holder: LockFileContent,
+    /** How long this acquisition waited before giving up. */
+    public waitedMs = 0,
   ) {
-    super(`Lock at ${lockPath} held by pid ${holder.pid} since ${holder.ts}`);
+    super(lockBusyMessage(holder, waitedMs));
     this.name = "LockBusyError";
   }
 }
 
+/** Cause and next action of a busy lock, in the words every caller reports. */
+function lockBusyMessage(holder: LockFileContent, waitedMs: number): string {
+  const waited = waitedMs > 0 ? ` y siguió ocupado tras esperar ${seconds(waitedMs)} s` : "";
+  return `el hub está ocupado por otro proceso (pid ${holder.pid} desde ${holder.ts})${waited}; reintentá cuando termine (un candado abandonado vence a los 5 min)`;
+}
+
+function seconds(ms: number): string {
+  return String(Math.round(ms / 100) / 10);
+}
+
 export const DEFAULT_LOCK_TTL_MS = 5 * 60 * 1000;
+
+/** How long an acquisition waits for a live holder when its caller does not say. */
+export const DEFAULT_LOCK_WAIT_MS = 10_000;
 
 const MAX_CLAIM_RETRIES = 3;
 
@@ -121,20 +136,21 @@ interface LockRequest {
   pid: number;
   now: () => number;
   ts: number;
-  deadline: number;
+  waitMs: number;
   waitStepMs: number;
+  sleep: (ms: number) => Promise<void>;
 }
 
 function lockRequest(options: LockOptions): LockRequest {
   const now = options.now ?? Date.now;
-  const ts = now();
   return {
     ttlMs: options.ttlMs ?? DEFAULT_LOCK_TTL_MS,
     pid: options.pid ?? process.pid,
     now,
-    ts,
-    deadline: ts + (options.waitMs ?? 0),
+    ts: now(),
+    waitMs: options.waitMs ?? DEFAULT_LOCK_WAIT_MS,
     waitStepMs: options.waitStepMs ?? DEFAULT_WAIT_STEP_MS,
+    sleep: options.sleep ?? sleep,
   };
 }
 
@@ -155,10 +171,11 @@ async function waitForLock(
   let lastSeen: LockFileContent | null = null;
   // Two budgets, and conflating them breaks either one. `steals` bounds how often
   // a competing claimer may take the slot we just cleared — the fail-fast caller's
-  // only bound. `deadline` bounds how long a WAITING caller sits on a holder that
-  // is alive and working, and while there is clock left, contention is not a steal:
-  // N claimers queueing on one released marker would otherwise burn three attempts
-  // each and all report "busy" over a lock nobody holds.
+  // only bound. The wait budget bounds how long a WAITING caller sits on a holder
+  // that is alive and working, and while there is budget left, contention is not a
+  // steal: N claimers queueing on one released marker would otherwise burn three
+  // attempts each and all report "busy" over a lock nobody holds.
+  const wait = { spentMs: 0 };
   let steals = 0;
   while (steals < MAX_CLAIM_RETRIES) {
     const step = await tryAcquireStep(fs, lockPath, serialized, request.now(), request.ttlMs);
@@ -167,20 +184,24 @@ async function waitForLock(
     }
 
     if (step.kind === "held") {
-      if (await keepWaiting(request.now, request.deadline, request.waitStepMs)) continue;
-      throw new LockBusyError(lockPath, step.holder);
+      if (await keepWaiting(request, wait, request.waitStepMs)) continue;
+      throw new LockBusyError(lockPath, step.holder, wait.spentMs);
     }
     if (step.lastSeen !== null) lastSeen = step.lastSeen;
 
     // Stale, release marker, corrupt or already gone: the local section either
     // cleared the old content or observed an already-free path. Yield before
     // retrying so a just-released in-process holder cannot be starved.
-    if (await keepWaiting(request.now, request.deadline, 0)) continue;
+    if (await keepWaiting(request, wait, 0)) continue;
     steals++;
   }
 
   // Exceeded retries — another claimer kept stealing the slot. Surface as busy.
-  throw new LockBusyError(lockPath, lastSeen ?? { pid: 0, ts: new Date(request.ts).toISOString() });
+  throw new LockBusyError(
+    lockPath,
+    lastSeen ?? { pid: 0, ts: new Date(request.ts).toISOString() },
+    wait.spentMs,
+  );
 }
 
 export async function acquireLock(
@@ -221,13 +242,20 @@ async function readSlot(
 /**
  * Whether there is still wait budget, sleeping `stepMs` before the next attempt.
  *
+ * The budget is spent by the steps slept, not read off `now`: `now` dates the
+ * lock and may be a fixed clock, and a wait measured against it would never end.
  * `stepMs: 0` still yields to the event loop, which is what lets the in-process
  * holder actually reach its `release()` instead of being starved by a tight
- * retry loop in the same tick.
+ * retry loop in the same tick, and it still spends a millisecond of budget.
  */
-async function keepWaiting(now: () => number, deadline: number, stepMs: number): Promise<boolean> {
-  if (now() >= deadline) return false;
-  await sleep(stepMs);
+async function keepWaiting(
+  request: LockRequest,
+  wait: { spentMs: number },
+  stepMs: number,
+): Promise<boolean> {
+  if (wait.spentMs >= request.waitMs) return false;
+  await request.sleep(stepMs);
+  wait.spentMs += Math.max(stepMs, 1);
   return true;
 }
 
@@ -271,11 +299,11 @@ function makeHandle(
 
 /**
  * Acquire the cwd-level lock, run `fn`, release in finally. Centralizes the
- * acquire/try/release pattern used by services that touch HISTORY.md or the
- * AGENTS.md hub block.
+ * acquire/try/release pattern of every command that writes the hub.
  *
- * If the lock is busy, returns `{ error: "lock ocupado..." }` matching the
- * shape used by history-update-service. Other errors propagate.
+ * A live holder is waited for (see {@link LockOptions.waitMs}); if it is still
+ * there when the wait runs out, returns `{ error }` with its cause and what to
+ * do, for the caller to answer `LOCK_BUSY`. Other errors propagate.
  */
 export async function withCwdLock<T>(
   fs: FileSystemPort,
@@ -287,11 +315,7 @@ export async function withCwdLock<T>(
   try {
     lock = await acquireLock(paths.cwdLockFile(), fs, options);
   } catch (err) {
-    if (err instanceof LockBusyError) {
-      return {
-        error: `lock ocupado (pid ${err.holder.pid} desde ${err.holder.ts}); reintenta o espera 5min`,
-      };
-    }
+    if (err instanceof LockBusyError) return { error: err.message };
     throw err;
   }
   try {

@@ -6,10 +6,10 @@ allowed-tools: ["Bash", "Read"]
 
 ## Run
 
-1. `aw export-scripts prepare --format human` (+ flags) → origin, material, destination, `input_digest`.
-2. Answer with one JSON — `aw export-scripts --help` publishes the envelope. `slug` goes at the root; copy `scope` **verbatim**, including `scope.seal`; 3 and 4 never repeat flags. The approved `NNN` is immutable.
-3. Write it with the file tool; `aw export-scripts validate --format human < <file>` → preview + digest; confirm scope.
-4. `aw export-scripts apply --approval <digest> < <file>`. Rejected? Fix, revalidate.
+1. `aw export-scripts prepare --format human` (+ flags) → origin, material, destination, suggested `NNN`.
+2. Answer with one JSON — `aw export-scripts --help` publishes the envelope. `slug` goes at the root; copy `scope` **verbatim** so 3 never repeats flags.
+3. Write it with the file tool; `aw export-scripts apply --dry-run --format human < <file>` shows what it writes and deletes.
+4. Once approved in the conversation: `aw export-scripts apply < <file>`. If `NNN` was taken, it uses the next and warns.
 
 ## What it produces
 

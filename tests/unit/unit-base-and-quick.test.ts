@@ -105,16 +105,9 @@ describe("unidades de PLAN y QUICK desde la base elegida, sin seguimiento", () =
       "--path",
       "cupon.ts",
     ];
-    const proposal = dataOf(hub.aw(["flow", "propose-commit", ...args]).json);
-    expect(proposal.branch).toBe(first.unit.branch);
-    const committed = hub.aw([
-      "flow",
-      "commit",
-      ...args,
-      "--approval",
-      proposal.approval as string,
-    ]);
+    const committed = hub.aw(["flow", "commit", ...args]);
     expect(committed.status, JSON.stringify(committed.json)).toBe(0);
+    expect(dataOf(committed.json).branch).toBe(first.unit.branch);
     expect(gitIn(first.unit.path, "log", "-1", "--format=%s")).toBe("fix: corrige el cupón");
     expect(gitIn(app, "rev-parse", "--abbrev-ref", "HEAD")).toBe("main");
     expect(readFileSync(join(hub.root, "CLAUDE.md"), "utf8")).toBe(declaredBlock);

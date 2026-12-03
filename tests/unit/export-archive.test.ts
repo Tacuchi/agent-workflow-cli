@@ -52,7 +52,6 @@ function answer(
   return JSON.stringify({
     version: 1,
     operation: "export-scripts",
-    input_digest: prepared.request.input_digest,
     state: "proposed",
     scope: prepared.scope,
     slug: SLUG,
@@ -268,25 +267,20 @@ describe("export-scripts apply en un hub real", () => {
   });
   afterEach(() => hub.dispose());
 
-  it("borra lo consumido, sin archivo/, y el commit lleva el bundle y los borrados", () => {
+  it("apply escribe en una sola llamada: borra lo consumido, sin archivo/, y el commit lleva el bundle y los borrados", () => {
     const flags = ["--date", DATE];
     const prepared = ok(hub.aw(["export-scripts", "prepare", ...flags]))
       .prepared as unknown as ExportPrepared;
     const raw = answer(prepared);
-    const validated = ok(hub.aw(["export-scripts", "validate", ...flags], raw));
-    const applied = ok(
-      hub.aw(
-        ["export-scripts", "apply", ...flags, "--approval", validated.approval_digest as string],
-        raw,
-      ),
-    );
+    const result = hub.aw(["export-scripts", "apply"], raw);
+    const applied = ok(result);
+    expect(result.json.warnings ?? []).toEqual([]);
     const unit = bundleUnit(prepared, SLUG);
     expect(unit).toBe("docs/scripts/001-tablas-base");
     expect(existsSync(join(hub.root, unit, "archivo"))).toBe(false);
+    expect(existsSync(join(hub.root, unit, ".aw-consumed"))).toBe(false);
     expect(existsSync(join(hub.root, "docs/scripts/legado.sql"))).toBe(false);
     expect(existsSync(join(hub.root, "docs/scripts/pendientes"))).toBe(false);
-    // The reserved folder goes once the bundle stands under its own name.
-    expect(existsSync(join(hub.root, prepared.reservation as string))).toBe(false);
     const manifest = JSON.parse(readFileSync(join(hub.root, unit, "bundle.json"), "utf8"));
     expect(manifest.origin.pending).toMatchObject([
       { path: "docs/scripts/pendientes/plan-001/01-a.sql" },
@@ -306,7 +300,61 @@ describe("export-scripts apply en un hub real", () => {
     ]) {
       expect(commit).toContain(path);
     }
+    expect(commit).toContain("aw flow commit --source hub");
     expect(commit).not.toContain("archivo/");
     expect(commit).not.toMatch(/sesi[oó]n/i);
+  });
+
+  it("--dry-run muestra lo que escribiría y borraría, y no escribe nada", () => {
+    const prepared = ok(hub.aw(["export-scripts", "prepare", "--date", DATE]))
+      .prepared as unknown as ExportPrepared;
+    const preview = ok(hub.aw(["export-scripts", "apply", "--dry-run"], answer(prepared)));
+    expect(preview.dry_run).toBe(true);
+    const unit = bundleUnit(prepared, SLUG);
+    const shown = preview.preview as {
+      destination: string;
+      files: Array<{ path: string }>;
+      removes: Array<{ path: string }>;
+    };
+    expect(shown.destination).toBe(unit);
+    expect(shown.files.map((file) => file.path)).toContain(`${unit}/bundle.json`);
+    expect(shown.removes.map((file) => file.path)).toEqual([
+      "docs/scripts/pendientes/plan-001/01-a.sql",
+      "docs/scripts/legado.sql",
+    ]);
+    expect(existsSync(join(hub.root, unit))).toBe(false);
+    expect(existsSync(join(hub.root, "docs/scripts/legado.sql"))).toBe(true);
+  });
+
+  it("un --approval y un input_digest sobrantes se ignoran con aviso y el bundle se publica", () => {
+    const prepared = ok(hub.aw(["export-scripts", "prepare", "--date", DATE]))
+      .prepared as unknown as ExportPrepared;
+    const raw = JSON.stringify({
+      ...JSON.parse(answer(prepared)),
+      input_digest: prepared.request.input_digest,
+    });
+    const result = hub.aw(["export-scripts", "apply", "--approval", "abc123"], raw);
+    const applied = ok(result);
+    expect((applied.written as string[]).length).toBeGreaterThan(0);
+    expect(existsSync(join(hub.root, bundleUnit(prepared, SLUG), "bundle.json"))).toBe(true);
+    const warnings = result.json.warnings as Array<{ code: string; message: string }>;
+    expect(warnings.map((warning) => warning.code).sort()).toEqual([
+      "FLAG_IGNORED",
+      "INPUT_DIGEST_IGNORED",
+    ]);
+    expect(warnings.find((warning) => warning.code === "FLAG_IGNORED")?.message).toContain(
+      "--approval",
+    );
+  });
+
+  it("validate responde con su reemplazo y no ejecuta nada", () => {
+    const prepared = ok(hub.aw(["export-scripts", "prepare", "--date", DATE]))
+      .prepared as unknown as ExportPrepared;
+    const result = hub.aw(["export-scripts", "validate"], answer(prepared));
+    expect(result.status).toBe(1);
+    const error = result.json.error as { code: string; message: string };
+    expect(error.code).toBe("RENAMED");
+    expect(error.message).toContain("export-scripts apply --dry-run");
+    expect(existsSync(join(hub.root, bundleUnit(prepared, SLUG)))).toBe(false);
   });
 });

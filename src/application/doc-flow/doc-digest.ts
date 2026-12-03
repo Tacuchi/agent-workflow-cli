@@ -2,8 +2,8 @@ import { createHash } from "node:crypto";
 import type { FileSystemPort } from "../../ports/file-system.js";
 import { digestOf } from "../byte-digest.js";
 
-/** The read digest of a document that does not exist yet (spec-new, plan-new). */
-export const ABSENT_DOCUMENT = "absent";
+/** The read digest of a document that does not exist yet. */
+const ABSENT_DOCUMENT = "absent";
 
 /** What one instance read: the bytes' SHA-256, or {@link ABSENT_DOCUMENT}. */
 export async function readDigestOf(fs: FileSystemPort, absolute: string): Promise<string> {
@@ -30,8 +30,8 @@ export interface DocChangedFailure {
 }
 
 /**
- * The guard every spec or plan write passes (spec 066, ID04): the bytes on disk
- * must still be the ones this instance read. The digest travels in the
+ * The guard a write that quotes a read digest passes: the bytes on disk must
+ * still be the ones this instance read. The digest travels in the
  * conversation, never on disk, so two instances never share a lock to orphan.
  */
 export async function guardUnchanged(

@@ -14,11 +14,10 @@ import {
 import { Logger } from "../application/logging/logger.js";
 import { legacyBlockFiles } from "../application/parsers/hub-block.js";
 import { PathsService } from "../application/paths-service.js";
-import { preparationMismatch, recordPreparation } from "../application/preparation-receipts.js";
 import { retiredNameState } from "../application/retired-name-migration.js";
 import { resolveSkills } from "../application/skills-resolver-service.js";
 import { redactSensitiveText, redactSensitiveValue } from "../domain/redaction.js";
-import type { CommandResult, ExitCode } from "../domain/types.js";
+import type { CliWarning, CommandResult, ExitCode } from "../domain/types.js";
 import { isAgentWorkflowRoot } from "../runtime/agent-workflow-marker.js";
 import { RuntimeConfigService } from "../runtime/config-service.js";
 import {
@@ -60,6 +59,7 @@ import {
   writeStdout,
 } from "./render.js";
 import type { CliContext } from "./types.js";
+import { redactWarnings, renderHumanWarnings, withWarnings } from "./warnings.js";
 
 async function run(argv: string[]): Promise<ExitCode> {
   const fs = new NodeFileSystem();
@@ -336,32 +336,19 @@ async function executeCommand(
   hubFs: MaterializingHubFileSystem,
 ): Promise<ExitCode> {
   await ctx.logger?.info(formatCommandInvocation(parsed));
-  // Before `execute`, so a flag the command would ignore can never leave it
-  // waiting on a stdin its caller meant to replace.
+  // Read before `execute`; an unknown flag is a warning that travels with the
+  // command's own result, whatever that result is.
   const gate = gateFlags(command, parsed);
-  if (gate.kind === "refuse") {
-    await ctx.logger?.error(formatCommandOutcome(command.name, gate.result.exitCode));
-    emit(gate.result, command, output);
-    return gate.result.exitCode;
-  }
-  if (gate.notice !== undefined) writeStderr(gate.notice);
   try {
-    const approval = parsed.values.get("approval");
-    if (approval && HUB_SEALED_COMMANDS.has(command.name)) {
-      const mismatch = await preparationMismatch(ctx.paths, command.name, approval);
-      if (mismatch) {
-        const refused = fail("HUB_MISMATCH", mismatch);
-        emit(refused, command, output);
-        return refused.exitCode;
-      }
-    }
     const commandCtx =
       commandOwnsMaterializationReceipt(command.name) ||
       (await machineScopedWithoutHub(command.name, ctx))
         ? { ...ctx, fs: ctx.rawFs ?? ctx.fs }
         : ctx;
-    const result = attachMaterializationReceipt(await command.execute(parsed, commandCtx), hubFs);
-    await recordCommandPreparation(result, command, parsed, ctx);
+    const result = withWarnings(
+      attachMaterializationReceipt(await command.execute(parsed, commandCtx), hubFs),
+      gate.warnings,
+    );
     await ctx.logger?.log(
       result.ok ? "info" : "error",
       formatCommandOutcome(command.name, result.exitCode),
@@ -370,7 +357,7 @@ async function executeCommand(
     return result.exitCode;
   } catch (err) {
     await ctx.logger?.error(formatCommandError(command.name, err));
-    return commandCrashExit(err, command, output, hubFs);
+    return commandCrashExit(err, command, output, hubFs, gate.warnings);
   }
 }
 
@@ -379,28 +366,21 @@ function commandCrashExit(
   command: CliCommand,
   output: OutputMode,
   hubFs: MaterializingHubFileSystem,
+  warnings: readonly CliWarning[],
 ): ExitCode {
   const message = redactSensitiveText(err instanceof Error ? err.message : String(err));
   // A hub refused mid-command (a materializing write, a guarded path) keeps its
   // own code, as when resolution refuses it before the command runs.
   const code = err instanceof HubResolutionError ? err.code : "UNHANDLED";
-  emit(fail(code, message), command, output, adoptionNotice(command, hubFs));
+  emit(
+    withWarnings(fail(code, message), warnings),
+    command,
+    output,
+    adoptionNotice(command, hubFs),
+  );
   return 1;
 }
 
-const HUB_SEALED_COMMANDS = new Set([
-  "hub-tidy",
-  "hub-compact",
-  "export-scripts",
-  "capability",
-  "reseal",
-  "settle",
-  "flow",
-  "discard",
-  "doctor",
-]);
-
-/** Services whose public output already declares the exact first-write effects. */
 /**
  * A machine-scoped command launched where no hub resolved writes host and user
  * state (`~/.claude/settings.json`, `~/.<ns>/hubs.json`), never a hub: with the
@@ -515,8 +495,13 @@ function emit(
   mode: OutputMode,
   adopted?: string,
 ): void {
-  if (outcome.suppressOutput) return;
+  // stdout belongs to a protocol there; its warnings still reach stderr.
+  if (outcome.suppressOutput) {
+    warnOnStderr(outcome.warnings ?? []);
+    return;
+  }
   const result = outcome.ok ? outcome : withNextStep(outcome);
+  const warnings = result.warnings ?? [];
   // Before anything the command prints: the adoption is the frame its output
   // happened in, and it reads as an afterthought underneath a JSON blob.
   if (adopted !== undefined && mode.format === "human" && command.renderRawJson === undefined) {
@@ -524,20 +509,32 @@ function emit(
   }
   if (command.renderRawJson !== undefined) {
     writeStdout(command.renderRawJson(result));
+    warnOnStderr(warnings);
     return;
   }
   if (result.ok && result.data === undefined) {
     // Command already wrote stdout itself (custom rendering); nothing more to emit.
+    warnOnStderr(warnings);
     return;
   }
   if (mode.format === "human") {
     const rendered = renderHumanProjection(result, command, mode);
     if (rendered !== undefined) {
-      writeStdout(rendered);
+      const block = renderHumanWarnings(warnings);
+      writeStdout(block === "" ? rendered : `${rendered}\n${forPerson(block, mode)}`);
       return;
     }
   }
   emitJson(result, command, mode);
+}
+
+/**
+ * Warnings where stdout belongs to the command (a raw protocol payload, its own
+ * rendering): stderr keeps them visible without corrupting what it printed.
+ */
+function warnOnStderr(warnings: readonly CliWarning[]): void {
+  const block = renderHumanWarnings(warnings);
+  if (block !== "") writeStderr(block);
 }
 
 /** A failed result with the typed next step its error knows, in `data.next_step`. */
@@ -547,23 +544,50 @@ function withNextStep(result: CommandResult): CommandResult {
   return { ...result, data: { ...(result.data as object | undefined), ...next } };
 }
 
+/**
+ * JSON output. Success prints the data itself; its warnings ride in it as
+ * `warnings` when it is an object without that key, and go to stderr
+ * otherwise. Failure prints the envelope, with `warnings` next to `error` and
+ * `data`.
+ */
 function emitJson(result: CommandResult, command: CliCommand, mode: OutputMode): void {
+  const warnings = result.warnings ?? [];
   if (result.ok) {
     const data =
       command.projectJson === undefined
         ? result.data
         : command.projectJson(result.data, { detail: mode.detail });
+    if (warnings.length === 0) {
+      writeStdout(renderRaw(data));
+      return;
+    }
+    // A payload that already owns a `warnings` key keeps it: the CLI's go to stderr.
+    if (isPlainObject(data) && !("warnings" in data)) {
+      writeStdout(renderRaw({ ...data, warnings: redactWarnings(warnings) }));
+      return;
+    }
     writeStdout(renderRaw(data));
+    warnOnStderr(warnings);
     return;
   }
-  const payload: { ok: boolean; error: typeof result.error; data?: unknown } = {
+  const payload: {
+    ok: boolean;
+    error: typeof result.error;
+    data?: unknown;
+    warnings?: CliWarning[];
+  } = {
     ok: result.ok,
     error: redactErrorEnvelope(
       result.error ?? { code: "UNKNOWN", message: "el comando falló sin detallar la causa" },
     ),
   };
   if (result.data !== undefined) payload.data = redactSensitiveValue(result.data);
+  if (warnings.length > 0) payload.warnings = redactWarnings(warnings);
   writeStdout(renderRaw(payload));
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function printHelp(commands: string[], mode: Pick<OutputMode, "ascii">, all = false): void {
@@ -615,33 +639,4 @@ function directoryFailure(err: unknown, parsed: ParsedArgs): null {
     details: { root: err.root, namespaces: err.namespaces },
   });
   return null;
-}
-
-async function recordCommandPreparation(
-  result: CommandResult,
-  command: CliCommand,
-  parsed: ParsedArgs,
-  ctx: CliContext,
-): Promise<void> {
-  if (
-    result.ok &&
-    HUB_SEALED_COMMANDS.has(command.name) &&
-    result.data &&
-    typeof result.data === "object"
-  ) {
-    const data = result.data as Record<string, unknown>;
-    const digest =
-      data.approval_digest ??
-      data.digest ??
-      (data.proposal && typeof data.proposal === "object"
-        ? (data.proposal as Record<string, unknown>).digest
-        : undefined);
-    if (typeof digest === "string" && digest.length > 0 && parsed.rest[0] !== "apply") {
-      try {
-        await recordPreparation(ctx.rawFs ?? ctx.fs, ctx.paths, command.name, digest);
-      } catch (error) {
-        writeStderr(`No se pudo guardar el recibo de preparación: ${String(error)}`);
-      }
-    }
-  }
 }

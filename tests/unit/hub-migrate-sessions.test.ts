@@ -155,16 +155,18 @@ describe("aw hub-migrate --documents", () => {
     );
     expect(existsSync(join(hub.root, ".workflow/compactions/plan-013.md"))).toBe(true);
 
-    // Un único commit, aprobado por su digest.
-    const commit = dataOf(applied.json).commit as { approval: string; paths: { path: string }[] };
-    const touched = commit.paths.map((entry) => entry.path);
+    // Un único commit, en una llamada.
+    const commit = dataOf(applied.json).commit as { message: string; paths: string[] };
+    const touched = commit.paths;
     expect(touched).not.toContain(SPEC);
     expect(
       touched.every((path) => path.startsWith("docs/plans/") || path.startsWith(".workflow/")),
     ).toBe(true);
     const before = hub.git("rev-list", "--count", "HEAD").trim();
-    const done = hub.aw(["hub-migrate", "--documents", "--commit", "--approval", commit.approval]);
+    expect(dataOf(applied.json).next).toBe("aw hub-migrate --documents --commit");
+    const done = hub.aw(["hub-migrate", "--documents", "--commit"]);
     expect(done.status, JSON.stringify(done.json)).toBe(0);
+    expect(hub.git("log", "-1", "--format=%s").trim()).toBe(commit.message);
     expect(Number(hub.git("rev-list", "--count", "HEAD").trim())).toBe(Number(before) + 1);
     expect(hub.changed()).toEqual([]);
 

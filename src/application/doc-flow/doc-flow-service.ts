@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { DEFAULT_CORE_DOCS_CANON } from "../../domain/docs-canon.js";
 import { withSpecBaseline } from "../../domain/lineage.js";
+import type { CliWarning } from "../../domain/types.js";
 import type { FileSystemPort } from "../../ports/file-system.js";
 import { parseMdSectionBilingual, scanMarkdown } from "../markdown.js";
 import { readHubBlock } from "../parsers/hub-block.js";
@@ -9,13 +10,7 @@ import type { PathsService } from "../paths-service.js";
 import { resolveHubRootFrom } from "../paths-service.js";
 import { planGrammarAtPublication } from "../plan-lint-service.js";
 import { HUB_MIGRATE_COMMAND, validatePlanStatusContract } from "../plan-status-contract.js";
-import {
-  ABSENT_DOCUMENT,
-  approvalDigest,
-  guardUnchanged,
-  readDigestOf,
-  textDigest,
-} from "./doc-digest.js";
+import { textDigest } from "./doc-digest.js";
 import { publishNumbered } from "./numbering.js";
 
 /** The four flows whose only durable effect is their own document. */
@@ -33,15 +28,16 @@ export interface DocFlowFailure {
   action: string;
 }
 
-export type DocFlowResult<T> = { ok: true; value: T } | { ok: false; failure: DocFlowFailure };
+/** A success carries the warnings of what the flow noticed and went on with. */
+export type DocFlowResult<T> =
+  | { ok: true; value: T; warnings: CliWarning[] }
+  | { ok: false; failure: DocFlowFailure };
 
 /** Where a document flow stands, derived on every call from the document alone. */
 export interface DocFlowReading {
   flow: DocumentFlow | "plan-exec";
   /** Hub-relative document the flow reads (the spec for plan-new), `null` for spec-new. */
   doc: string | null;
-  /** What this instance read; every save quotes it back. Lives in the conversation only. */
-  read_digest: string;
   /** The document's own state field, as the position of the flow. */
   state: string | null;
   /** What the flow does next, in one line. */
@@ -50,13 +46,13 @@ export interface DocFlowReading {
   destination: string | null;
 }
 
-export interface DocFlowSavePreview {
-  status: "preview";
+export interface DocFlowSaveDryRun {
+  status: "dry-run";
   flow: DocumentFlow;
+  /** Where it would write; a new document shows its number as `NNN` until it is written. */
   target: string;
-  /** The approval the person gives in the conversation; `save --approval` quotes it. */
-  approval: string;
-  /** SHA-256 of the bytes that would be written (state sealed by the CLI). */
+  /** The bytes it would write, with the state sealed by the CLI. */
+  content: string;
   content_digest: string;
   state: string;
 }
@@ -77,15 +73,13 @@ interface Located {
 
 async function locate(fs: FileSystemPort, paths: PathsService): Promise<DocFlowResult<Located>> {
   const root = await resolveHubRootFrom(fs, paths);
-  return {
-    ok: true,
-    value: { root, specDir: DEFAULT_CORE_DOCS_CANON.spec, planDir: DEFAULT_CORE_DOCS_CANON.plan },
-  };
+  return ok({ root, specDir: DEFAULT_CORE_DOCS_CANON.spec, planDir: DEFAULT_CORE_DOCS_CANON.plan });
 }
 
 /**
- * Reads where a document flow stands (spec 066, ID03): from the document's own
- * state field, never from a run file. Writes nothing, creates no session.
+ * Reads where a document flow stands from the document's own state field.
+ * A state the flow expects but the document has not reached yet is a warning:
+ * the reading is still returned. Writes nothing.
  */
 export async function readDocFlow(
   fs: FileSystemPort,
@@ -99,7 +93,6 @@ export async function readDocFlow(
     return ok({
       flow: input.flow,
       doc: null,
-      read_digest: ABSENT_DOCUMENT,
       state: null,
       next: "redactá la spec y guardala con 'aw flow save --flow spec-new --slug <slug>'",
       destination: specDir,
@@ -116,18 +109,18 @@ export async function readDocFlow(
   if (!(await fs.exists(absolute))) {
     return refuse("DOC_FLOW_DOC_ABSENT", `'${input.doc}' no existe`, "verificá la ruta");
   }
-  const text = await fs.readText(absolute);
-  const read_digest = await readDigestOf(fs, absolute);
-  const position = positionOf(input.flow, text);
+  const position = positionOf(input.flow, await fs.readText(absolute));
   if (!position.ok) return position;
-  return ok({
-    flow: input.flow,
-    doc: input.doc,
-    read_digest,
-    state: position.value.state,
-    next: position.value.next,
-    destination: input.flow === "plan-new" ? planDir : null,
-  });
+  return ok(
+    {
+      flow: input.flow,
+      doc: input.doc,
+      state: position.value.state,
+      next: position.value.next,
+      destination: input.flow === "plan-new" ? planDir : null,
+    },
+    position.warnings,
+  );
 }
 
 function positionOf(
@@ -135,30 +128,7 @@ function positionOf(
   text: string,
 ): DocFlowResult<{ state: string; next: string }> {
   if (flow === "plan-exec") return execPositionOf(text);
-  if (flow === "spec-refine" || flow === "plan-new") {
-    const status = specStatusOf(text);
-    if (status === "abandoned" || status === "superseded") {
-      return refuse(
-        "DOC_FLOW_SPEC_CLOSED",
-        `la spec está ${status}: no se refina ni se planifica`,
-        "elegí una spec vigente",
-      );
-    }
-    if (flow === "plan-new" && status !== "ready-for-plan") {
-      return refuse(
-        "DOC_FLOW_SPEC_NOT_READY",
-        `la spec está ${status}: plan-new necesita ready-for-plan`,
-        "refinala primero con /w:spec-refine",
-      );
-    }
-    return ok({
-      state: status,
-      next:
-        flow === "plan-new"
-          ? "redactá el plan y guardalo con 'aw flow save --flow plan-new --doc <spec> --slug <slug>'"
-          : "cerrá los huecos de la spec y guardala con 'aw flow save --flow spec-refine --doc <spec>'",
-    });
-  }
+  if (flow === "spec-refine" || flow === "plan-new") return specPositionOf(flow, text);
   const status = parsePlanStatus(text);
   if (status.unmigrated !== null) {
     return refuse(
@@ -167,17 +137,53 @@ function positionOf(
       `migrá el hub con '${HUB_MIGRATE_COMMAND}'`,
     );
   }
-  if (status.declared !== "draft" && status.declared !== "ready" && status.declared !== "absent") {
-    return refuse(
-      "DOC_FLOW_PLAN_NOT_REFINABLE",
-      `el plan está ${status.declared}: plan-refine sólo reforma un plan draft o ready`,
-      "un plan en ejecución sigue con /w:plan-exec",
-    );
-  }
-  return ok({
-    state: status.declared === "absent" ? "draft" : status.declared,
-    next: "reformá el plan y guardalo con 'aw flow save --flow plan-refine --doc <plan>'",
-  });
+  const refinable =
+    status.declared === "draft" || status.declared === "ready" || status.declared === "absent";
+  return ok(
+    {
+      state: status.declared === "absent" ? "draft" : status.declared,
+      next: "reformá el plan y guardalo con 'aw flow save --flow plan-refine --doc <plan>'",
+    },
+    refinable
+      ? []
+      : [
+          {
+            code: "DOC_FLOW_PLAN_NOT_REFINABLE",
+            message: `el plan está ${status.declared}: plan-refine reforma un plan draft o ready`,
+            action: "un plan en ejecución sigue con /w:plan-exec; uno cerrado, con un plan nuevo",
+          },
+        ],
+  );
+}
+
+/** Where a spec flow stands; a closed spec is a warning and the reading goes on. */
+function specPositionOf(
+  flow: "spec-refine" | "plan-new",
+  text: string,
+): DocFlowResult<{ state: string; next: string }> {
+  const status = specStatusOf(text);
+  const closed = status === "abandoned" || status === "superseded";
+  const warnings: CliWarning[] = closed
+    ? [
+        {
+          code: "DOC_FLOW_SPEC_CLOSED",
+          message: `la spec está ${status}: no se refina ni se planifica`,
+          action: "elegí una spec vigente, o seguí si la persona lo decidió",
+        },
+      ]
+    : flow === "plan-new"
+      ? specReadiness(status)
+      : [];
+  return ok(
+    {
+      state: status,
+      next:
+        flow === "plan-new"
+          ? "redactá el plan y guardalo con 'aw flow save --flow plan-new --doc <spec> --slug <slug>'"
+          : "cerrá los huecos de la spec y guardala con 'aw flow save --flow spec-refine --doc <spec>'",
+    },
+    warnings,
+  );
 }
 
 /** Where an execution stands: the plan's state and its own re-entry point. */
@@ -190,28 +196,43 @@ function execPositionOf(text: string): DocFlowResult<{ state: string; next: stri
       `migrá el hub con '${HUB_MIGRATE_COMMAND}'`,
     );
   }
-  if (status.declared !== "ready" && status.declared !== "in-progress") {
-    return refuse(
-      "DOC_FLOW_PLAN_NOT_EXECUTABLE",
-      `el plan está ${status.declared}: sólo se ejecuta un plan ready o in-progress`,
-      "refinalo hasta ready con /w:plan-refine",
-    );
-  }
-  return ok({
-    state: status.declared,
-    next:
-      status.next_step !== null
-        ? `próximo paso ${status.next_step.text}`
-        : "abrí el primer lote pendiente de '## Execution batches'",
-  });
+  const executable = status.declared === "ready" || status.declared === "in-progress";
+  return ok(
+    {
+      state: status.declared,
+      next:
+        status.next_step !== null
+          ? `próximo paso ${status.next_step.text}`
+          : "abrí el primer lote pendiente de '## Execution batches'",
+    },
+    executable
+      ? []
+      : [
+          {
+            code: "DOC_FLOW_PLAN_NOT_EXECUTABLE",
+            message: `el plan está ${status.declared}: se ejecuta un plan ready o in-progress`,
+            action: "refinalo hasta ready con /w:plan-refine",
+          },
+        ],
+  );
+}
+
+/** The warning a plan-new owes when its spec has not reached ready-for-plan. */
+function specReadiness(status: string): CliWarning[] {
+  if (status === "ready-for-plan") return [];
+  return [
+    {
+      code: "DOC_FLOW_SPEC_NOT_READY",
+      message: `la spec está ${status}: plan-new parte de una spec ready-for-plan`,
+      action: "refinala con /w:spec-refine, o seguí si la persona lo decidió",
+    },
+  ];
 }
 
 /**
- * Saves a document flow's result in two calls that share nothing on disk:
- * without `approval` it returns the sealed preview and the approval digest; with
- * the digest the person approved it writes — only if the document is still the
- * one read (`DOC_CHANGED_SINCE_READ` otherwise) and only that document.
- * A refused answer costs nothing: there are no attempts to count.
+ * Saves a document flow's result in one call: the CLI seals the state and
+ * writes only the flow's document. With `dry_run` it returns what it would
+ * write and writes nothing. Plan grammar and a spec not yet ready are warnings.
  */
 export async function saveDocFlow(
   fs: FileSystemPort,
@@ -220,66 +241,57 @@ export async function saveDocFlow(
     flow: DocumentFlow;
     doc?: string;
     slug?: string;
-    read_digest: string;
     content: string;
-    approval?: string;
+    dry_run?: boolean;
   },
-): Promise<DocFlowResult<DocFlowSavePreview | DocFlowSaveApplied>> {
+): Promise<DocFlowResult<DocFlowSaveDryRun | DocFlowSaveApplied>> {
   const located = await locate(fs, paths);
   if (!located.ok) return located;
   const { root, specDir, planDir } = located.value;
   const shape = checkSaveShape(input);
   if (shape !== null) return { ok: false, failure: shape };
+  const read = input.doc === undefined ? null : join(root, input.doc);
+  if (read !== null && !(await fs.exists(read))) {
+    return refuse("DOC_FLOW_DOC_ABSENT", `'${input.doc}' no existe`, "verificá la ruta");
+  }
   const creates = input.flow === "spec-new" || input.flow === "plan-new";
   const sealed = await sealContent(fs, paths, { root, specDir }, input.flow, input.content);
-  if (!sealed.ok) return sealed;
+  const warnings =
+    input.flow === "plan-new" && read !== null
+      ? [...specReadiness(specStatusOf(await fs.readText(read))), ...sealed.warnings]
+      : sealed.warnings;
   const kind = input.flow.startsWith("spec") ? "spec" : "plan";
   const dir = kind === "spec" ? specDir : planDir;
-  const target = creates ? `${dir}/NNN-${kind}-${input.slug}.md` : (input.doc as string);
-  const content_digest = textDigest(sealed.value.content);
-  const approval = approvalDigest({
-    flow: input.flow,
-    target,
-    read: input.read_digest,
-    content: content_digest,
-  });
-  const { state } = sealed.value;
-  if (input.approval === undefined) {
-    return ok({ status: "preview", flow: input.flow, target, approval, content_digest, state });
-  }
-  if (input.approval !== approval) {
-    return refuse(
-      "DOC_FLOW_APPROVAL_MISMATCH",
-      "la aprobación no corresponde a estos bytes, este documento o esta lectura",
-      "pedí una vista previa nueva sin --approval y aprobá su digest",
+  const { content, state } = sealed;
+  if (input.dry_run === true) {
+    const target = creates ? `${dir}/NNN-${kind}-${input.slug}.md` : (input.doc as string);
+    const content_digest = textDigest(content);
+    return ok(
+      { status: "dry-run", flow: input.flow, target, content, content_digest, state },
+      warnings,
     );
   }
-  // The guard runs on the very document the instance read: the spec for
-  // plan-new (a plan derived from a spec that moved is derived from nothing).
-  if (input.doc !== undefined) {
-    const changed = await guardUnchanged(fs, join(root, input.doc), input.doc, input.read_digest);
-    if (changed !== null) return { ok: false, failure: changed };
-  }
   if (!creates) {
-    await fs.writeText(join(root, input.doc as string), sealed.value.content);
-    return ok({
-      status: "written",
-      flow: input.flow,
-      path: input.doc as string,
-      digest: content_digest,
-      state,
-    });
+    await fs.writeText(join(root, input.doc as string), content);
+    const path = input.doc as string;
+    return ok(
+      { status: "written", flow: input.flow, path, digest: textDigest(content), state },
+      warnings,
+    );
   }
   const published = await publishNumbered(fs, join(root, dir), kind, input.slug as string, (n) =>
-    numbered(sealed.value.content, n),
+    numbered(content, n),
   );
-  return ok({
-    status: "written",
-    flow: input.flow,
-    path: `${dir}/${published.path.split("/").at(-1)}`,
-    digest: textDigest(numbered(sealed.value.content, published.number)),
-    state,
-  });
+  return ok(
+    {
+      status: "written",
+      flow: input.flow,
+      path: `${dir}/${published.path.split("/").at(-1)}`,
+      digest: textDigest(numbered(content, published.number)),
+      state,
+    },
+    warnings,
+  );
 }
 
 /** What a save needs before anything is read: the slug of a new document, the read one's path. */
@@ -306,17 +318,20 @@ function checkSaveShape(input: {
   return null;
 }
 
-/** The CLI seals the state the flow promises; the author never writes it. */
+/**
+ * The CLI seals the state the flow promises; the author never writes it. What
+ * the plan grammar finds is returned as warnings next to the sealed bytes.
+ */
 async function sealContent(
   fs: FileSystemPort,
   paths: PathsService,
   { root, specDir }: { root: string; specDir: string },
   flow: DocumentFlow,
   content: string,
-): Promise<DocFlowResult<{ content: string; state: string }>> {
+): Promise<{ content: string; state: string; warnings: CliWarning[] }> {
   if (flow === "spec-new" || flow === "spec-refine") {
     const state = flow === "spec-new" ? "draft" : "ready-for-plan";
-    return ok({ content: withSpecStatus(content, state), state });
+    return { content: withSpecStatus(content, state), state, warnings: [] };
   }
   const state: PlanStateValue = hasOpenQuestions(content) ? "draft" : "ready";
   let text = withPlanState(content, state);
@@ -324,15 +339,18 @@ async function sealContent(
   const declared = block === null ? null : block.fuentes.map((source) => source.alias);
   const grammar = await planGrammarAtPublication(fs, root, text, declared, specDir, paths);
   const failures = [...grammar.failures, ...validatePlanStatusContract(text)];
-  if (failures.length > 0) {
-    return refuse(
-      "DOC_FLOW_PLAN_GRAMMAR",
-      failures.map((failure) => `${failure.code}: ${failure.message}`).join(" · "),
-      "corregí los bytes y pedí otra vista previa; 'aw plan lint' lista la gramática entera",
-    );
-  }
   if (grammar.seal.status === "sealed") text = withSpecBaseline(text, grammar.seal.baseline);
-  return ok({ content: text, state });
+  const warnings =
+    failures.length === 0
+      ? []
+      : [
+          {
+            code: "DOC_FLOW_PLAN_GRAMMAR",
+            message: failures.map((failure) => `${failure.code}: ${failure.message}`).join(" · "),
+            action: "corregí el plan y volvé a guardarlo; 'aw plan lint' lista la gramática entera",
+          },
+        ];
+  return { content: text, state, warnings };
 }
 
 function numbered(content: string, number: string): string {
@@ -388,8 +406,8 @@ function hasOpenQuestions(content: string): boolean {
   return /^\s*[-*]\s+\S/m.test(section) && !/^\s*[-*]\s+(ninguna|none)\b/im.test(section);
 }
 
-function ok<T>(value: T): DocFlowResult<T> {
-  return { ok: true, value };
+function ok<T>(value: T, warnings: CliWarning[] = []): DocFlowResult<T> {
+  return { ok: true, value, warnings };
 }
 
 function refuse<T>(code: string, message: string, action: string): DocFlowResult<T> {

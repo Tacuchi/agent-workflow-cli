@@ -17,7 +17,7 @@ const _SCRIPTS_REVERSE = fileURLToPath(
   new URL("../../skills/w/artifacts/artifacts-core/SCRIPTS.rollback.sql", import.meta.url),
 );
 /** Documented for a long time, accepted by the CLI never. */
-const NEVER_EXISTED = ["--skip-standalone", "--dry-run"];
+const NEVER_EXISTED = ["--skip-standalone"];
 
 describe("export-scripts — paridad entre guía directa y contrato generado", () => {
   it("nunca pide borrar un bundle publicado para regenerarlo", async () => {
@@ -67,9 +67,9 @@ describe("export-scripts — paridad entre guía directa y contrato generado", (
 
   /**
    * The drift this guards against was real: the manual documented
-   * `--skip-standalone` and `--dry-run` for versions, and the CLI accepted
-   * neither. A flag that only the doctrine believes in costs whoever follows it
-   * a failed invocation, and there is no test that would have caught it.
+   * `--skip-standalone` for versions, and the CLI never accepted it. A flag
+   * that only the doctrine believes in costs whoever follows it a failed
+   * invocation, and there is no test that would have caught it.
    */
   it("la doctrina no documenta argumentos que el comando no acepta", async () => {
     const guide = await readFile(DIRECT_GUIDE, "utf8");

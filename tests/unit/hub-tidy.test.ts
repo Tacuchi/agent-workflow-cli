@@ -68,16 +68,16 @@ describe("aw hub-tidy sobre un hub real", () => {
     expect(paths).toEqual(
       expect.arrayContaining(["insumos/acta.md", "docs/insumos/acta.md", "README.md"]),
     );
-    const proposed = hub.aw([
+    const committed = hub.aw([
       "flow",
-      "propose-commit",
+      "commit",
       "--source",
       "hub",
       "--message",
       "docs: orden",
       ...paths.flatMap((path) => ["--path", path]),
     ]);
-    expect(proposed.status, JSON.stringify(proposed.json)).toBe(0);
+    expect(committed.status, JSON.stringify(committed.json)).toBe(0);
 
     // Ya en docs/, lo que no tiene número se numera en su carpeta, después de lo tomado.
     expect(moves(view())).toEqual([

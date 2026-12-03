@@ -1,7 +1,8 @@
-// Spec 066, AC-01, AC-02 y AC-04: spec-new, spec-refine, plan-new y plan-refine
-// corren por `aw flow read`/`aw flow save` sobre un hub temporal sin crear
+// spec-new, spec-refine, plan-new y plan-refine corren por `aw flow read` y un
+// `aw flow save` de una sola llamada sobre un hub temporal, sin crear
 // `.workflow/sessions/`, `.flow-run.json` ni `.flow-attempts`, y cada recorrido
-// deja en el diff del hub sólo el documento de su flujo.
+// deja en el diff del hub sólo el documento de su flujo. La gramática del plan
+// y un estado previo no alcanzado salen como aviso y el documento se escribe.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -56,26 +57,18 @@ describe("flujos de documento sin sesión", () => {
   });
   afterEach(() => hub.dispose());
 
-  /** read → preview → approve, the whole save in the conversation. */
+  const codes = (json: Record<string, unknown>) =>
+    ((dataOf(json).warnings ?? []) as { code: string }[]).map((warning) => warning.code);
+
+  /** read, then one save: the approval lives in the conversation. */
   const save = (flow: string, content: string, extra: string[] = []) => {
     const doc = extra.includes("--doc") ? extra[extra.indexOf("--doc") + 1] : undefined;
     const read = hub.aw(["flow", "read", "--flow", flow, ...(doc ? ["--doc", doc] : [])]);
     expect(read.status, JSON.stringify(read.json)).toBe(0);
-    const digest = dataOf(read.json).read_digest as string;
-    const preview = hub.aw(
-      ["flow", "save", "--flow", flow, "--read-digest", digest, ...extra],
-      content,
-    );
-    expect(preview.status, JSON.stringify(preview.json)).toBe(0);
-    expect(dataOf(preview.json).status).toBe("preview");
-    // Nothing is written by a preview.
-    expect(hub.changed()).toEqual([]);
-    const approval = dataOf(preview.json).approval as string;
-    const written = hub.aw(
-      ["flow", "save", "--flow", flow, "--read-digest", digest, "--approval", approval, ...extra],
-      content,
-    );
+    expect(dataOf(read.json).read_digest).toBeUndefined();
+    const written = hub.aw(["flow", "save", "--flow", flow, ...extra], content);
     expect(written.status, JSON.stringify(written.json)).toBe(0);
+    expect(dataOf(written.json).status).toBe("written");
     return dataOf(written.json);
   };
 
@@ -128,54 +121,99 @@ describe("flujos de documento sin sesión", () => {
     expect(hub.sessionResidue()).toEqual([]);
   });
 
-  it("un rechazo de forma no cuesta nada: el mismo envío corregido se acepta", () => {
+  it("--dry-run muestra lo que escribiría sin escribir nada", () => {
+    const dry = hub.aw(
+      ["flow", "save", "--flow", "spec-new", "--slug", "cupones", "--dry-run"],
+      SPEC,
+    );
+    expect(dry.status, JSON.stringify(dry.json)).toBe(0);
+    expect(dataOf(dry.json)).toMatchObject({
+      status: "dry-run",
+      target: "docs/specs/NNN-spec-cupones.md",
+      state: "draft",
+    });
+    expect(dataOf(dry.json).content).toMatch(/^---\nstatus: draft\n---/);
+    expect(hub.changed()).toEqual([]);
+    const human = hub.awText(
+      ["flow", "save", "--flow", "spec-new", "--slug", "x", "--dry-run"],
+      SPEC,
+    );
+    expect(human).toContain("sin escribir: docs/specs/NNN-spec-x.md quedaría así (estado draft)");
+    expect(human).toContain("# Spec NNN — Cupones");
+    expect(hub.changed()).toEqual([]);
+  });
+
+  it("la gramática del plan y una spec sin refinar avisan, y el plan se escribe", () => {
     const created = save("spec-new", SPEC, ["--slug", "cupones"]);
     hub.checkpoint("spec");
     const specPath = created.path as string;
-    save("spec-refine", readFileSync(join(hub.root, specPath), "utf8"), ["--doc", specPath]);
-    hub.checkpoint("refine");
 
     const read = hub.aw(["flow", "read", "--flow", "plan-new", "--doc", specPath]);
-    const digest = dataOf(read.json).read_digest as string;
-    const bad = plan(specPath, "la rúbrica queda verde.");
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      const refused = hub.aw(
-        [
-          "flow",
-          "save",
-          "--flow",
-          "plan-new",
-          "--doc",
-          specPath,
-          "--slug",
-          "cupones",
-          "--read-digest",
-          digest,
-        ],
-        bad,
-      );
-      expect(refused.status).toBe(1);
-      expect((refused.json.error as { code: string }).code).toBe("DOC_FLOW_PLAN_GRAMMAR");
-    }
-    const good = hub.aw(
+    expect(read.status, JSON.stringify(read.json)).toBe(0);
+    expect(codes(read.json)).toEqual(["DOC_FLOW_SPEC_NOT_READY"]);
+
+    const written = hub.aw(
+      ["flow", "save", "--flow", "plan-new", "--doc", specPath, "--slug", "cupones"],
+      plan(specPath, "la rúbrica queda verde."),
+    );
+    expect(written.status, JSON.stringify(written.json)).toBe(0);
+    expect(codes(written.json).sort()).toEqual([
+      "DOC_FLOW_PLAN_GRAMMAR",
+      "DOC_FLOW_SPEC_NOT_READY",
+    ]);
+    expect(dataOf(written.json).path).toBe("docs/plans/001-plan-cupones.md");
+    expect(hub.changed()).toEqual(["docs/plans/001-plan-cupones.md"]);
+    expect(hub.sessionResidue()).toEqual([]);
+  });
+
+  it("un --read-digest o un --approval sobrante se ignora con aviso", () => {
+    const written = hub.aw(
       [
         "flow",
         "save",
         "--flow",
-        "plan-new",
-        "--doc",
-        specPath,
+        "spec-new",
         "--slug",
         "cupones",
         "--read-digest",
-        digest,
+        "absent",
+        "--approval",
+        "sha256:x",
       ],
-      plan(specPath, "`npx vitest run tests/cupon.test.ts` pasa."),
+      SPEC,
     );
-    expect(good.status).toBe(0);
-    expect(dataOf(good.json).status).toBe("preview");
-    expect(hub.changed()).toEqual([]);
-    expect(hub.sessionResidue()).toEqual([]);
+    expect(written.status, JSON.stringify(written.json)).toBe(0);
+    expect(codes(written.json)).toEqual(["FLAG_IGNORED", "FLAG_IGNORED"]);
+    expect(hub.changed()).toEqual(["docs/specs/001-spec-cupones.md"]);
+  });
+
+  it("plan-exec sobre un plan draft se lee con aviso", () => {
+    const path = "docs/plans/003-plan-borrador.md";
+    writeFileSync(join(hub.root, path), "# Plan 003 — borrador\n\n> Estado: draft\n\n## Tasks\n");
+    const read = hub.aw(["flow", "read", "--flow", "plan-exec", "--doc", path]);
+    expect(read.status, JSON.stringify(read.json)).toBe(0);
+    expect(dataOf(read.json).state).toBe("draft");
+    expect(codes(read.json)).toEqual(["DOC_FLOW_PLAN_NOT_EXECUTABLE"]);
+  });
+
+  it("una spec cerrada y un plan en ejecución se leen con aviso", () => {
+    const spec = "docs/specs/004-spec-vieja.md";
+    writeFileSync(join(hub.root, spec), "---\nstatus: abandoned\n---\n\n# Spec 004 — vieja\n");
+    for (const flow of ["spec-refine", "plan-new"]) {
+      const read = hub.aw(["flow", "read", "--flow", flow, "--doc", spec]);
+      expect(read.status, JSON.stringify(read.json)).toBe(0);
+      expect(dataOf(read.json).state).toBe("abandoned");
+      expect(codes(read.json)).toEqual(["DOC_FLOW_SPEC_CLOSED"]);
+    }
+    const path = "docs/plans/005-plan-en-curso.md";
+    writeFileSync(
+      join(hub.root, path),
+      "# Plan 005 — en curso\n\n> Estado: in-progress\n\n## Tasks\n",
+    );
+    const read = hub.aw(["flow", "read", "--flow", "plan-refine", "--doc", path]);
+    expect(read.status, JSON.stringify(read.json)).toBe(0);
+    expect(dataOf(read.json).state).toBe("in-progress");
+    expect(codes(read.json)).toEqual(["DOC_FLOW_PLAN_NOT_REFINABLE"]);
   });
 
   it("un plan del modelo de sesiones no se refina: se pide migrar el hub", () => {

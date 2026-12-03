@@ -30,7 +30,7 @@ The export's own DB scripts-only rule governs ordering and rollback. SQL help ex
 
 ## Read-only sandbox
 
-In plan mode do **not** call `prepare` (it reserves a folder): describe the origin, categories and tentative `NNN` from `aw next-number --dry-run docs/scripts`. No mutations.
+In plan mode do **not** call `apply`: describe the origin, categories and tentative `NNN` from `aw export-scripts prepare` or `aw next-number --dry-run docs/scripts`. No mutations.
 
 ## Inputs
 
@@ -123,7 +123,7 @@ For every forward `NN-<categoría>/NN-<nombre>.sql`, write `rollback/NN-<categor
 
 ### Step 8 — Write or report
 
-Publish through the three stages (`prepare` → `validate` → `apply --approval`); in plan mode, describe instead. Once published, `apply` returns `next_commit`: `aw flow propose-commit --source hub` with every written and deleted path, committed only with explicit approval of its digest, no push. Summary: one line per file + the bundle path, naming the origin and what stayed out.
+Publish with `prepare`, then `apply` once the person approves in the conversation (`apply --dry-run` shows it first); in plan mode, describe instead. Once published, `apply` returns `next_commit`: `aw flow commit --source hub` with every written and deleted path, committed only with explicit approval, no push. Summary: one line per file + the bundle path, naming the origin and what stayed out.
 
 ## Output location
 

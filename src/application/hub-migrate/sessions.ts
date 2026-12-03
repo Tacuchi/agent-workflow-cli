@@ -8,7 +8,7 @@ import { parsePhases } from "../parsers/phases.js";
 import { type PlanStateValue, isPlanStateValue, parsePlanStatus } from "../parsers/plan-status.js";
 import { parseTasks } from "../parsers/tasks.js";
 import type { PathsService } from "../paths-service.js";
-import { type CommitProposal, commitApproved, proposeCommit } from "../plan-run/commit-proposal.js";
+import { commitPaths } from "../plan-run/commit-paths.js";
 import {
   appendPublications,
   publicationsFromHistory,
@@ -173,8 +173,8 @@ export async function previewSessionMigration(
 /**
  * Applies the migration with the person's answers: every doubtful plan and
  * every active session must be answered, and the approval must be the one the
- * preview showed — otherwise nothing is written (AC-18). It normalizes the plans,
- * deletes the residue, marks the hub and proposes ONE commit (AC-17).
+ * preview showed — otherwise nothing is written. It normalizes the plans,
+ * deletes the residue, marks the hub and names the ONE commit `--commit` makes.
  */
 export async function applySessionMigration(
   fs: FileSystemPort,
@@ -186,7 +186,8 @@ export async function applySessionMigration(
     action: "sessions-apply";
     plans: { file: string; to: PlanStateValue }[];
     removed: string[];
-    commit: CommitProposal | null;
+    /** What `--commit` will commit, in one call. */
+    commit: { message: string; paths: string[] } | null;
     next: string | null;
   }>
 > {
@@ -234,55 +235,33 @@ export async function applySessionMigration(
   await markMigrated(fs, paths);
   const paths_ =
     git === undefined ? [] : await changedUnder(git, root, written, preview.residue, paths);
-  const commit =
-    git === undefined || paths_.length === 0
-      ? null
-      : await proposeCommit(git, {
-          ...hubTarget(root),
-          message: "chore: migra el hub al modelo sin sesiones (agent-workflow 31.0.0)",
-          paths: paths_,
-        });
-  const proposal = commit?.ok ? commit.value : null;
+  const commit = paths_.length === 0 ? null : { message: MIGRATION_MESSAGE, paths: paths_ };
   return {
     ok: true,
     value: {
       action: "sessions-apply",
       plans: written,
       removed: preview.residue,
-      commit: proposal,
-      next:
-        proposal === null
-          ? null
-          : `aw hub-migrate --documents --commit --approval ${proposal.approval}`,
+      commit,
+      next: commit === null ? null : "aw hub-migrate --documents --commit",
     },
   };
 }
 
-/** Commits exactly the migration's proposal, while its approval still describes the tree. */
+const MIGRATION_MESSAGE = "chore: migra el hub al modelo sin sesiones (agent-workflow 31.0.0)";
+
+/** Commits the migration's own changes in the hub, in one call. */
 export async function commitSessionMigration(
   git: GitPort,
+  fs: FileSystemPort,
   paths: PathsService,
-  input: { approval: string },
 ): Promise<SessionMigrationResult<{ action: "sessions-commit"; hash: string }>> {
   const root = paths.hubDir();
   const changed = (await git.dirtyPaths(root)).map((entry) => entry.path);
-  const proposal = await proposeCommit(git, {
+  const done = await commitPaths(git, fs, {
     ...hubTarget(root),
-    message: "chore: migra el hub al modelo sin sesiones (agent-workflow 31.0.0)",
+    message: MIGRATION_MESSAGE,
     paths: changed.filter((path) => isMigrationPath(path, paths)),
-  });
-  if (!proposal.ok || proposal.value.approval !== input.approval) {
-    return refuse(
-      "COMMIT_PROPOSAL_STALE",
-      "los archivos cambiaron desde la propuesta de la migración",
-      "corré 'aw hub-migrate --documents' de nuevo para ver el estado",
-    );
-  }
-  const done = await commitApproved(git, {
-    ...hubTarget(root),
-    message: proposal.value.message,
-    paths: proposal.value.paths.map((entry) => entry.path),
-    approval: input.approval,
   });
   return done.ok
     ? { ok: true, value: { action: "sessions-commit", hash: done.value.hash } }
@@ -291,7 +270,7 @@ export async function commitSessionMigration(
 
 /** The migration reads and commits git-root-relative paths at the hub root, as before spec 067. */
 function hubTarget(root: string) {
-  return { source: "hub", repo: root, checkout: root, prefix: "" };
+  return { source: "hub", checkout: root, prefix: "" };
 }
 
 function isMigrationPath(path: string, paths: PathsService): boolean {

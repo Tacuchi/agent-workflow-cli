@@ -273,9 +273,9 @@
     },
     {
       "file": "src/cli/commands/flow-plan-run.ts",
-      "text": "aw flow ${verb} --source <alias>",
+      "text": "aw flow commit --source <alias>",
       "class": "usage",
-      "reason": "forma de uso: la fuente, el mensaje y las rutas son de quien propone el commit"
+      "reason": "forma de uso: la fuente, el mensaje y las rutas son de quien commitea"
     },
     {
       "file": "src/cli/commands/discard.ts",

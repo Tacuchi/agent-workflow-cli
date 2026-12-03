@@ -1,7 +1,7 @@
 import {
   type DocFlowReading,
   type DocFlowSaveApplied,
-  type DocFlowSavePreview,
+  type DocFlowSaveDryRun,
   type DocumentFlow,
   isDocumentFlow,
   readDocFlow,
@@ -13,10 +13,14 @@ import { readRequiredStdin } from "../context-id.js";
 import type { ParsedArgs } from "../parser.js";
 import { failSemantic } from "../render.js";
 import type { CliContext } from "../types.js";
+import { ignoredFlagWarnings, withWarnings } from "../warnings.js";
 
-export type DocumentVerbResult = DocFlowReading | DocFlowSavePreview | DocFlowSaveApplied;
+export type DocumentVerbResult = DocFlowReading | DocFlowSaveDryRun | DocFlowSaveApplied;
 
-/** `aw flow read` / `aw flow save`: the stateless document flows (spec 066, ID03-ID04). */
+/** Flags an earlier two-step save required; still accepted, ignored with a warning. */
+export const RETIRED_SAVE_FLAGS = ["read-digest", "approval"] as const;
+
+/** `aw flow read` / `aw flow save`: the document flows, without stored state. */
 export async function documentVerb(
   verb: "read" | "save",
   args: ParsedArgs,
@@ -35,14 +39,6 @@ export async function documentVerb(
       `uso: aw flow ${verb} --flow <flow> [--doc <ruta>]`,
     );
   }
-  const readDigest = args.values.get("read-digest");
-  if (readDigest === undefined) {
-    return fail(
-      "ARGS_INVALID",
-      "aw flow save necesita --read-digest: el digest que devolvió 'aw flow read'",
-      "leé el documento con 'aw flow read' y citá su read_digest",
-    );
-  }
   const content = await stdin();
   if (content.trim() === "") {
     return fail(
@@ -52,18 +48,17 @@ export async function documentVerb(
     );
   }
   const slug = args.values.get("slug");
-  const approval = args.values.get("approval");
   const saved = await saveDocFlow(ctx.fs, ctx.paths, {
     flow,
-    read_digest: readDigest,
     content,
+    dry_run: args.flags.has("--dry-run"),
     ...(doc !== undefined ? { doc } : {}),
     ...(slug !== undefined ? { slug } : {}),
-    ...(approval !== undefined ? { approval } : {}),
   });
+  const ignored = ignoredFlagWarnings(args, RETIRED_SAVE_FLAGS);
   return saved.ok
-    ? { ok: true, data: saved.value, exitCode: 0 }
-    : fail(saved.failure.code, saved.failure.message, saved.failure.action);
+    ? withWarnings({ ok: true, data: saved.value, exitCode: 0 }, [...ignored, ...saved.warnings])
+    : withWarnings(fail(saved.failure.code, saved.failure.message, saved.failure.action), ignored);
 }
 
 async function readVerb(
@@ -77,7 +72,10 @@ async function readVerb(
   });
   if (!read.ok) return fail(read.failure.code, read.failure.message, read.failure.action);
   const unsorted = await unsortedNotice(ctx.fs, ctx.paths, ctx.git);
-  return { ok: true, data: { ...read.value, ...unsorted }, exitCode: 0 };
+  return withWarnings(
+    { ok: true, data: { ...read.value, ...unsorted }, exitCode: 0 },
+    read.warnings,
+  );
 }
 
 function fail<T>(code: string, message: string, action: string): CommandResult<T> {
@@ -86,18 +84,18 @@ function fail<T>(code: string, message: string, action: string): CommandResult<T
 
 /** Human projection of a document verb's result, `null` for anything else. */
 export function renderDocumentHuman(data: object): string | null {
-  if ("read_digest" in data) {
+  if ("destination" in data && "next" in data) {
     const read = data as DocFlowReading;
     const unsorted = (data as { unsorted_docs?: { count: number; next: string } }).unsorted_docs;
     const notice =
       unsorted === undefined
         ? ""
         : `documentos sin ordenar: ${unsorted.count} → ${unsorted.next} (ofrecelo una vez en este flujo)\n`;
-    return `${read.flow} · ${read.doc ?? "documento nuevo"} · estado ${read.state ?? "—"}\nread_digest: ${read.read_digest}\n${read.next}\n${notice}`;
+    return `${read.flow} · ${read.doc ?? "documento nuevo"} · estado ${read.state ?? "—"}\n${read.next}\n${notice}`;
   }
-  if ("content_digest" in data) {
-    const preview = data as DocFlowSavePreview;
-    return `vista previa de ${preview.target} (estado ${preview.state})\naprobación: ${preview.approval}\n`;
+  if ("status" in data && (data as DocFlowSaveDryRun).status === "dry-run") {
+    const dry = data as DocFlowSaveDryRun;
+    return `sin escribir: ${dry.target} quedaría así (estado ${dry.state})\n\n${dry.content.trimEnd()}\n`;
   }
   const run = renderPlanRunHuman(data);
   if (run !== null) return run;
@@ -110,13 +108,17 @@ export function renderDocumentHuman(data: object): string | null {
 
 function renderPlanRunHuman(data: object): string | null {
   const value = data as Record<string, unknown>;
-  if ("head" in value && "approval" in value) {
-    return `propuesta de commit (${(value.paths as unknown[]).length} ruta(s))\naprobación: ${String(value.approval)}\n`;
+  if ("hash" in value) {
+    return `commit ${String(value.hash)} en ${String(value.checkout)} (${(value.paths as unknown[]).length} ruta(s))\n`;
   }
-  if ("hash" in value) return `commit ${String(value.hash)}\n`;
   if ("batch" in value && "next_step" in value) {
-    return `lote ${String(value.batch)} cerrado · próximo paso ${String(value.next_step)}\n`;
+    if (value.written === false) return `lote ${String(value.batch)}: nada escrito\n`;
+    const validated = value.validated === true ? "validado" : "sin validar";
+    return `lote ${String(value.batch)} cerrado (${validated}) · próximo paso ${String(value.next_step)}\n`;
   }
-  if (value.state === "done" && "plan" in value) return `plan ${String(value.plan)} done\n`;
+  if ("written" in value && "plan" in value) {
+    const note = value.written === true ? "" : " (nada escrito)";
+    return `plan ${String(value.plan)} ${String(value.state)}${note}\n`;
+  }
   return null;
 }

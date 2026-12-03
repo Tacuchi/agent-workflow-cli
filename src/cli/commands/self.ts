@@ -60,8 +60,7 @@ export const selfCommand: CliCommand = {
   flags: {
     known: [],
     actions: {
-      // SessionStart runs `self namespace --pin`: a hook, so it warns and runs.
-      namespace: { known: ["pin"], mode: "warn" },
+      namespace: { known: ["pin"] },
       doctor: { known: [] },
       "detect-hosts": { known: [] },
       update: { known: ["dry-run", "yes", "y"] },

@@ -13,7 +13,7 @@ export interface DocFlowHub {
   home: string;
   aw(args: string[], input?: string): { status: number | null; json: Record<string, unknown> };
   /** The human projection of a command: its stdout with `--format human`. */
-  awText(args: string[]): string;
+  awText(args: string[], input?: string): string;
   git(...args: string[]): string;
   /** Every path git reports as changed or untracked, relative to the hub. */
   changed(): string[];
@@ -106,10 +106,11 @@ export function docFlowHub(options: { nested?: string } = {}): DocFlowHub {
       }
       return { status: result.status, json };
     },
-    awText(args) {
+    awText(args, input = "") {
       return spawnSync(process.execPath, ["--no-warnings", entry, ...args, "--format", "human"], {
         cwd: root,
         encoding: "utf8",
+        input,
         env: { ...process.env, HOME: home, AW_NAMESPACE: "workflow" },
       }).stdout;
     },

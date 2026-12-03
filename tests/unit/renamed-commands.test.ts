@@ -31,6 +31,10 @@ const RETIRED: { argv: string[]; replacement: string }[] = [
     argv: ["persist", "apply", "--approval", "abc"],
     replacement: "next-number <carpeta> --publish",
   },
+  {
+    argv: ["flow", "propose-commit", "--source", "app", "--message", "x", "--path", "a.ts"],
+    replacement: "aw flow commit",
+  },
 ];
 
 let root: string;

@@ -65,7 +65,6 @@ function answer(
   return JSON.stringify({
     version: 1,
     operation: "export-scripts",
-    input_digest: prepared.request.input_digest,
     state: "proposed",
     scope: prepared.scope,
     slug: SLUG,
@@ -78,13 +77,7 @@ function answer(
 async function publish(fs: MemFs): Promise<void> {
   const prepared = await prepare(fs);
   const raw = answer(prepared, twoCategories(bundleUnit(prepared, SLUG)));
-  const validated = validateExport(raw, prepared);
-  if (!validated.ok) throw new Error(validated.failure.message);
-  const applied = await applyExport(fs, env, paths(), {
-    raw,
-    prepared,
-    approval: validated.value.approval_digest,
-  });
+  const applied = await applyExport(fs, env, paths(), { raw, prepared });
   if (!applied.ok) throw new Error(applied.failure.message);
 }
 
@@ -402,11 +395,7 @@ describe("aw export-scripts check en un hub real", () => {
     const prepared = dataOf(hub.aw(["export-scripts", "prepare", "--date", DATE]).json)
       .prepared as unknown as ExportPrepared;
     const raw = answer(prepared, twoCategories(bundleUnit(prepared, SLUG)));
-    const validated = dataOf(hub.aw(["export-scripts", "validate"], raw).json);
-    const published = hub.aw(
-      ["export-scripts", "apply", "--approval", validated.approval_digest as string],
-      raw,
-    );
+    const published = hub.aw(["export-scripts", "apply"], raw);
     expect(published.status, JSON.stringify(published.json)).toBe(0);
   });
   afterEach(() => hub.dispose());

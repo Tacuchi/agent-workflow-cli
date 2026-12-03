@@ -2,16 +2,13 @@ import { localDateIso } from "../../application/dates.js";
 import { readHubBlock } from "../../application/parsers/hub-block.js";
 import { resolveHubRootFrom } from "../../application/paths-service.js";
 import { resolveCheckout } from "../../application/plan-run/checkout.js";
-import {
-  type CommitProposal,
-  commitApproved,
-  proposeCommit,
-} from "../../application/plan-run/commit-proposal.js";
+import { type CommitDone, commitPaths } from "../../application/plan-run/commit-paths.js";
 import { type PathChange, deliverableViolations } from "../../application/plan-run/deliverables.js";
 import {
   type BatchClosed,
   type BatchEvidenceInput,
   type BatchValidation,
+  type PlanFinished,
   closeBatchInPlan,
   finishPlan,
 } from "../../application/plan-run/plan-batch.js";
@@ -24,38 +21,28 @@ import {
 } from "../../application/plan-run/units.js";
 import { publicationsLedgerHubPath } from "../../application/publications-ledger.js";
 import { hubKey, unitsRoot } from "../../domain/isolation-unit.js";
-import type { CommandResult } from "../../domain/types.js";
+import type { CliWarning, CommandResult } from "../../domain/types.js";
 import type { GitPort } from "../../ports/git.js";
 import { readRequiredStdin } from "../context-id.js";
 import { type ParsedArgs, flagValue } from "../parser.js";
 import { failSemantic } from "../render.js";
 import type { CliContext } from "../types.js";
+import { ignoredFlagWarnings, withWarnings } from "../warnings.js";
 
-export const PLAN_RUN_VERBS = [
-  "propose-commit",
-  "commit",
-  "close-batch",
-  "finish",
-  "unit",
-] as const;
+export const PLAN_RUN_VERBS = ["commit", "close-batch", "finish", "unit"] as const;
 
 export type PlanRunVerb = (typeof PLAN_RUN_VERBS)[number];
 
-export type PlanRunVerbResult =
-  | CommitProposal
-  | { hash: string; paths: string[] }
-  | BatchClosed
-  | { plan: string; state: "done"; digest: string }
-  | EnsuredUnit;
+export type PlanRunVerbResult = CommitDone | BatchClosed | PlanFinished | EnsuredUnit;
 
 export function isPlanRunVerb(value: string | undefined): value is PlanRunVerb {
   return (PLAN_RUN_VERBS as readonly string[]).includes(value ?? "");
 }
 
 /**
- * The stateless execution verbs (spec 066, F4): a commit proposed and approved
- * by digest in the conversation, and a batch or plan closed in the plan itself.
- * QUICK uses only the two commit verbs: git is its whole record.
+ * The execution verbs, without stored state: a commit of exact paths in one
+ * call, and a batch or plan closed in the plan as it stands on disk. QUICK uses
+ * only the commit: git is its whole record.
  */
 export async function planRunVerb(
   verb: PlanRunVerb,
@@ -63,15 +50,24 @@ export async function planRunVerb(
   ctx: CliContext,
   stdin: () => Promise<string> = () => readRequiredStdin(),
 ): Promise<CommandResult<PlanRunVerbResult>> {
-  if (verb === "propose-commit" || verb === "commit") return commitVerb(verb, args, ctx);
+  if (verb === "commit") return commitVerb(args, ctx);
   if (verb === "unit") return unitVerb(args, ctx);
+  const ignored = ignoredFlagWarnings(args, ["read-digest"]);
+  return withWarnings(await closeVerb(verb, args, ctx, stdin), ignored);
+}
+
+async function closeVerb(
+  verb: "close-batch" | "finish",
+  args: ParsedArgs,
+  ctx: CliContext,
+  stdin: () => Promise<string>,
+): Promise<CommandResult<PlanRunVerbResult>> {
   const plan = args.values.get("plan");
-  const readDigest = args.values.get("read-digest");
-  if (plan === undefined || readDigest === undefined) {
+  if (plan === undefined) {
     return fail(
       "ARGS_INVALID",
-      `aw flow ${verb} necesita --plan y --read-digest`,
-      `uso: aw flow ${verb} --plan <ruta> --read-digest <digest> < sobre.json`,
+      `aw flow ${verb} necesita --plan`,
+      `uso: aw flow ${verb} --plan <ruta> < sobre.json`,
     );
   }
   let body: {
@@ -92,12 +88,11 @@ export async function planRunVerb(
   if (verb === "finish") {
     const done = await finishPlan(ctx.fs, root, {
       plan,
-      read_digest: readDigest,
       validations: body.validations ?? [],
       date: localDateIso(new Date()),
     });
     return done.ok
-      ? { ok: true, data: done.value, exitCode: 0 }
+      ? withWarnings({ ok: true, data: done.value, exitCode: 0 }, done.warnings)
       : fail(done.failure.code, done.failure.message, done.failure.action);
   }
   const batch = args.values.get("batch");
@@ -105,24 +100,23 @@ export async function planRunVerb(
     return fail(
       "ARGS_INVALID",
       "close-batch necesita --batch y evidence en el sobre",
-      "uso: aw flow close-batch --plan <ruta> --batch Bn --read-digest <digest> < sobre.json",
+      "uso: aw flow close-batch --plan <ruta> --batch Bn < sobre.json",
     );
   }
   const closed = await closeBatchInPlan(ctx.fs, root, {
     plan,
-    read_digest: readDigest,
     batch,
     validations: body.validations ?? [],
     evidence: body.evidence,
     commits: body.commits ?? {},
   });
   return closed.ok
-    ? { ok: true, data: closed.value, exitCode: 0 }
+    ? withWarnings({ ok: true, data: closed.value, exitCode: 0 }, closed.warnings)
     : fail(closed.failure.code, closed.failure.message, closed.failure.action);
 }
 
+/** `aw flow commit`: exact paths of one source, committed in one call. */
 async function commitVerb(
-  verb: "propose-commit" | "commit",
   args: ParsedArgs,
   ctx: CliContext,
 ): Promise<CommandResult<PlanRunVerbResult>> {
@@ -133,8 +127,8 @@ async function commitVerb(
   if (alias === undefined || message === undefined || ctx.git === undefined) {
     return fail(
       "ARGS_INVALID",
-      `aw flow ${verb} necesita --source, --message y al menos un --path`,
-      `uso: aw flow ${verb} --source <alias> [--checkout <ruta>] --message <mensaje> --path <ruta>...`,
+      "aw flow commit necesita --source, --message y al menos un --path",
+      "uso: aw flow commit --source <alias> [--checkout <ruta>] --message <mensaje> --path <ruta>...",
     );
   }
   if (alias === "hub" && chosen !== undefined) {
@@ -160,38 +154,33 @@ async function commitVerb(
       ? await hubWhere(ctx.git, root, paths, [publicationsLedgerHubPath(ctx.paths)])
       : await sourceWhere(ctx, alias, repo, chosen);
   if (!where.ok) return fail(where.failure.code, where.failure.message, where.failure.action);
-  const { checkout, prefix } = where.value;
-  const target = { source: alias, repo, checkout, prefix, message, paths };
-  if (verb === "propose-commit") {
-    const proposal = await proposeCommit(ctx.git, target);
-    return proposal.ok
-      ? { ok: true, data: proposal.value, exitCode: 0 }
-      : fail(proposal.failure.code, proposal.failure.message, proposal.failure.action);
-  }
-  const approval = args.values.get("approval");
-  if (approval === undefined) {
-    return fail(
-      "ARGS_INVALID",
-      "aw flow commit necesita --approval",
-      "aprobá la propuesta y citá su digest",
-    );
-  }
-  const committed = await commitApproved(ctx.git, { ...target, approval });
-  return committed.ok
-    ? { ok: true, data: committed.value, exitCode: 0 }
-    : fail(committed.failure.code, committed.failure.message, committed.failure.action);
+  const { checkout, prefix, warnings } = where.value;
+  const ignored = ignoredFlagWarnings(args, ["approval"]);
+  const committed = await commitPaths(ctx.git, ctx.fs, {
+    source: alias,
+    checkout,
+    prefix,
+    message,
+    paths,
+  });
+  return withWarnings(
+    committed.ok
+      ? { ok: true, data: committed.value, exitCode: 0 }
+      : fail(committed.failure.code, committed.failure.message, committed.failure.action),
+    [...ignored, ...warnings],
+  );
 }
 
 type Where =
-  | { ok: true; value: { checkout: string; prefix: string } }
+  | { ok: true; value: { checkout: string; prefix: string; warnings: CliWarning[] } }
   | { ok: false; failure: { code: string; message: string; action: string } };
 
 /**
  * The hub commits at its root with hub-relative paths; inside a bigger
- * repository git spells them with the hub's prefix (spec 067, ID03), and a path
- * already carrying it is refused before the deliverables boundary.
+ * repository git spells them with the hub's prefix, and a path already carrying
+ * it is refused: it names a file that is not there. What the commit carries
+ * outside `docs/` is a warning, and the commit carries it.
  */
-
 async function hubWhere(
   git: GitPort,
   root: string,
@@ -212,21 +201,22 @@ async function hubWhere(
       `nombrá las rutas relativas al hub: ${prefixed.map((path) => `'${path.slice(prefix.length)}'`).join(", ")}`,
     );
   }
-  const outside = deliverableViolations(
+  const violations = deliverableViolations(
     await hubChanges(git, root, prefix, paths),
     new Set(records),
   );
-  if (outside.length > 0) {
-    return refused(
-      "DELIVERABLE_OUTSIDE_DOCS",
-      outside.map((item) => `${item.path}: ${item.reason}`).join(" · "),
-      "un commit del hub lleva lo que vive en docs/; mové a docs/ lo que esté fuera, o dejalo fuera del commit",
-    );
-  }
-  return { ok: true, value: { checkout: root, prefix } };
+  const warnings = violations.map((item) => ({
+    code: item.kind === "outside" ? "DELIVERABLE_OUTSIDE_DOCS" : "DELIVERABLE_REMOVAL",
+    message: `${item.path}: ${item.reason}; el commit lo lleva igual`,
+    action:
+      item.kind === "outside"
+        ? "si no era parte del entregable, movelo a docs/ o sacalo con un commit nuevo"
+        : "si no querías retirarlo, restauralo con un commit nuevo",
+  }));
+  return { ok: true, value: { checkout: root, prefix, warnings } };
 }
 
-/** A source commits in its declared path, or in the worktree of it chosen with --checkout (ID01). */
+/** A source commits in its declared path, or in the worktree of it chosen with --checkout. */
 async function sourceWhere(
   ctx: CliContext,
   alias: string,
@@ -234,7 +224,9 @@ async function sourceWhere(
   chosen: string | undefined,
 ): Promise<Where> {
   const resolved = await resolveCheckout(ctx.fs, ctx.git as GitPort, { alias, declared, chosen });
-  return resolved.ok ? { ok: true, value: { checkout: resolved.value, prefix: "" } } : resolved;
+  return resolved.ok
+    ? { ok: true, value: { checkout: resolved.value, prefix: "", warnings: [] } }
+    : resolved;
 }
 
 /** Whether each hub path is new, edited or removed against HEAD; git spells them from its root. */

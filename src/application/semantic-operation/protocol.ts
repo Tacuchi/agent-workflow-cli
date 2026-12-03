@@ -9,17 +9,16 @@ import { checkSafeRelativePath } from "../../domain/safe-path.js";
  * classification, synthesis or intent — and its answer is data to be validated,
  * never an instruction to be trusted.
  *
- * Three stages, and only the third can touch the filesystem:
+ * Two stages, and only the second can touch the filesystem:
  *
  * - `prepare` builds a {@link SemanticRequest}: what was read, where writing is
- *   allowed, the limits, and an `input_digest` sealing the state it saw.
- * - `validate` parses the answer against that request and, if it survives,
- *   returns a preview plus an `approval_digest` over the exact bytes proposed.
- * - `apply` recomputes the input digest, checks the approval still matches, and
- *   only then publishes.
+ *   allowed and the limits. It writes nothing.
+ * - `apply` reads the hub again, parses the answer against the request it
+ *   rebuilds and publishes it in the same call. The approval lives in the
+ *   conversation, so no digest travels between the two.
  *
  * Validation is manual (DEC-001: no Zod) and **fail-closed**: anything absent,
- * malformed, stale, oversized or outside the allowlist stops before the first
+ * malformed, oversized or outside the allowlist stops before the first
  * write and comes back with a next action.
  */
 
@@ -33,28 +32,19 @@ export interface SemanticLimits {
 export interface SemanticRequest {
   version: number;
   operation: string;
-  /** SHA-256 over the inputs this request was built from — the staleness seal. */
+  /** SHA-256 over the inputs this request was built from; identifies them, compared by nobody. */
   input_digest: string;
   /**
    * The scope this request was prepared over, opaque to the protocol and
    * meaningful only to the operation.
    *
-   * It exists because the three stages are stateless: `validate` and `apply`
-   * rebuild the request from the hub, and anything the rebuild derives
-   * from the invocation (which sessions, which day, which pending number) is a
-   * seal input the invoker would otherwise have to reproduce by hand. Copied
-   * back VERBATIM in the answer, it lets the later stages rebuild THIS request
+   * It exists because the stages are stateless: `apply` rebuilds the request
+   * from the hub, and anything the rebuild derives from the invocation (which
+   * material, which day) the invoker would otherwise have to repeat by hand.
+   * Copied back VERBATIM in the answer, it lets `apply` rebuild THIS request
    * instead of one made from whatever flags the invocation happened to repeat.
-   *
-   * It is sealed by `input_digest`, so an altered echo does not pass as the
-   * original: the rebuilt request digests differently and the answer is stale.
    */
   scope?: unknown;
-  /**
-   * What the seal covers, in prose — so a stale rejection can name the concrete
-   * cause instead of only stating that two digests differ.
-   */
-  sealed?: string;
   /** What a valid answer must contain, in prose the model reads. */
   contract: string;
   /** Operation-specific consultative data (never authoritative). */
@@ -132,8 +122,6 @@ export interface BuildRequestInput {
   readSetBytes: number;
   /** See {@link SemanticRequest.scope}. Operations with no scope omit it. */
   scope?: unknown;
-  /** See {@link SemanticRequest.sealed}. */
-  sealed?: string;
 }
 
 export function buildSemanticRequest(input: BuildRequestInput): SemanticRequest {
@@ -145,7 +133,6 @@ export function buildSemanticRequest(input: BuildRequestInput): SemanticRequest 
     // must produce the same bytes it produced before the field existed, or its
     // `request_bytes` (a budgeted figure) moves for a field it never uses.
     ...(input.scope !== undefined ? { scope: input.scope } : {}),
-    ...(input.sealed !== undefined ? { sealed: input.sealed } : {}),
     contract: input.contract,
     inventory: input.inventory,
     allowed_destinations: input.allowedDestinations,
@@ -274,27 +261,6 @@ function checkHeader(
       `la respuesta dice operación '${String(envelope.operation)}' y esta es '${request.operation}'`,
     );
   }
-  if (envelope.input_digest === undefined) {
-    return missing("input_digest", `'${request.input_digest}', copiado del request`);
-  }
-  // The staleness seal: the world moved between prepare and this answer, so the
-  // inventory, the numbering and the duplicate check it reasoned over are gone.
-  // The message names WHAT the seal covers — the digests alone say two hashes
-  // differ, which is true of every cause and diagnostic of none.
-  if (envelope.input_digest !== request.input_digest) {
-    return {
-      code: "SEMANTIC_STALE",
-      message: `${request.sealed ?? "el estado que el request selló"} cambió entre preparar y responder: la respuesta trae 'input_digest' ${String(envelope.input_digest)} y este request selló ${request.input_digest}`,
-      // Conditioned like the message above: this module is shared by persist
-      // and the flow, and not every operation carries a
-      // `scope`. Promising an envelope that will bring the scope back would send
-      // those callers looking for something that does not exist there.
-      action:
-        request.scope === undefined
-          ? `volvé a correr prepare y respondé sobre el request nuevo, con 'input_digest': '${request.input_digest}'`
-          : "volvé a correr prepare —el alcance con el que se preparó viaja en el sobre, así que no hace falta repetir los flags— y respondé sobre el request nuevo",
-    };
-  }
   if (envelope.state === undefined) {
     return missing("state", "proposed | ambiguous | unsupported");
   }
@@ -379,22 +345,6 @@ function checkPath(raw: string, allowed: string[]): SemanticParse<string> {
   });
   if (!inside) return reject("cae fuera de los destinos declarados");
   return { ok: true, value: path };
-}
-
-/**
- * Seal over the exact artifacts shown to the human. `apply` refuses anything
- * whose digest differs, so what gets approved is what gets written — not a
- * later edit of the same proposal.
- */
-export function approvalDigest(response: SemanticResponse): string {
-  return semanticDigest({
-    operation: response.operation,
-    input_digest: response.input_digest,
-    artifacts: (response.artifacts ?? []).map((a) => ({
-      path: a.path,
-      content_digest: semanticDigest(a.content),
-    })),
-  });
 }
 
 function invalid(message: string): SemanticFailure {

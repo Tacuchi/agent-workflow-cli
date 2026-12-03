@@ -78,7 +78,7 @@ describe("acquireLock — atomic race semantics (R2 atomic claim fix)", () => {
       ts: new Date(1700000000000).toISOString(),
     });
     await expect(
-      acquireLock(LOCK_PATH, fs, { pid: 100, now: () => 1700000001000 }),
+      acquireLock(LOCK_PATH, fs, { pid: 100, now: () => 1700000001000, waitMs: 0 }),
     ).rejects.toThrow(LockBusyError);
     expect(fs.exclusiveCallCount).toBe(1);
     // Existing holder content preserved (not overwritten)

@@ -792,11 +792,13 @@ describe("applyDoctorBatch · nada corre sin la aprobación de su digest exacto"
         {
           providers: machine.providers(),
           executor: double.executor,
+          lockWaitMs: 30,
         },
       ),
     );
 
     expect(rejection.code).toBe("LOCK_BUSY");
+    expect(rejection.message).toContain("tras esperar");
     expect(double.calls).toEqual([]);
   });
 

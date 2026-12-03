@@ -9,6 +9,7 @@ import { readRequiredStdin } from "../context-id.js";
 import type { ParsedArgs } from "../parser.js";
 import { failSemantic } from "../render.js";
 import type { CliContext } from "../types.js";
+import { ignoredFlagWarnings, withWarnings } from "../warnings.js";
 
 export type SessionMigrationOutput =
   | Awaited<ReturnType<typeof previewSessionMigration>>
@@ -16,9 +17,9 @@ export type SessionMigrationOutput =
   | { action: "sessions-commit"; hash: string };
 
 /**
- * `aw hub-migrate --documents`: the session model → the documents model (spec
- * 066, F7). Preview by default; `--apply --approval <d>` with the answers on
- * stdin; `--commit --approval <d>` for the single migration commit.
+ * `aw hub-migrate --documents`: the session model → the documents model.
+ * Preview by default; `--apply --approval <d>` with the answers on stdin;
+ * `--commit` makes the single migration commit in one call.
  */
 export async function sessionsMigrationVerb(
   args: ParsedArgs,
@@ -27,17 +28,20 @@ export async function sessionsMigrationVerb(
 ): Promise<CommandResult<SessionMigrationOutput>> {
   const approval = args.values.get("approval");
   if (args.flags.has("--commit")) {
-    if (approval === undefined || ctx.git === undefined) {
+    if (ctx.git === undefined) {
       return fail(
-        "APPROVAL_REQUIRED",
-        "--commit exige --approval <digest> de la propuesta",
-        "aplicá la migración y citá el digest de su commit",
+        "GIT_UNAVAILABLE",
+        "--commit necesita git",
+        "corré el comando donde git responda",
       );
     }
-    const done = await commitSessionMigration(ctx.git, ctx.paths, { approval });
-    return done.ok
-      ? { ok: true, data: done.value, exitCode: 0 }
-      : fail(done.failure.code, done.failure.message, done.failure.action);
+    const done = await commitSessionMigration(ctx.git, ctx.fs, ctx.paths);
+    return withWarnings(
+      done.ok
+        ? { ok: true, data: done.value, exitCode: 0 }
+        : fail(done.failure.code, done.failure.message, done.failure.action),
+      ignoredFlagWarnings(args, ["approval"]),
+    );
   }
   if (!args.flags.has("--apply")) {
     return { ok: true, data: await previewSessionMigration(ctx.fs, ctx.paths), exitCode: 0 };

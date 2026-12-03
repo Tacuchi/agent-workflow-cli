@@ -8,12 +8,12 @@ import {
 } from "../../domain/docs-order.js";
 
 /**
- * Where a commit of the hub may write: anything inside `docs/`, in whatever
- * folder and with or without a number — putting a document in order is
- * `aw hub-tidy`'s suggestion, never a refusal here.
+ * What a commit of the hub is expected to carry: anything inside `docs/`, in
+ * whatever folder and with or without a number. Anything else is reported so
+ * the commit can warn about it; the commit still carries it.
  *
- * A removal passes when it takes away what the order displaces — a draft, a
- * legacy SQL, a bundle, an unsorted document — never a spec or a plan.
+ * A removal is expected when it takes away what the order displaces — a draft,
+ * a legacy SQL, a bundle, an unsorted document — never a spec or a plan.
  * The hub's records (`records`) ride along with the act that appended to them.
  */
 
@@ -22,13 +22,15 @@ export type PathChange = "new" | "edited" | "removed";
 
 export interface DeliverableViolation {
   path: string;
+  /** `outside`: a path written out of `docs/`; `removal`: a removal the order does not expect. */
+  kind: "outside" | "removal";
   reason: string;
 }
 
 /** Hub-root files a commit may edit, so a moved document's links follow it. */
 const EDITABLE_HUB_FILES: ReadonlySet<string> = new Set(["README.md", "AGENTS.md"]);
 
-/** Every hub path a commit carries must live in `docs/`, or be a removal the order allows. */
+/** Every hub path a commit carries that is not in `docs/`, nor a removal the order expects. */
 export function deliverableViolations(
   changes: readonly { path: string; change: PathChange }[],
   records: ReadonlySet<string> = new Set(),
@@ -39,7 +41,8 @@ export function deliverableViolations(
     // appended to them; they are added to, never taken away.
     if (records.has(path) && change !== "removed") continue;
     const reason = violation(path, change);
-    if (reason !== null) out.push({ path, reason });
+    if (reason !== null)
+      out.push({ path, kind: change === "removed" ? "removal" : "outside", reason });
   }
   return out;
 }

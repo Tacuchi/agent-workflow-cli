@@ -100,6 +100,8 @@ export interface DoctorApplyDeps extends DoctorRunDeps {
   executor?: DoctorActionExecutor;
   /** Desactivable para probar que una recomprobación que NO corre queda `unverified`. */
   recheck?: boolean;
+  /** Cuánto esperar un hub ocupado; sin valor, la espera por defecto del candado. */
+  lockWaitMs?: number;
 }
 
 export interface DoctorApplyInput extends DoctorPrepareInput {
@@ -125,7 +127,12 @@ export async function applyDoctorBatch(
   }
 
   const approved = { ...input, approval: input.approval };
-  const locked = await withCwdLock(ctx.fs, ctx.paths, () => runUnderLock(ctx, approved, deps));
+  const locked = await withCwdLock(
+    ctx.fs,
+    ctx.paths,
+    () => runUnderLock(ctx, approved, deps),
+    deps.lockWaitMs === undefined ? {} : { waitMs: deps.lockWaitMs },
+  );
   if ("error" in locked) {
     return {
       ok: false,

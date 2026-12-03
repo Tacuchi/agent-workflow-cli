@@ -66,7 +66,6 @@ function answer(
   return JSON.stringify({
     version: 1,
     operation: `export-${prepared.category}`,
-    input_digest: prepared.request.input_digest,
     state: "proposed",
     scope: prepared.scope,
     ...(prepared.category === "scripts"
@@ -78,9 +77,9 @@ function answer(
 }
 
 /**
- * What `validate` and `apply` do at the command layer: rebuild the preparation
- * from the scope the ANSWER echoes, not from the flags of this invocation.
- * Everything the workspace can move meanwhile is re-read; nothing else is.
+ * What `apply` does at the command layer: rebuild the preparation from the
+ * scope the ANSWER echoes, not from the flags of this invocation. Everything
+ * the hub can move meanwhile is re-read; nothing else is.
  */
 async function restage(
   fs: MemFs,
@@ -99,12 +98,6 @@ function dossier(prepared: ExportPrepared, extra: Array<[string, string]> = []) 
     [`${unitOf(prepared)}/README.md`, "# Dossier\n\nqué contiene\n"] as [string, string],
     ...extra,
   ];
-}
-
-function approvalOf(prepared: ExportPrepared, raw: string): string {
-  const validated = validateExport(raw, prepared);
-  if (!validated.ok) throw new Error(`expected it to validate: ${validated.failure.message}`);
-  return validated.value.approval_digest;
 }
 
 // ── corpus ───────────────────────────────────────────────────────────────────
@@ -205,7 +198,28 @@ describe("applyExport — publishes the dossier as a unit, or nothing", () => {
       ]),
     );
 
-  it("rechaza un número que un bundle enlazado en el libro de pases ya tomó", async () => {
+  it("escribe el bundle en una sola llamada, sin input_digest ni aprobación", async () => {
+    const fs = hub();
+    const prepared = await prepare(fs, "scripts");
+    const result = await applyExport(fs, env, paths(), { raw: bundleAnswer(prepared), prepared });
+    if (!result.ok) throw new Error(result.failure.message);
+    expect(result.value.written).toContain(`${unitOf(prepared)}/bundle.json`);
+    expect(result.value.warnings).toEqual([]);
+    expect(await fs.exists(`/cwd/${unitOf(prepared)}/01-ddl-tablas/01-algo.sql`)).toBe(true);
+    expect(await fs.exists("/cwd/docs/scripts/040-algo.sql")).toBe(false);
+  });
+
+  it("un input_digest que el agente todavía manda se ignora con aviso", async () => {
+    const fs = hub();
+    const prepared = await prepare(fs, "scripts");
+    const raw = JSON.stringify({ ...JSON.parse(bundleAnswer(prepared)), input_digest: "viejo" });
+    const result = await applyExport(fs, env, paths(), { raw, prepared });
+    if (!result.ok) throw new Error(result.failure.message);
+    expect(result.value.written).toContain(`${unitOf(prepared)}/bundle.json`);
+    expect(result.value.warnings.map((warning) => warning.code)).toEqual(["INPUT_DIGEST_IGNORED"]);
+  });
+
+  it("asigna el número bajo el candado: si un bundle enlazado tomó el sugerido, publica con el siguiente y avisa", async () => {
     const fs = hub();
     const prepared = await prepare(fs, "scripts");
     const raw = bundleAnswer(prepared);
@@ -213,13 +227,17 @@ describe("applyExport — publishes the dossier as a unit, or nothing", () => {
       "/cwd/.workflow/release-passes.jsonl",
       `${JSON.stringify({ version: 1, at: "2026-01-01T10:00:00Z", event: "linked", pass_version: "1.0", artifact: `docs/scripts/${prepared.next}-otro` })}\n`,
     );
-    const result = await applyExport(fs, env, paths(), {
-      raw,
-      prepared,
-      approval: approvalOf(prepared, raw),
-    });
-    if (result.ok) throw new Error("expected the linked number to be unavailable");
-    expect(result.failure.code).toBe("EXPORT_NUMBER_TAKEN");
+    const result = await applyExport(fs, env, paths(), { raw, prepared });
+    if (!result.ok) throw new Error(result.failure.message);
+    const assigned = `docs/scripts/${String(Number(prepared.next) + 1).padStart(3, "0")}-${SLUG}`;
+    expect(result.value.written).toContain(`${assigned}/bundle.json`);
+    expect(result.value.written.every((path) => path.startsWith(`${assigned}/`))).toBe(true);
+    expect(result.value.warnings).toEqual([
+      expect.objectContaining({
+        code: "EXPORT_NUMBER_ASSIGNED",
+        message: expect.stringContaining(`la respuesta usaba el ${prepared.next}`),
+      }),
+    ]);
   });
 
   it("numera como next-number: el libro de publicaciones no reserva números", async () => {
@@ -230,13 +248,28 @@ describe("applyExport — publishes the dossier as a unit, or nothing", () => {
       "/cwd/.workflow/publications.jsonl",
       `${JSON.stringify({ version: 1, document: `${unitOf(prepared)}/README.md`, date: "2026-01-01", command: "export-scripts" })}\n`,
     );
-    const result = await applyExport(fs, env, paths(), {
-      raw,
-      prepared,
-      approval: approvalOf(prepared, raw),
-    });
+    const result = await applyExport(fs, env, paths(), { raw, prepared });
     if (!result.ok) throw new Error(result.failure.message);
     expect(result.value.written).toContain(`${unitOf(prepared)}/bundle.json`);
+  });
+
+  it("un hub ocupado espera y, al vencer, responde LOCK_BUSY con causa y acción", async () => {
+    const fs = hub();
+    const prepared = await prepare(fs, "scripts");
+    fs.file(
+      "/cwd/.workflow/.lock",
+      JSON.stringify({ pid: 999_999, ts: new Date().toISOString(), token: "otro" }),
+    );
+    const result = await applyExport(fs, env, paths(), {
+      raw: bundleAnswer(prepared),
+      prepared,
+      lockWaitMs: 30,
+    });
+    if (result.ok) throw new Error("expected the busy hub to answer LOCK_BUSY");
+    expect(result.failure.code).toBe("LOCK_BUSY");
+    expect(result.failure.message).toContain("tras esperar");
+    expect(result.failure.action).toContain("misma respuesta");
+    expect(await fs.exists("/cwd/docs/scripts/040-algo.sql")).toBe(true);
   });
 
   // The INDEX is the one file an export may replace, and only on purpose.
@@ -245,40 +278,21 @@ describe("applyExport — publishes the dossier as a unit, or nothing", () => {
 
 // ── the scope travels with what was prepared ─────────────────────────────────
 
-/**
- * The seal used to be computed over everything the re-derivation touched — the
- * corpus, the pending number and the day — so THREE different events rejected a
- * perfectly current answer as stale, and only the first was the invoker's doing.
- * Each is exercised on its own below; the fourth case is the one that must keep
- * failing.
- */
-describe("el alcance viaja con lo preparado — los tres disparadores del vencimiento", () => {
-  it("el contenido SQL de docs/scripts/ vence el sello; una sesión nueva no", async () => {
-    const fs = hub();
-    const prepared = await prepare(fs, "scripts");
-    closedSession(fs, "041-otra-plan-exec");
-    const second = await prepare(fs, "scripts");
-    expect(second.request.input_digest).toBe(prepared.request.input_digest);
-    fs.file("/cwd/docs/scripts/040-algo.sql", "CREATE TABLE algo (id bigint);\n");
-    const changed = await prepare(fs, "scripts");
-    expect(changed.request.input_digest).not.toBe(prepared.request.input_digest);
-  });
-});
-
 // ── the envelope, readable before it is attempted ────────────────────────────
 
 describe("el sobre y el rechazo se entienden sin gastar un intento", () => {
   // The old message for a missing `state` was `estado desconocido: undefined`:
   // it named the value, so the reader could not tell `state` from `status`.
   it("la ayuda del comando publica las cabeceras con su nombre exacto", () => {
-    const help = [undefined, "prepare", "validate", "apply"]
+    const help = [undefined, "prepare", "apply"]
       .map((action) => commandHelpText(exportScriptsCommand, action))
       .join("\n");
-    for (const header of ["version", "operation", "input_digest", "state", "scope", "artifacts"]) {
+    for (const header of ["version", "operation", "state", "scope", "artifacts"]) {
       expect(help, header).toMatch(new RegExp(`\\b${header}\\b`));
     }
     expect(help).toContain("proposed | ambiguous | unsupported");
-    expect(help).toContain("--approval");
+    expect(help).toContain("--dry-run");
+    expect(help).not.toContain("--approval <");
   });
 });
 
@@ -461,43 +475,31 @@ describe("el origen del bundle se compone: base, exclusiones y sello", () => {
     ]);
   });
 
-  it("el sello cubre el material nuevo: un bundle que aparece entre etapas vence la propuesta", async () => {
+  it("material que cambió entre prepare y apply no rechaza: el bundle sale y lo avisa", async () => {
     const fs = withMaterial();
     const prepared = await prepare(fs, "scripts", { from: "hub", date: DATE });
     const raw = answer(prepared, scriptsDossier(prepared));
 
-    // Under the old seal — the session corpus alone — this bundle appearing
-    // changed the material the answer was written against and nothing noticed.
-    fs.file(`${SCRIPTS}/004-export-scripts-2026-07-20/01-nuevo.sql`, "CREATE TABLE u ();");
-    fs.file(`${SCRIPTS}/004-export-scripts-2026-07-20/00-ROLLBACK.sql`, "DROP TABLE u;");
+    fs.file(`${SCRIPTS}/suelto-limpieza.sql`, "DELETE FROM tmp WHERE id = 1;");
     const result = validateExport(raw, await restage(fs, "scripts", raw));
 
-    if (result.ok) throw new Error("expected a rejection");
-    expect(result.failure.code).toBe("SEMANTIC_STALE");
-    expect(result.failure.message).toContain("material");
+    if (!result.ok) throw new Error(result.failure.message);
+    expect(result.value.warnings.map((warning) => warning.code)).toEqual([
+      "EXPORT_MATERIAL_CHANGED",
+    ]);
+    expect(result.value.preview.removes).toContainEqual({
+      path: "docs/scripts/suelto-limpieza.sql",
+      kind: "legacy-sql",
+    });
   });
 
-  it("un byte cambiado en un SQL suelto o de un bundle vence el sello", async () => {
-    const fs = withMaterial();
-    const before = await prepare(fs, "scripts", { from: "hub", date: DATE });
-    fs.file(`${SCRIPTS}/suelto-limpieza.sql`, "DELETE FROM tmp WHERE id = 1;");
-    const changedStandalone = await prepare(fs, "scripts", { from: "hub", date: DATE });
-    expect(changedStandalone.request.input_digest).not.toBe(before.request.input_digest);
-    fs.file(`${SCRIPTS}/${BUNDLE_A}/01-alter.sql`, "ALTER TABLE t ADD d int;");
-    const changedBundle = await prepare(fs, "scripts", { from: "hub", date: DATE });
-    expect(changedBundle.request.input_digest).not.toBe(changedStandalone.request.input_digest);
-    fs.file(`${SCRIPTS}/${BUNDLE_A}/README.md`, "# Revisado\n");
-    const changedDossier = await prepare(fs, "scripts", { from: "hub", date: DATE });
-    expect(changedDossier.request.input_digest).not.toBe(changedBundle.request.input_digest);
-  });
-
-  it("sella bytes de cada archivo del bundle sin decodificar un adjunto binario", async () => {
+  it("el material del alcance cubre los bytes de cada archivo, también un adjunto binario", async () => {
     const fs = withMaterial();
     fs.binary(`${SCRIPTS}/${BUNDLE_A}/evidencia.bin`, new Uint8Array([0xff, 0]));
     const before = await prepare(fs, "scripts", { from: "bundles", date: DATE });
     fs.binary(`${SCRIPTS}/${BUNDLE_A}/evidencia.bin`, new Uint8Array([0xfe, 0]));
     const after = await prepare(fs, "scripts", { from: "bundles", date: DATE });
-    expect(after.request.input_digest).not.toBe(before.request.input_digest);
+    expect(after.scope.material).not.toBe(before.scope.material);
   });
 
   it("un alcance contradictorio se rechaza nombrando el flag que lo contradice", async () => {
@@ -671,7 +673,7 @@ describe("bundle.json · manifiesto derivado y aprobado por el CLI", () => {
     );
   }
 
-  it("genera el manifiesto con sha256: de bytes, lo muestra y sella antes de publicar", async () => {
+  it("genera el manifiesto con sha256: de bytes, lo muestra en la vista previa y lo publica", async () => {
     const fs = withNamedBundle();
     const prepared = await prepare(fs, "scripts", { from: "hub", date: DATE });
     const raw = proposed(prepared, { supersedes: [named], requires: [] });
@@ -683,18 +685,9 @@ describe("bundle.json · manifiesto derivado y aprobado por el CLI", () => {
       ),
     ).toBe(true);
 
-    const changed = validateExport(
-      proposed(prepared, { supersedes: [], requires: [named] }),
-      prepared,
-    );
-    if (!changed.ok) throw new Error(changed.failure.message);
-    expect(changed.value.approval_digest).not.toBe(validation.value.approval_digest);
+    expect(await fs.exists(`/cwd/${unitOf(prepared)}`)).toBe(false);
 
-    const applied = await applyExport(fs, env, paths(), {
-      raw,
-      prepared,
-      approval: validation.value.approval_digest,
-    });
+    const applied = await applyExport(fs, env, paths(), { raw, prepared });
     if (!applied.ok) throw new Error(applied.failure.message);
     const manifest = JSON.parse(await fs.readText(`/cwd/${unitOf(prepared)}/bundle.json`));
     expect(manifest.supersedes).toEqual([named]);
@@ -791,7 +784,7 @@ describe("bundle.json · manifiesto derivado y aprobado por el CLI", () => {
   });
 });
 
-describe("export-scripts · reserva de carpeta desde prepare", () => {
+describe("export-scripts · prepare no reserva y apply publica todo o nada", () => {
   const sql = "CREATE TABLE t (id int);\n";
   const files = (prepared: ExportPrepared): Array<[string, string]> =>
     dossier(prepared, [
@@ -800,29 +793,16 @@ describe("export-scripts · reserva de carpeta desde prepare", () => {
       [`${unitOf(prepared)}/rollback/01-ddl-tablas/01-t.rollback.sql`, "DROP TABLE t;"],
     ]);
 
-  it("un prepare repetido recupera su carpeta; validate y apply consumen la marca", async () => {
+  it("prepare no escribe nada y un prepare repetido sugiere el mismo número", async () => {
     const fs = hub();
-    const old = "/cwd/docs/scripts/002-export-scripts-2026-07-01";
-    fs.file(`${old}/01-ddl-tablas/01-vieja.sql`, "CREATE TABLE vieja (id int);");
-    const prepared = await prepare(fs, "scripts", { from: "bundles", date: DATE });
-    const marker = `/cwd/${prepared.reservation}/.aw-reservation`;
-    expect(await fs.exists(marker)).toBe(true);
-    const repeated = await prepare(fs, "scripts", { from: "bundles", date: DATE });
-    expect(repeated.reservation).toBe(prepared.reservation);
-    const raw = answer(prepared, files(prepared));
-    const replay = await restage(fs, "scripts", raw);
-    expect(replay.request.input_digest).toBe(prepared.request.input_digest);
-    const applied = await applyExport(fs, env, paths(), {
-      raw,
-      prepared: replay,
-      approval: approvalOf(replay, raw),
-    });
-    if (!applied.ok) throw new Error(applied.failure.message);
-    expect(await fs.exists(marker)).toBe(false);
-    expect(applied.value.written).toContain(`${unitOf(prepared)}/bundle.json`);
+    const before = [...fs.writes.keys()];
+    const prepared = await prepare(fs, "scripts", { date: DATE });
+    const repeated = await prepare(fs, "scripts", { date: DATE });
+    expect([...fs.writes.keys()]).toEqual(before);
+    expect(repeated.next).toBe(prepared.next);
   });
 
-  it("si apply falla a mitad, el marcador de la carpeta queda para reintentar", async () => {
+  it("si apply falla a mitad, no queda nada escrito ni borrado", async () => {
     const fs = hub();
     const prepared = await prepare(fs, "scripts", { date: DATE });
     const raw = answer(prepared, files(prepared));
@@ -831,39 +811,34 @@ describe("export-scripts · reserva de carpeta desde prepare", () => {
       if (path.endsWith("/01-t.sql")) throw new Error("disco lleno");
       return original(path, content);
     };
-    const applied = await applyExport(fs, env, paths(), {
-      raw,
-      prepared,
-      approval: approvalOf(prepared, raw),
-    });
+    const applied = await applyExport(fs, env, paths(), { raw, prepared });
     if (applied.ok) throw new Error("expected publish failure");
     expect(applied.failure.code).toBe("PUBLISH_FAILED");
-    expect(await fs.exists(`/cwd/${prepared.reservation}/.aw-reservation`)).toBe(true);
     expect(await fs.exists(`/cwd/${unitOf(prepared)}/README.md`)).toBe(false);
+    expect(await fs.exists("/cwd/docs/scripts/040-algo.sql")).toBe(true);
   });
 
-  it("reintenta una publicación escrita cuyo registro falló sin duplicar archivos", async () => {
+  it("un registro que falla deshace el acto, y el reintento publica con el mismo número", async () => {
     const fs = hub();
     const prepared = await prepare(fs, "scripts", { date: DATE });
     const raw = answer(prepared, files(prepared));
-    const approval = approvalOf(prepared, raw);
     const append = fs.appendText.bind(fs);
     fs.appendText = async (path, content) => {
       if (path.endsWith("publications.jsonl")) throw new Error("ledger temporalmente inaccesible");
       return append(path, content);
     };
-    await expect(applyExport(fs, env, paths(), { raw, prepared, approval })).rejects.toThrow(
+    await expect(applyExport(fs, env, paths(), { raw, prepared })).rejects.toThrow(
       "ledger temporalmente inaccesible",
     );
-    expect(await fs.exists(`/cwd/${prepared.reservation}/.aw-reservation`)).toBe(true);
+    expect(await fs.exists(`/cwd/${unitOf(prepared)}`)).toBe(false);
+    expect(await fs.exists("/cwd/docs/scripts/040-algo.sql")).toBe(true);
     fs.appendText = append;
     const retry = await applyExport(fs, env, paths(), {
       raw,
       prepared: await restage(fs, "scripts", raw),
-      approval,
     });
     if (!retry.ok) throw new Error(retry.failure.message);
-    expect(await fs.exists(`/cwd/${prepared.reservation}/.aw-reservation`)).toBe(false);
     expect(retry.value.written).toContain(`${unitOf(prepared)}/bundle.json`);
+    expect(retry.value.warnings).toEqual([]);
   });
 });

@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
-import { isCorrelative, leadingCorrelative, sameCorrelative } from "../domain/correlative.js";
+import { leadingCorrelative, sameCorrelative } from "../domain/correlative.js";
 import { SCRIPTS_FOLDER } from "../domain/docs-order.js";
 import { baseDigest } from "../domain/proposal.js";
-import { FOLDER_RESERVATION_MARKER, reservationMarker } from "../domain/reservation.js";
+import { FOLDER_RESERVATION_MARKER } from "../domain/reservation.js";
+import type { CliWarning } from "../domain/types.js";
 import type { EnvPort } from "../ports/env.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import { localDateIso } from "./dates.js";
-import { runNextNumber } from "./dev-only-services.js";
 import { folderNumbering } from "./doc-flow/numbering.js";
 import { withCwdLock } from "./lock-service.js";
 import type { PathsService } from "./paths-service.js";
@@ -25,13 +25,12 @@ import {
   type SemanticFailure,
   type SemanticParse,
   type SemanticRequest,
-  approvalDigest,
   buildSemanticRequest,
   parseSemanticResponse,
   readEnvelopeScope,
   semanticDigest,
 } from "./semantic-operation/protocol.js";
-import { type PublishableArtifact, publishArtifacts } from "./semantic-operation/publish.js";
+import { publishArtifacts } from "./semantic-operation/publish.js";
 
 /**
  * The four `export-*` commands, over one protocol.
@@ -152,19 +151,13 @@ const CATEGORY_FOLDER_RE = new RegExp(`^(\\d{2})-(${SCRIPT_CATEGORY_ORDER.join("
 const FORWARD_RE = /^(\d{2})-(?!.*\.rollback\.sql$)[^/]+\.sql$/;
 
 /**
- * Everything `prepare` resolved about WHICH work this export covers and HOW its
- * unit is named — the whole of what a later stage would otherwise re-derive.
+ * Everything `prepare` resolved about WHICH work this export covers.
  *
- * It travels inside the request and comes back verbatim in the answer, which is
- * what lets `validate` and `apply` rebuild the same preparation. `date` and
- * `next` belong here for the same reason the filters do: they are not hub
- * state (the day is the clock's, and the real number is minted inside the lock
- * anyway), but the unit's name is built from them, so re-deriving them at a
- * later stage renames the destination the answer was written against.
+ * It travels inside the request and may come back verbatim in the answer, so
+ * `apply` rebuilds the same material without the scope flags being repeated.
+ * The number is not here: `apply` assigns it under the lock.
  */
 export interface ExportScope {
-  reservationOwner?: string;
-  reservationMaterialDigest?: string;
   source?: string;
   /** The base the material starts from. Absent = `hub`. */
   from?: ExportBase;
@@ -174,10 +167,11 @@ export interface ExportScope {
   environment?: string;
   /** The day that names the unit. */
   date: string;
-  /** Number assigned to the unit; apply writes exactly this number. */
-  next: string;
-  /** Per-key seals for the scope fields above; travels with the envelope. */
-  seal?: Record<string, string>;
+  /**
+   * Digest of the SQL material `prepare` saw (scripts only). Echoed back, it
+   * lets `apply` warn that the bundle consumes material the answer never read.
+   */
+  material?: string;
 }
 
 /**
@@ -237,22 +231,18 @@ export interface ExportPrepared {
   dir: string;
   /** The scope this preparation resolved — echoed by the answer, never re-derived. */
   scope: ExportScope;
-  /** Approved number, never reassigned by apply. */
+  /** The folder's next number now; `apply` assigns it again under the lock. */
   next: string;
   /**
    * Where the answer writes. For scripts it is `<dir>/<next>-<slug>`, spelled
    * with the literal `<slug>`: the answer names the bundle, see {@link bundleUnit}.
    */
   unit: string;
-  /** Scripts only: the folder `prepare` reserved for the number until apply publishes. */
-  reservation?: string;
   /** CLI-derived origin for a scripts manifest; absent for other categories. */
   bundleOrigin?: BundleOrigin;
   availableBundles?: string[];
   /** What publishing the bundle deletes: the drafts and legacy SQL it consumes. */
   consumed?: ConsumedFile[];
-  reservationOwner?: string;
-  reservationMaterialDigest?: string;
   existingManuals?: string[];
 }
 
@@ -286,7 +276,8 @@ export interface ExportPreview {
 
 export interface ExportValidation {
   preview: ExportPreview;
-  approval_digest: string;
+  /** What the answer carried or assumed that the act corrected, and went on. */
+  warnings: CliWarning[];
 }
 
 export interface ExportApplied {
@@ -294,6 +285,7 @@ export interface ExportApplied {
   written: string[];
   /** Every consumed file the publication deleted. */
   removed?: string[];
+  warnings: CliWarning[];
 }
 
 // ── prepare ──────────────────────────────────────────────────────────────────
@@ -314,13 +306,12 @@ export async function prepareExport(
   if (!resolved.ok) return resolved;
   const material = resolved.value;
 
-  // Pinned when the answer echoed them, derived only on a first preparation:
-  // re-deriving either at `validate` renames the very unit the answer wrote to,
-  // and neither is hub state that a stale check should be defending.
+  // Pinned when the answer echoed it, derived only on a first preparation:
+  // re-deriving it at `apply` would rename the very unit the answer wrote to.
   const date = selection.date ?? localDateIso(now());
   // Rejected HERE and not only when the envelope comes back: `prepare` used to
   // accept any string, mint `…-export-manuals-lunes` and let the composer be
-  // blamed at `validate` for a scope it had copied verbatim, exactly as asked.
+  // blamed at `apply` for a scope it had copied verbatim, exactly as asked.
   // The invocation that supplied it is the one that can fix it.
   if (!DATE_RE.test(date)) {
     return {
@@ -333,69 +324,14 @@ export async function prepareExport(
     };
   }
   const scriptsMaterial = category === "scripts" ? await sqlMaterial(fs, paths, material) : null;
-  const reservationOwner = await exportReservationOwner(
-    category,
-    policy.dir,
-    date,
-    selection,
-    scriptsMaterial,
-  );
-  if ("failure" in reservationOwner) return { ok: false, failure: reservationOwner.failure };
-  const owner = selection.reservationOwner ?? reservationOwner.owner;
-  const materialDigest = selection.reservationMaterialDigest ?? semanticDigest(scriptsMaterial);
-  const marker = owner === null ? null : reservationMarker(owner, materialDigest);
-  // The reserved folder holds the number until apply publishes the bundle under
-  // the name the answer gives it; it is never the bundle itself.
-  const reservationName = `export-scripts-${date}`;
-  async function checkReservation(): Promise<SemanticParse<never> | null> {
-    if (category === "scripts" && selection.next !== undefined) {
-      const markerPath = join(
-        paths.hubDir(),
-        policy.dir,
-        `${selection.next}-${reservationName}`,
-        FOLDER_RESERVATION_MARKER,
-      );
-      if (!(await fs.exists(markerPath)) || (await fs.readText(markerPath)) !== marker) {
-        return {
-          ok: false,
-          failure: {
-            code: "EXPORT_NUMBER_TAKEN",
-            message: `la reserva ${selection.next} no está intacta`,
-            action: "volvé a correr prepare sobre el material vigente",
-          },
-        };
-      }
-    }
-    return null;
-  }
-  const reservationFailure = await checkReservation();
-  if (reservationFailure !== null) return reservationFailure;
-  async function reserveExportNumber(): Promise<string> {
-    return (
-      selection.next ??
-      (
-        await runNextNumber(fs, env, paths, {
-          directory: policy.dir,
-          ...(owner === null
-            ? { dryRun: true }
-            : {
-                claim: {
-                  name: reservationName,
-                  owner,
-                  folder: true,
-                  material: materialDigest,
-                },
-              }),
-        })
-      ).next
-    );
-  }
-  const next = await reserveExportNumber();
+  // Read only: the number is the folder's next one now, and `apply` assigns it
+  // again under the lock, so nothing is reserved between the two.
+  const next = (await folderNumbering(fs, paths, policy.dir)).next;
   const unit = unitOf(policy, category, next, date);
-  const scope = buildExportScope(selection, owner, materialDigest, date, next);
-
-  scope.seal = Object.fromEntries(
-    Object.entries(scope).map(([key, value]) => [key, baseDigest(JSON.stringify(value))]),
+  const scope = buildExportScope(
+    selection,
+    date,
+    scriptsMaterial === null ? undefined : semanticDigest(scriptsMaterial),
   );
 
   const consumed = category === "scripts" ? consumedFiles(paths, material) : [];
@@ -453,11 +389,9 @@ export async function prepareExport(
     const readSet = materialPaths(material);
     return buildSemanticRequest({
       operation: `export-${category}`,
-      // What the seal defends is hub state: the MATERIAL the scope covers —
-      // drafts, loose SQL and previously published bundles alike, since any of
-      // them appearing or changing changes what the dossier should have contained
-      // — and the folder this hub publishes to. The scope rides along so an
-      // altered echo cannot pass as the original one.
+      // The request's digest covers the material and the folder it publishes
+      // to; it identifies what this request was built from, and `apply` reads
+      // the hub again instead of comparing it.
       inputs: {
         ...(scriptsMaterial === null
           ? {
@@ -470,13 +404,12 @@ export async function prepareExport(
         scope,
         hub: paths.hubDir(),
       },
-      sealed: "el material del alcance o el destino declarado de la categoría",
       scope,
-      contract: `${policy.contract} Cada pieza divisible (incluidos forwards) admite ${FORWARD_MAX_BYTES} B y se divide en más archivos; un informe, README.md, RUNBOOK.md o ${GLOBAL_ROLLBACK.current} admite hasta ${LIMITS.max_artifact_bytes} B. Respondé artifacts con paths dentro de ${unit}${policy.overwritable === null ? "" : ` (o exactamente ${policy.overwritable})`}. El NNN aprobado es el número publicado: nunca se reasigna en apply. Copiá 'scope' TAL CUAL, incluido scope.seal, en tu respuesta.${category === "scripts" ? " Declará 'slug' en la raíz de la respuesta: minúsculas, dígitos y guiones, describe el contenido del bundle y reemplaza <slug> en cada path. Declará decisions.supersedes y decisions.requires como listas de nombres de bundles existentes; NO incluyas bundle.json: lo genera el CLI con los digests del origen y de cada archivo del bundle, y lo sella en validate." : ""}`,
+      contract: `${policy.contract} Cada pieza divisible (incluidos forwards) admite ${FORWARD_MAX_BYTES} B y se divide en más archivos; un informe, README.md, RUNBOOK.md o ${GLOBAL_ROLLBACK.current} admite hasta ${LIMITS.max_artifact_bytes} B. Respondé artifacts con paths dentro de ${unit}${policy.overwritable === null ? "" : ` (o exactamente ${policy.overwritable})`}. apply asigna el número bajo el candado: si otro lo tomó antes, publica con el siguiente y lo avisa. 'scope' es opcional: copiado TAL CUAL, apply rehace el mismo alcance sin repetir los flags.${category === "scripts" ? " Declará 'slug' en la raíz de la respuesta: minúsculas, dígitos y guiones, describe el contenido del bundle y reemplaza <slug> en cada path. Declará decisions.supersedes y decisions.requires como listas de nombres de bundles existentes; NO incluyas bundle.json: lo genera el CLI en apply con los digests del origen y de cada archivo del bundle." : ""}`,
       inventory,
       allowedDestinations: [
         // A bundle's folder is named by the answer, so its exact unit is
-        // checked once the slug is known, in validate.
+        // checked once the slug is known, in apply.
         category === "scripts" ? policy.dir : unit,
         ...(category === "manuals"
           ? [policy.dir]
@@ -504,14 +437,7 @@ export async function prepareExport(
         ...(category === "manuals" ? { existingManuals } : {}),
         ...(bundleOrigin === undefined
           ? {}
-          : {
-              reservation: `${policy.dir}/${next}-${reservationName}`,
-              bundleOrigin,
-              availableBundles: availableBundles ?? [],
-              consumed,
-              reservationOwner: owner ?? "",
-              reservationMaterialDigest: materialDigest,
-            }),
+          : { bundleOrigin, availableBundles: availableBundles ?? [], consumed }),
       },
     };
   }
@@ -529,31 +455,6 @@ function unitOf(policy: ResolvedPolicy, category: ExportCategory, next: string, 
 /** The folder a bundle publishes to, once its answer named it. */
 export function bundleUnit(prepared: ExportPrepared, slug: string): string {
   return `${prepared.dir}/${prepared.next}-${slug}`;
-}
-
-async function exportReservationOwner(
-  category: ExportCategory,
-  dir: string,
-  date: string,
-  selection: ExportSelection,
-  sql: unknown,
-): Promise<{ owner: string | null } | { failure: SemanticFailure }> {
-  if (category !== "scripts") return { owner: null };
-  return {
-    owner: `operation-${semanticDigest({
-      category,
-      dir,
-      date,
-      sql,
-      selection: {
-        source: selection.source,
-        from: selection.from,
-        exclude: selection.exclude,
-        environment: selection.environment,
-        date,
-      },
-    })}`,
-  };
 }
 
 async function manifestOrigin(
@@ -995,14 +896,13 @@ function materialPaths(material: ComposedMaterial): string[] {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /**
- * The scope an answer echoes back, so `validate` and `apply` rebuild the
- * preparation the answer was written against.
+ * The scope an answer echoes back, so `apply` rebuilds the material the answer
+ * was written against.
  *
  * Three outcomes and no fourth: a scope that is there and well formed, no scope
- * at all (an answer written before this field existed — the invocation's own
- * flags still decide, exactly as they did), and a scope that is there but
+ * at all (the invocation's own flags decide), and a scope that is there but
  * malformed, which is a rejection. Reading a broken echo as "no echo" would
- * quietly export a different corpus than the one that was approved.
+ * quietly export a different corpus than the one the person approved.
  */
 export function readExportScope(raw: string): SemanticParse<ExportScope | null> {
   const echoed = readEnvelopeScope(raw);
@@ -1012,34 +912,25 @@ export function readExportScope(raw: string): SemanticParse<ExportScope | null> 
   const scope = echoed as Record<string, unknown>;
   const why = scopeShapeError(scope);
   if (why !== null) return malformedScope(why);
-  return {
-    ok: true,
-    value: scopeFromRecord(scope),
-  };
+  return { ok: true, value: scopeFromRecord(scope) };
 }
+
+/**
+ * Keys an older `prepare` emitted for a number reserved ahead of `apply`. The
+ * number is assigned under the lock now, so an echo that still carries them is
+ * read without them.
+ */
+const RETIRED_SCOPE_KEYS = ["next", "seal", "reservationOwner", "reservationMaterialDigest"];
 
 /** Why this echo is not the scope `prepare` emitted, or `null` when it is. */
 function scopeShapeError(scope: Record<string, unknown>): string | null {
-  const allowed = [
-    "reservationOwner",
-    "reservationMaterialDigest",
-    "source",
-    "from",
-    "exclude",
-    "environment",
-    "date",
-    "next",
-    "seal",
-  ];
-  const unknown = Object.keys(scope).find((key) => !allowed.includes(key));
+  const allowed = ["source", "from", "exclude", "environment", "date", "material"];
+  const unknown = Object.keys(scope).find(
+    (key) => !allowed.includes(key) && !RETIRED_SCOPE_KEYS.includes(key),
+  );
   if (unknown !== undefined) return `'${unknown}' no es una clave de scope`;
-  const sealError = scopeSealError(scope);
-  if (sealError !== null) return sealError;
   if (typeof scope.date !== "string" || !DATE_RE.test(scope.date)) {
     return "'date' tiene que ser YYYY-MM-DD";
-  }
-  if (typeof scope.next !== "string" || !isCorrelative(scope.next)) {
-    return "'next' tiene que ser el correlativo de 3 dígitos";
   }
   if (scope.exclude !== undefined && !isStringArray(scope.exclude)) {
     return "'exclude' tiene que ser una lista de nombres de texto";
@@ -1093,26 +984,28 @@ export function conflictingScopeFlags(echoed: ExportScope, flags: ExportSelectio
 
 // ── validate ─────────────────────────────────────────────────────────────────
 
+/**
+ * The answer checked against the hub as it is now, and what publishing it
+ * would write and delete. Writes nothing: `apply --dry-run` shows this, and
+ * `apply` runs it again under the lock with the number assigned there.
+ */
 export function validateExport(
-  raw: string,
+  original: string,
   prepared: ExportPrepared,
 ): SemanticParse<ExportValidation> {
-  const scopeFailure = validateEchoedScope(raw, prepared);
-  if (scopeFailure !== null) return scopeFailure;
-  const parsed = parseSemanticResponse(raw, prepared.request);
-  if (!parsed.ok) return parsed;
-  const unit = answerUnit(raw, prepared);
-  if (!unit.ok) return unit;
-
-  const assembled = assembleExportArtifacts(parsed.value, prepared, unit.value);
-  if (!assembled.ok) return assembled;
+  const echoed = readExportScope(original);
+  if (!echoed.ok) return echoed;
+  const dossier = assembledAnswer(original, prepared);
+  if (!dossier.ok) return dossier;
+  const unit = dossier.value.unit;
+  const renumberedFrom = renumberAnswer(original, prepared).from;
+  const warnings = answerWarnings(original, prepared, echoed.value, renumberedFrom);
   const removes = prepared.consumed ?? [];
 
   const policy = resolvePolicy(prepared.category);
-  const artifacts = assembled.value;
+  const artifacts = dossier.value.artifacts;
   const inUnit = artifacts.filter((a) => a.path !== policy.overwritable);
-  const manual =
-    prepared.category === "manuals" ? manualShape(artifacts, policy, unit.value) : null;
+  const manual = prepared.category === "manuals" ? manualShape(artifacts, policy, unit) : null;
   const replacements =
     manual === null
       ? []
@@ -1129,7 +1022,7 @@ export function validateExport(
         : null;
   }
   const overwrites = overwrittenPath();
-  const shape = manual === null ? checkShape(inUnit, policy, unit.value) : manual.failure;
+  const shape = manual === null ? checkShape(inUnit, policy, unit) : manual.failure;
   if (shape !== null) return { ok: false, failure: shape };
   if (invalidReportPath(policy, inUnit, prepared.next)) {
     return {
@@ -1143,7 +1036,7 @@ export function validateExport(
     value: {
       preview: {
         category: prepared.category,
-        destination: manual !== null && manual.mode !== "regenerate" ? policy.dir : unit.value,
+        destination: manual !== null && manual.mode !== "regenerate" ? policy.dir : unit,
         files: artifacts.map((a) => ({
           path: a.path,
           bytes: Buffer.byteLength(a.content, "utf8"),
@@ -1152,9 +1045,104 @@ export function validateExport(
         ...(manual === null ? {} : { mode: manual.mode, replacements }),
         ...(removes.length === 0 ? {} : { removes }),
       },
-      approval_digest: approvalDigest({ ...parsed.value, artifacts }),
+      warnings,
     },
   };
+}
+
+/**
+ * The answer with its bundle renumbered to `prepared.next`, and the number it
+ * carried when that differs.
+ *
+ * The answer was written with the number `prepare` suggested; another bundle
+ * can take it before `apply` runs, and `apply` assigns the folder's next one
+ * under the lock. Only paths named `<NNN>-<slug>` of the answer's own slug move.
+ */
+function renumberAnswer(
+  raw: string,
+  prepared: ExportPrepared,
+): { raw: string; from: string | null } {
+  if (prepared.category !== "scripts") return { raw, from: null };
+  let envelope: unknown;
+  try {
+    envelope = JSON.parse(raw);
+  } catch {
+    return { raw, from: null };
+  }
+  if (typeof envelope !== "object" || envelope === null || Array.isArray(envelope)) {
+    return { raw, from: null };
+  }
+  const record = envelope as Record<string, unknown>;
+  if (typeof record.slug !== "string" || !Array.isArray(record.artifacts)) {
+    return { raw, from: null };
+  }
+  const prefix = `${prepared.dir}/`;
+  const suffix = `-${record.slug}`;
+  let from: string | null = null;
+  const artifacts = record.artifacts.map((artifact: unknown) => {
+    if (typeof artifact !== "object" || artifact === null) return artifact;
+    const path = (artifact as { path?: unknown }).path;
+    if (typeof path !== "string" || !path.startsWith(prefix)) return artifact;
+    const [folder = "", ...rest] = path.slice(prefix.length).split("/");
+    const number = leadingCorrelative(folder);
+    if (number === null || folder !== `${number}${suffix}` || number === prepared.next) {
+      return artifact;
+    }
+    from = number;
+    return { ...artifact, path: [`${prepared.dir}/${prepared.next}${suffix}`, ...rest].join("/") };
+  });
+  return from === null ? { raw, from } : { raw: JSON.stringify({ ...record, artifacts }), from };
+}
+
+/** What the answer carried that the act no longer needs or had to correct. */
+function answerWarnings(
+  raw: string,
+  prepared: ExportPrepared,
+  echoed: ExportScope | null,
+  renumberedFrom: string | null,
+): CliWarning[] {
+  const warnings: CliWarning[] = [];
+  if (envelopeField(raw, "input_digest") !== undefined) {
+    warnings.push({
+      code: "INPUT_DIGEST_IGNORED",
+      message: "input_digest ya no hace falta: apply lee el hub tal como está y se ignoró",
+      action: "quitá input_digest de la respuesta",
+    });
+  }
+  if (renumberedFrom !== null) {
+    const name = `${prepared.next}-${String(envelopeField(raw, "slug"))}`;
+    warnings.push({
+      code: "EXPORT_NUMBER_ASSIGNED",
+      message: `la respuesta usaba el ${renumberedFrom} y el siguiente libre de docs/scripts/ es el ${prepared.next}: el bundle sale como ${name}`,
+      action: `si el README o el RUNBOOK citan el bundle por su número, corregilo en su sitio y corré aw export-scripts check ${name}`,
+    });
+  }
+  if (
+    echoed?.material !== undefined &&
+    prepared.scope.material !== undefined &&
+    echoed.material !== prepared.scope.material
+  ) {
+    warnings.push({
+      code: "EXPORT_MATERIAL_CHANGED",
+      message:
+        "el material de docs/scripts/ cambió desde prepare: el bundle registra y consume el material vigente",
+      action:
+        "revisá lo que se borra y el origen de bundle.json; si falta algo en el bundle, corregilo en su sitio y corré check",
+    });
+  }
+  return warnings;
+}
+
+/** One top-level field of the answer; `undefined` when absent or unreadable. */
+function envelopeField(raw: string, field: string): unknown {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)[field]
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -1163,7 +1151,7 @@ export function validateExport(
  */
 function answerUnit(raw: string, prepared: ExportPrepared): SemanticParse<string> {
   if (prepared.category !== "scripts") return { ok: true, value: prepared.unit };
-  const slug = envelopeSlug(raw);
+  const slug = envelopeField(raw, "slug");
   if (typeof slug === "string" && SLUG_RE.test(slug)) {
     return { ok: true, value: bundleUnit(prepared, slug) };
   }
@@ -1178,18 +1166,6 @@ function answerUnit(raw: string, prepared: ExportPrepared): SemanticParse<string
       action: `agregá 'slug' en la raíz de la respuesta (por ejemplo "alta-clientes") y escribí cada path dentro de ${prepared.dir}/${prepared.next}-<slug>/ con ese mismo slug`,
     },
   };
-}
-
-/** The `slug` an answer declares at its top level; `undefined` when it declares none. */
-function envelopeSlug(raw: string): unknown {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>).slug
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 function manualShape(
@@ -1475,32 +1451,59 @@ function citedBundleFiles(text: string): string[] {
 export interface ExportApplyInput {
   raw: string;
   prepared: ExportPrepared;
-  approval: string;
   /** Explicit authorization to replace the category's overwritable file. */
   allowOverwrite?: boolean;
+  /** How long to wait for a busy hub; the lock's default when absent. */
+  lockWaitMs?: number;
 }
 
+/**
+ * Publishes the answer in one call. Under the lock the folder's next number is
+ * assigned, the answer is checked against the hub as it is then, and the
+ * dossier, the deletion of what it consumed and its record land as one act.
+ */
 export async function applyExport(
   fs: FileSystemPort,
   _env: EnvPort,
   paths: PathsService,
   input: ExportApplyInput,
 ): Promise<SemanticParse<ExportApplied>> {
-  const validated = validateExport(input.raw, input.prepared);
-  if (!validated.ok) return validated;
-  if (validated.value.approval_digest !== input.approval) {
+  const result = await withCwdLock(
+    fs,
+    paths,
+    () => publishUnderLock(fs, paths, input),
+    input.lockWaitMs === undefined ? {} : { waitMs: input.lockWaitMs },
+  );
+  if ("error" in result) {
     return {
       ok: false,
       failure: {
-        code: "APPROVAL_MISMATCH",
-        message: "el approval digest no corresponde a esta propuesta",
-        action: "volvé a correr validate y aprobá el digest que devuelve",
+        code: "LOCK_BUSY",
+        message: result.error,
+        action:
+          "esperá a que termine la otra operación y volvé a correr apply con la misma respuesta",
       },
     };
   }
+  if (!result.ok) return result;
+  return { ok: true, value: { category: input.prepared.category, ...result.value } };
+}
+
+type Published = Omit<ExportApplied, "category">;
+
+/** The whole act, with the lock held: number, checks, writes, deletions and record. */
+async function publishUnderLock(
+  fs: FileSystemPort,
+  paths: PathsService,
+  input: ExportApplyInput,
+): Promise<SemanticParse<Published>> {
+  const policy = resolvePolicy(input.prepared.category);
+  const prepared = await numberedUnderLock(fs, paths, input.prepared, policy);
+  const validated = validateExport(input.raw, prepared);
+  if (!validated.ok) return validated;
+  const preview = validated.value.preview;
   const replacing =
-    validated.value.preview.replacements ??
-    (validated.value.preview.overwrites === null ? [] : [validated.value.preview.overwrites]);
+    preview.replacements ?? (preview.overwrites === null ? [] : [preview.overwrites]);
   if (replacing.length > 0 && input.allowOverwrite !== true) {
     return {
       ok: false,
@@ -1511,122 +1514,78 @@ export async function applyExport(
       },
     };
   }
-
-  const parsed = parseSemanticResponse(input.raw, input.prepared.request);
-  if (!parsed.ok) return parsed;
-  const unit = answerUnit(input.raw, input.prepared);
-  if (!unit.ok) return unit;
-  const assembled = assembleExportArtifacts(parsed.value, input.prepared, unit.value);
-  if (!assembled.ok) return assembled;
-
-  const preview = validated.value.preview;
-  const policy = resolvePolicy(input.prepared.category);
-  const reservation = input.prepared.reservation ?? null;
-  const result = await withCwdLock(fs, paths, async () => {
-    const folderMarker =
-      reservation === null ? null : join(paths.hubDir(), reservation, FOLDER_RESERVATION_MARKER);
-    const lost = await reservationLost(fs, folderMarker, input.prepared);
-    if (lost !== null) return lost;
-    const numberFailure = await numberTaken(fs, paths, {
-      dir: policy.dir,
-      mode: preview.mode,
-      number: input.prepared.next,
-      // The reserved folder and the bundle it becomes are this operation's own.
-      own: reservation === null ? [] : [basename(reservation), basename(unit.value)],
-    });
-    if (numberFailure !== null) return numberFailure;
-    const artifacts = assembled.value.map((artifact) => ({
-      ...artifact,
-      overwrite: input.allowOverwrite === true && replacing.includes(artifact.path),
-    }));
-    // Whole dossier or nothing: `publishArtifacts` restores every previous
-    // state on the first failure.
-    const alreadyWritten = folderMarker !== null && (await allWritten(fs, paths, artifacts));
-    const written = artifacts.map((artifact) => artifact.path);
-    // Under the SAME lock as the write, and inside the same act: a record that
-    // fails undoes the writes and the deletions, so a retry finds the material intact.
-    const record = () => recordExportPublication(fs, paths, input.prepared, written);
-    const removes = alreadyWritten || reservation === null ? [] : (preview.removes ?? []);
-    // What the bundle consumed is deleted by moving it aside inside the act and
-    // dropping it once the act stands: a failure puts every file back.
-    const moves = removes.map((file) => ({
-      from: file.path,
-      to: `${reservation}/${CONSUMED_ASIDE}/${file.path}`,
-    }));
-    const published = await publishOnce(fs, paths, { artifacts, moves, alreadyWritten, record });
-    if (published !== null) return published;
-    await releaseReservation(fs, paths, reservation, unit.value);
-    await pruneEmptySources(fs, paths, removes);
-    return { ok: true as const, value: { written, removed: removes.map((file) => file.path) } };
+  const numberFailure = await numberTaken(fs, paths, {
+    dir: policy.dir,
+    mode: preview.mode,
+    number: prepared.category === "scripts" ? undefined : prepared.next,
   });
+  if (numberFailure !== null) return numberFailure;
 
-  if ("error" in result) {
-    return {
-      ok: false,
-      failure: {
-        code: "LOCK_BUSY",
-        message: result.error,
-        action: "esperá a que termine la otra operación y volvé a aplicar",
-      },
-    };
-  }
-  if (!result.ok) return result;
+  const dossier = assembledAnswer(input.raw, prepared);
+  if (!dossier.ok) return dossier;
+  const artifacts = dossier.value.artifacts.map((artifact) => ({
+    ...artifact,
+    overwrite: input.allowOverwrite === true && replacing.includes(artifact.path),
+  }));
+  const written = artifacts.map((artifact) => artifact.path);
+  const removes = preview.removes ?? [];
+  // What the bundle consumed is moved aside inside the act and dropped once
+  // the act stands: a failure — the record included — puts every file back.
+  const aside = `${dossier.value.unit}/${CONSUMED_ASIDE}`;
+  const published = await publishArtifacts(fs, paths.hubDir(), artifacts, {
+    overwrite: false,
+    moves: removes.map((file) => ({ from: file.path, to: `${aside}/${file.path}` })),
+    finish: () => recordExportPublication(fs, paths, prepared, written),
+  });
+  if (!published.ok) return published;
+  await removeTree(fs, join(paths.hubDir(), aside));
+  await pruneEmptySources(fs, paths, removes);
   return {
     ok: true,
     value: {
-      category: input.prepared.category,
-      written: result.value.written,
-      ...(result.value.removed.length === 0 ? {} : { removed: result.value.removed }),
+      written,
+      ...(removes.length === 0 ? {} : { removed: removes.map((file) => file.path) }),
+      warnings: validated.value.warnings,
     },
   };
 }
 
-/** Where, inside its reservation, an act keeps what it consumed until the act stands. */
+/** The answer's files as they will be written, `bundle.json` included, and their folder. */
+function assembledAnswer(
+  original: string,
+  prepared: ExportPrepared,
+): SemanticParse<{ unit: string; artifacts: SemanticArtifact[] }> {
+  const raw = renumberAnswer(original, prepared).raw;
+  const parsed = parseSemanticResponse(raw, prepared.request);
+  if (!parsed.ok) return parsed;
+  const unit = answerUnit(raw, prepared);
+  if (!unit.ok) return unit;
+  const assembled = assembleExportArtifacts(parsed.value, prepared, unit.value);
+  if (!assembled.ok) return assembled;
+  return { ok: true, value: { unit: unit.value, artifacts: assembled.value } };
+}
+
+/** Where, inside the new bundle, an act keeps what it consumed until the act stands. */
 const CONSUMED_ASIDE = ".aw-consumed";
 
 /**
- * Writes, moves and records in one act; a retry whose bytes are already in
- * place only records. Null on success, the failure otherwise.
+ * The preparation with the number the folder gives now, under the lock: the
+ * one no other publication can take before this one lands.
  */
-async function publishOnce(
+async function numberedUnderLock(
   fs: FileSystemPort,
   paths: PathsService,
-  input: {
-    artifacts: PublishableArtifact[];
-    moves: ReadonlyArray<{ from: string; to: string }>;
-    alreadyWritten: boolean;
-    record: () => Promise<void>;
-  },
-): Promise<SemanticParse<never> | null> {
-  if (input.alreadyWritten) {
-    await input.record();
-    return null;
-  }
-  const published = await publishArtifacts(fs, paths.hubDir(), input.artifacts, {
-    overwrite: false,
-    moves: input.moves,
-    finish: input.record,
-  });
-  return published.ok ? null : published;
-}
-
-/**
- * The reservation, once the bundle stands: what was set aside is dropped, the
- * marker goes, and the reserved folder too unless it is the bundle itself.
- */
-async function releaseReservation(
-  fs: FileSystemPort,
-  paths: PathsService,
-  reservation: string | null,
-  unit: string,
-): Promise<void> {
-  if (reservation === null) return;
-  const folder = join(paths.hubDir(), reservation);
-  await removeTree(fs, join(folder, CONSUMED_ASIDE));
-  await fs.remove(join(folder, FOLDER_RESERVATION_MARKER));
-  if (reservation !== unit && (await fs.exists(folder)) && (await fs.list(folder)).length === 0) {
-    await fs.remove(folder);
-  }
+  prepared: ExportPrepared,
+  policy: ResolvedPolicy,
+): Promise<ExportPrepared> {
+  if (prepared.category !== "scripts") return prepared;
+  const next = (await folderNumbering(fs, paths, policy.dir)).next;
+  if (next === prepared.next) return prepared;
+  return {
+    ...prepared,
+    next,
+    unit: unitOf(policy, prepared.category, next, prepared.scope.date),
+  };
 }
 
 async function removeTree(fs: FileSystemPort, dir: string): Promise<void> {
@@ -1636,30 +1595,6 @@ async function removeTree(fs: FileSystemPort, dir: string): Promise<void> {
     else await fs.remove(entry.path);
   }
   await fs.remove(dir);
-}
-
-/** A failure when the folder's reservation no longer belongs to this operation. */
-async function reservationLost(
-  fs: FileSystemPort,
-  folderMarker: string | null,
-  prepared: ExportPrepared,
-): Promise<SemanticParse<never> | null> {
-  if (folderMarker === null) return null;
-  const expected =
-    prepared.reservationOwner === undefined
-      ? null
-      : reservationMarker(prepared.reservationOwner, prepared.reservationMaterialDigest);
-  if ((await fs.exists(folderMarker)) && (await fs.readText(folderMarker)) === expected) {
-    return null;
-  }
-  return {
-    ok: false as const,
-    failure: {
-      code: "EXPORT_NUMBER_TAKEN",
-      message: `la reserva ${prepared.next} ya no pertenece a esta operación`,
-      action: "volvé a correr prepare",
-    },
-  };
 }
 
 /**
@@ -1674,8 +1609,6 @@ async function numberTaken(
     dir: string;
     mode: string | undefined;
     number: string | undefined;
-    /** Folder names under `dir` that carry the number and belong to this operation. */
-    own: readonly string[];
   },
 ): Promise<SemanticParse<never> | null> {
   const number = input.number;
@@ -1683,7 +1616,7 @@ async function numberTaken(
   const folder = await folderNumbering(fs, paths, input.dir);
   const occupant = folder.entries.find((name) => {
     const found = leadingCorrelative(name);
-    return found !== null && sameCorrelative(found, number) && !input.own.includes(name);
+    return found !== null && sameCorrelative(found, number);
   });
   if (occupant === undefined && !folder.linked.some((n) => sameCorrelative(n, number))) {
     return null;
@@ -1693,27 +1626,9 @@ async function numberTaken(
     failure: {
       code: "EXPORT_NUMBER_TAKEN",
       message: `el correlativo ${number} ya está ocupado por '${occupant ?? "un bundle enlazado en el libro de pases"}'`,
-      action: "volvé a correr prepare y validate con un número nuevo",
+      action: "volvé a correr prepare y respondé con el número nuevo",
     },
   };
-}
-
-/** Whether every artifact is already on disk with these exact bytes (a retried apply). */
-async function allWritten(
-  fs: FileSystemPort,
-  paths: PathsService,
-  artifacts: readonly SemanticArtifact[],
-): Promise<boolean> {
-  const same = await Promise.all(
-    artifacts.map(async (artifact) => {
-      try {
-        return (await fs.readText(join(paths.hubDir(), artifact.path))) === artifact.content;
-      } catch {
-        return false;
-      }
-    }),
-  );
-  return same.every(Boolean);
 }
 
 /** The work folders a publication emptied under `pendientes/` go too: best effort. */
@@ -1751,74 +1666,13 @@ function reject(message: string): SemanticFailure {
 
 function scopeFromRecord(scope: Record<string, unknown>): ExportScope {
   return {
-    ...(scope.reservationOwner !== undefined
-      ? { reservationOwner: scope.reservationOwner as string }
-      : {}),
-    ...(scope.reservationMaterialDigest !== undefined
-      ? { reservationMaterialDigest: scope.reservationMaterialDigest as string }
-      : {}),
     ...(scope.source !== undefined ? { source: scope.source as string } : {}),
     ...(scope.from !== undefined ? { from: scope.from as ExportBase } : {}),
     ...(scope.exclude !== undefined ? { exclude: scope.exclude as string[] } : {}),
     ...(scope.environment !== undefined ? { environment: scope.environment as string } : {}),
     date: scope.date as string,
-    next: scope.next as string,
-    ...(scope.seal !== undefined ? { seal: scope.seal as Record<string, string> } : {}),
+    ...(scope.material !== undefined ? { material: scope.material as string } : {}),
   };
-}
-
-function scopeSealError(scope: Record<string, unknown>): string | null {
-  if (scope.seal !== undefined) {
-    if (typeof scope.seal !== "object" || scope.seal === null || Array.isArray(scope.seal))
-      return "'seal' debe contener los sellos por clave";
-    const seals = scope.seal as Record<string, unknown>;
-    for (const key of new Set([
-      ...Object.keys(scope).filter((k) => k !== "seal"),
-      ...Object.keys(seals),
-    ])) {
-      if (
-        !(key in scope) ||
-        typeof seals[key] !== "string" ||
-        seals[key] !== baseDigest(JSON.stringify(scope[key]))
-      )
-        return `'${key}' no coincide con scope.seal`;
-    }
-  }
-  return null;
-}
-
-function validateEchoedScope(raw: string, prepared: ExportPrepared): SemanticParse<never> | null {
-  const echoed = readExportScope(raw);
-  if (!echoed.ok) return echoed;
-  if (echoed.value === null && prepared.scope.seal !== undefined) {
-    return {
-      ok: false,
-      failure: {
-        code: "EXPORT_SCOPE_MISMATCH",
-        message: "falta 'scope' en el sobre",
-        action: "copiá el scope completo del request",
-      },
-    };
-  }
-  if (echoed.value !== null) {
-    const keys = new Set([...Object.keys(prepared.scope), ...Object.keys(echoed.value)]);
-    for (const key of keys) {
-      if (
-        JSON.stringify(prepared.scope[key as keyof ExportScope]) !==
-        JSON.stringify(echoed.value[key as keyof ExportScope])
-      ) {
-        return {
-          ok: false,
-          failure: {
-            code: "EXPORT_SCOPE_MISMATCH",
-            message: `el alcance cambió en '${key}'`,
-            action: "copiá scope y scope.seal del request original sin modificar ninguna clave",
-          },
-        };
-      }
-    }
-  }
-  return null;
 }
 
 function readBundleDecisions(
@@ -1869,7 +1723,7 @@ function checkArtifactShape(
     return {
       code: "EXPORT_LIMIT_EXCEEDED",
       message: `'${artifact.path}' pesa ${bytes} B y el máximo por pieza divisible es ${FORWARD_MAX_BYTES} B`,
-      action: "partí el forward en archivos NN-<nombre>.sql consecutivos y repetí validate",
+      action: "partí el forward en archivos NN-<nombre>.sql consecutivos y repetí apply --dry-run",
     };
   }
   if (!policy.extensions.some((ext) => artifact.path.endsWith(ext))) {
@@ -1885,21 +1739,16 @@ function checkArtifactShape(
 
 function buildExportScope(
   selection: ExportSelection,
-  owner: string | null,
-  materialDigest: string,
   date: string,
-  next: string,
+  material: string | undefined,
 ): ExportScope {
   return {
-    ...(owner === null
-      ? {}
-      : { reservationOwner: owner, reservationMaterialDigest: materialDigest }),
     ...(selection.source !== undefined ? { source: selection.source } : {}),
     ...(selection.from !== undefined ? { from: selection.from } : {}),
     ...(selection.exclude !== undefined ? { exclude: selection.exclude } : {}),
     ...(selection.environment !== undefined ? { environment: selection.environment } : {}),
     date,
-    next,
+    ...(material !== undefined ? { material } : {}),
   };
 }
 
@@ -1917,12 +1766,7 @@ async function listExistingManuals(
 }
 
 function scopeTextFieldError(scope: Record<string, unknown>): string | null {
-  for (const key of [
-    "source",
-    "environment",
-    "reservationOwner",
-    "reservationMaterialDigest",
-  ] as const) {
+  for (const key of ["source", "environment", "material"] as const) {
     if (scope[key] !== undefined && typeof scope[key] !== "string") {
       return `'${key}' tiene que ser texto`;
     }

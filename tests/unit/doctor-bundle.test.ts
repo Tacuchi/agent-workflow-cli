@@ -203,7 +203,7 @@ describe("el binding no rompe las invocaciones que el documento enseña", () => 
   it.each(["claude", "codex", "agents"] as const)(
     "%s conserva los verbos flow sin --host",
     (target) => {
-      const verbs = ["read", "save", "propose-commit", "commit", "unit", "close-batch", "finish"];
+      const verbs = ["read", "save", "commit", "unit", "close-batch", "finish"];
       const body = verbs.map((verb) => `aw flow ${verb}`).join("\n");
 
       expect(bindHostInvocations(body, target)).toBe(body);

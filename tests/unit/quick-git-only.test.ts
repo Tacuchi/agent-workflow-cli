@@ -29,9 +29,7 @@ describe("QUICK con git como único registro", () => {
 
   it("un QUICK interrumpido se ve sólo en git status y no deja nada en el hub", () => {
     writeFileSync(join(app, "total.ts"), "export const total = 1.0;\n");
-    const proposal = hub.aw(["flow", "propose-commit", ...args]);
-    expect(proposal.status, JSON.stringify(proposal.json)).toBe(0);
-    // La conversación se corta aquí: nadie aprobó.
+    // La conversación se corta aquí: nadie aprobó y nada se commiteó.
     expect(appGit("status", "--porcelain").trim()).toBe("M total.ts");
     expect(hub.changed()).toEqual([]);
     expect(hub.sessionResidue()).toEqual([]);
@@ -39,9 +37,9 @@ describe("QUICK con git como único registro", () => {
 
   it("al aprobarse, el commit y su mensaje son todo el registro", () => {
     writeFileSync(join(app, "total.ts"), "export const total = 1.0;\n");
-    const approval = dataOf(hub.aw(["flow", "propose-commit", ...args]).json).approval as string;
-    const committed = hub.aw(["flow", "commit", ...args, "--approval", approval]);
+    const committed = hub.aw(["flow", "commit", ...args]);
     expect(committed.status, JSON.stringify(committed.json)).toBe(0);
+    expect(dataOf(committed.json).hash).toBe(appGit("rev-parse", "HEAD").trim());
     expect(appGit("status", "--porcelain").trim()).toBe("");
     expect(appGit("log", "-1", "--format=%s").trim()).toBe("fix: redondea el total");
     expect(hub.changed()).toEqual([]);
