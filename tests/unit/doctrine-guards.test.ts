@@ -1795,3 +1795,58 @@ describe("Doctrine guards — plan 088 F1 · the suite never launches the CLI wi
     ).toBe(false);
   });
 });
+
+describe("Doctrine guards — spec 074 · the next step comes from aw resume, shown and never launched", () => {
+  /** A sentence that tells the agent to launch something for the next command. */
+  const launchesNext = (sentence: string): boolean =>
+    /\b(launch|spawn|start|open)(es|s)?\b[^.]*\b(panes?|workers?|subagents?)\b[^.]*\bnext (command|step|flow)\b/i.test(
+      sentence,
+    ) && !/\bnever\b/i.test(sentence);
+
+  it("the chassis and spec-new name aw resume as the source of the next step (AC-04)", async () => {
+    const chassis = await readRel("loops/CHASSIS.md");
+    expect(chassis).toMatch(/next human action only if pending: `aw resume <doc>`'s `command`/);
+    expect(chassis).toContain("`fresh_pane.command`");
+    expect(await readRel("commands/spec-new.md")).toMatch(/next step from `aw resume <spec>`/);
+  });
+
+  it("`Panel nuevo` appears only conditioned on an orchestrator (AC-05, AC-06)", async () => {
+    const surfaces = {
+      chassis: await readRel("loops/CHASSIS.md"),
+      quick: await readRel("loops/quick-loop/LOOP.md"),
+      skill: await readRel("SKILL.md"),
+      harness: await readRel("harness/HARNESS.md"),
+    };
+    for (const [name, text] of Object.entries(surfaces)) {
+      const lines = text.split("\n").filter((line) => line.includes("Panel nuevo"));
+      expect(lines.length, name).toBeGreaterThan(0);
+      for (const line of lines) expect(line, name).toMatch(/orchestrator/);
+    }
+    expect(surfaces.chassis).toMatch(
+      /`Compactar` for a long conversation comes with `Panel nuevo`/,
+    );
+    expect(surfaces.quick).toMatch(/`Panel nuevo`[^\n]*`Refinar aquí`/);
+  });
+
+  it("the chassis says agent-workflow never launches, and no skill text instructs it (AC-08)", async () => {
+    expect(await readRel("loops/CHASSIS.md")).toMatch(
+      /shown, never launched as a pane, worker or subagent/,
+    );
+    const offenders: string[] = [];
+    for (const file of await listMdFiles(SKILL_ROOT)) {
+      const text = await readFile(file, "utf8");
+      for (const sentence of text.split(/(?<=\.)\s+|\n/)) {
+        if (launchesNext(sentence)) offenders.push(`${file}: ${sentence.trim()}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("the matcher catches a launch instruction and lets a prohibition pass", () => {
+    expect(launchesNext("Then launch a worker in a new pane for the next command.")).toBe(true);
+    expect(
+      launchesNext("It never launches a pane, a worker or a subagent to run the next command."),
+    ).toBe(false);
+    expect(launchesNext("Show the next command, ready to paste.")).toBe(false);
+  });
+});

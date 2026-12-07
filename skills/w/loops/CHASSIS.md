@@ -10,7 +10,7 @@ The common engine of the loops; heirs read it before their deltas.
 - [`plan-exec-loop`](plan-exec-loop/LOOP.md)
 - [`quick-loop`](quick-loop/LOOP.md), under its `engine` signal
 
-> **How:** `aw flow read` says where the document stands and `aw flow save` writes it in one call. Commits, batch closes and the `docs/` boundary are the CLI's (`aw flow --help`). Write JSON payloads with the file tool and redirect the file to stdin.
+> **How:** `aw flow read` says where the document stands and `aw flow save` writes it in one call. Write JSON payloads with the file tool and redirect the file to stdin.
 
 ## Persistent objective
 
@@ -20,7 +20,7 @@ A loop fulfills its document's objective until its convergence gate confirms it.
 
 The done-condition is seeded **before** executing, as falsifiable criteria in the document: runnable tests for code (red → green → refactor); a rubric for a SQL script, a spec, a plan, or an analysis the person ratifies. A chore's check is "existing tests stay green". An unresolvable criterion closes `inconclusive` and the loop degrades, never iterating against a fake target. A closing criterion runs in the acquired checkout; a deployed product is context, never a done-condition.
 
-**Gate integrity.** Never loosen a criterion, weaken or skip a test, or patch the test instead of the cause. A real blocker is reported in `Open questions`. Only command output counts.
+**Gate integrity.** Never loosen a criterion, weaken or skip a test, or patch the test instead of the cause. Only command output counts.
 
 **Checks before reviewers.** First what runs: code compiles and then runs (`CODE-POLICIES.md` § *Validation order*); a document passes the CLI's checks. Reviewers come last, on request: the host names the cases, asks the person, and runs at most **2** agents, each on **one** named case. Declined or not offered, the run closes on its checks.
 
@@ -28,7 +28,7 @@ The done-condition is seeded **before** executing, as falsifiable criteria in th
 
 ## The document as the live record
 
-The document is written as the work happens and updated in place, keeping its `##` headings. Logs and reasoning stay in the conversation. Each heir detects gaps, resolves the next one, and repeats until none is left; one open question at a time, never more than three.
+The document is written as the work happens and updated in place, keeping its `##` headings. Each heir detects gaps, resolves the next one, and repeats until none is left; one open question at a time, never more than three.
 
 ## Ask-vs-research rule
 
@@ -36,7 +36,7 @@ Already **established in this conversation** → adopt it (`adopted` module) · 
 
 ## Research
 
-Research is autonomous and stays in the conversation: the hub, its sources and DB MCPs (the `db` module first). Inconclusive research closes `inconclusive` and degrades the gap to a question or to `## Open questions`.
+Research stays in the conversation: the hub, its sources and DB MCPs (the `db` module first). Inconclusive research closes `inconclusive` and degrades the gap to a question or to `## Open questions`.
 
 **Subagents — admitted per stage.** Only three cases inside a run: parallel research in `spec-refine`, `plan-new` and `plan-refine`; implementing independent units in `plan-exec` and `quick`; the targeted review the person accepted.
 Research and implementation fan out only with **three or more independent** parts, at most **3** at a time. Independent means none uses another's result or writes what another writes; dependent units run in sequence.
@@ -47,18 +47,18 @@ A default, not a cage: the host may depart from it saying so, but never launches
 
 At most 3 content questions. Each option is a short semantic label + one functional sentence (outcome/trade-off or simple example), never a positional code; the recommended one comes first, from research. Use the richest binding in [`HARNESS.md`](../harness/HARNESS.md), else labeled markdown; never truncate or merge candidates, carry the overflow instead.
 
-- **Flow control, optional:** under a native ceiling, leave one question slot for the optional `flow` control (`Compactar`/`Cerrar`) when it helps, such as under context pressure or at a long boundary. Silence means continue.
+- **Flow control, optional:** under a native ceiling, leave one question slot for the optional `flow` control (`Compactar`/`Cerrar`) when it helps, such as under context pressure or at a long boundary. Silence means continue. If `aw harness` has `orchestrator`, `Compactar` for a long conversation comes with `Panel nuevo`: show the flow command plus `orchestrator.invocation` and stop.
 - **Text fallback:** answer by label; `Aceptar recomendaciones` accepts all first options. Never require composite coordinates such as `1A, 2A, 3A`.
 
 Canonical labels stay verbatim; other text follows [`SKILL.md`](../SKILL.md) § *Language policy*.
 
 ## Compact / resume
 
-Re-running the flow's command over the same input continues from the document's state plus `git status`. Before compacting, keep the next step current; resume with `aw resume`.
+Before compacting, keep the next step current; re-running the flow's command resumes it.
 
 ## Convergence / exit
 
-No material gaps → the read-only convergence gate. The report gives the proven state with evidence, any block with its cause, and one next human action only if pending. Unrun validation is no proof.
+No material gaps → the read-only convergence gate. The report gives the proven state with evidence, any block with its cause, and one next human action only if pending: `aw resume <doc>`'s `command`, plus any `fresh_pane.command`; shown, never launched as a pane, worker or subagent. Unrun validation is no proof.
 
 ## docs/ boundary
 

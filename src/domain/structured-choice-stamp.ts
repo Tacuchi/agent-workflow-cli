@@ -28,8 +28,14 @@ import { type HarnessSpec, type InstallTarget, harnessByInstallTarget } from "./
  * host that never had a mechanism describe the same thing identically: two
  * wordings would read as two different fallbacks.
  */
-const LABELED_MARKDOWN =
-  "labeled markdown — every option as `Label — functional sentence`, the optional `flow` control (`Compactar`/`Cerrar`) among them when offered, answered by label or `Aceptar recomendaciones`";
+/**
+ * The optional `flow` control, named once. `Panel nuevo` is conditioned on an
+ * orchestrator (`aw harness`): without one it is never offered (spec 074).
+ */
+const FLOW_CONTROL =
+  "the optional `flow` control (`Compactar`/`Cerrar`, plus `Panel nuevo` only when `aw harness` reports an orchestrator)";
+
+const LABELED_MARKDOWN = `labeled markdown — every option as \`Label — functional sentence\`, ${FLOW_CONTROL} among them when offered, answered by label or \`Aceptar recomendaciones\``;
 
 const CONTENT_RULE =
   "Degrade the mechanism, never the content: no alternative is merged, truncated or dropped to fit, and any loss is declared as a degradation.";
@@ -117,8 +123,7 @@ export function stampForInstallTarget(target: InstallTarget): string {
  * invent a limit or ignore both.
  */
 function ceilingClause(ceilings: { questions: number; options: number } | null): string {
-  const flowSlot =
-    ", leaving one question slot for the optional `flow` control (`Compactar`/`Cerrar`) when it helps, such as under context pressure or at a long boundary";
+  const flowSlot = `, leaving one question slot for ${FLOW_CONTROL} when it helps, such as under context pressure or at a long boundary`;
   if (ceilings === null) {
     return `, whose per-call ceilings this host does not declare — keep the chassis' ≤3 content questions${flowSlot}`;
   }

@@ -145,6 +145,7 @@ Use relevant skills the host exposes, regardless of their source; do not bind, s
 - Loops/commands reference the **capability** by name (e.g. "*structured-choice* (see `harness/HARNESS.md`)"), **never** the concrete tool.
 - Concrete tool names survive **only** as per-host bindings in this document, never as doctrine vocabulary.
 - The `flow` lifecycle control (`Compactar`/`Cerrar`) belongs to the `structured-choice` capability, not to a tool: a required native field adds neutral `Continuar`; the text fallback leaves flow optional.
+- `Panel nuevo` joins the `flow` control only when `aw harness` reports an orchestrator: it shows the flow command with `orchestrator.invocation` and stops ([`CHASSIS.md`](../loops/CHASSIS.md) § *Structured-choice*).
 
 ## Distribution (install-time)
 

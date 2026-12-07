@@ -109,3 +109,44 @@ it.each([
   expect(result.agent_host).toBe(host);
   expect(result.terminal_host).toBe("warp");
 });
+
+describe("runHarness — orquestador (spec 074, AC-01)", () => {
+  it.each([
+    ["HC_TERMINAL_ID", "herdr-core"],
+    ["ORCA_TERMINAL_HANDLE", "orca"],
+    ["SUPERSET_TERMINAL_ID", "paradev"],
+    ["AGENTSROOM_AGENT_ID", "agentsroom"],
+  ])("%s → orchestrator '%s'", (envVar, id) => {
+    const result = runHarness(env({ CLAUDECODE: "1", [envVar]: "t1" }));
+    expect(result.orchestrator).toEqual({
+      id,
+      detected_via: `env:${envVar}`,
+      invocation: "/master",
+    });
+  });
+
+  it("la invocación sigue al host: Codex da $master y Claude Code /master", () => {
+    expect(
+      runHarness(env({ CODEX_HOME: "1", HC_TERMINAL_ID: "t1" })).orchestrator?.invocation,
+    ).toBe("$master");
+    expect(runHarness(env({ HC_TERMINAL_ID: "t1" }), "codex").orchestrator?.invocation).toBe(
+      "$master",
+    );
+    expect(
+      runHarness(env({ CLAUDECODE: "1", HC_TERMINAL_ID: "t1" })).orchestrator?.invocation,
+    ).toBe("/master");
+  });
+
+  it("sin variables de orquestador da null, también con host desconocido", () => {
+    expect(runHarness(env({ CLAUDECODE: "1" })).orchestrator).toBeNull();
+    expect(runHarness(env({})).orchestrator).toBeNull();
+  });
+
+  it("el orquestador no altera la detección de host ni de terminal", () => {
+    const result = runHarness(env({ TERM_PROGRAM: "WarpTerminal", HC_TERMINAL_ID: "t1" }));
+    expect(result.harness).toBe("warp");
+    expect(result.terminal_host).toBe("warp");
+    expect(result.detected_via).toBe("env:TERM_PROGRAM=WarpTerminal");
+    expect(result.orchestrator?.id).toBe("herdr-core");
+  });
+});

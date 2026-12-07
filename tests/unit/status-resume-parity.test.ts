@@ -9,8 +9,17 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { ORCHESTRATORS } from "../../src/domain/orchestrators.js";
 
 const entry = resolve("dist/cli/main.js");
+
+// The pinned JSON is the board outside any orchestrator: a run from a Herdr,
+// Orca, Paradev or AgentsRoom pane must not add `fresh_pane` to it (spec 074).
+function withoutOrchestrator(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const clean = { ...env };
+  for (const { envMarker } of ORCHESTRATORS) delete clean[envMarker];
+  return clean;
+}
 const expectedPath = resolve("tests/fixtures/status-resume-parity.json");
 const FIXED_DATE = "2026-11-20T10:00:00Z";
 
@@ -380,7 +389,7 @@ function run(hub: Hub, args: string[]): unknown {
     {
       cwd: hub.root,
       encoding: "utf8",
-      env: { ...process.env, HOME: hub.home, AW_NAMESPACE: "workflow" },
+      env: { ...withoutOrchestrator(process.env), HOME: hub.home, AW_NAMESPACE: "workflow" },
     },
   );
   const text = result.stdout

@@ -12,6 +12,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `### Migration` sigue como notas libres.
 - Las versiones hasta la 25.6.1 sólo traen la sección donde se registró una ruptura conocida, y ahí no pretende ser completa.
 
+## [Unreleased]
+
+**`aw harness` informa el orquestador de terminal y `aw resume` recomienda un panel nuevo al cambiar de familia de flujo (spec 074).**
+
+### Contrato
+
+Ninguno.
+
+### Added
+
+- `aw harness`: campo `orchestrator` (`{id, detected_via, invocation}` o `null`), detectado por `HC_TERMINAL_ID` (`herdr-core`), `ORCA_TERMINAL_HANDLE` (`orca`), `SUPERSET_TERMINAL_ID` (`paradev`) o `AGENTSROOM_AGENT_ID` (`agentsroom`). `invocation` es `$master` en Codex y `/master` en los demás. No cambia ninguna otra conducta.
+- `aw resume`: con orquestador, una ruta que cambia de familia (spec lista → `plan-new`, plan sin empezar → `plan-exec`, un traspaso) trae `action.fresh_pane {orchestrator, command}`, el mismo comando con la invocación de `master`, y la salida humana suma la línea «Panel nuevo (…)». `command` no cambia y `aw status` tampoco.
+- Skill `w`: el reporte de cierre toma el siguiente paso de `aw resume <doc>`; con orquestador, `Panel nuevo` acompaña a `Compactar` y a la escalada de `quick` a SPEC, y solo muestra el comando. El chasis afirma que agent-workflow nunca lanza paneles, workers ni subagentes para el siguiente comando. El sello del host nombra `Panel nuevo` como opción condicionada.
+
 ## [36.0.0] — 2026-12-03
 
 **`aw self uninstall` deja de alcanzar todos los hosts por omisión, `aw doctor` deja de proponer retirar una carpeta de host que no es nuestra, y el bloque de hub deja de nombrar `.<ns>/sessions/`.**

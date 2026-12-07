@@ -31,9 +31,10 @@ export const harnessCommand: CliCommand = {
       },
     },
     output:
-      "{agent_host, terminal_host, harness (deprecated), execution, resource_policy {deterministic, semantic_default}, supports_plan_subagent, detected_via, terminal_detected_via, ...}.",
+      "{agent_host, terminal_host, harness (deprecated), execution, resource_policy {deterministic, semantic_default}, supports_plan_subagent, detected_via, terminal_detected_via, orchestrator {id, detected_via, invocation} | null, ...}.",
     notes: [
       "unknown is a legitimate answer: some hosts export no marker to their subprocesses. aw self detect-hosts reports what is installed on the machine.",
+      "orchestrator is the terminal orchestrator found by its variable (HC_TERMINAL_ID, ORCA_TERMINAL_HANDLE, SUPERSET_TERMINAL_ID, AGENTSROOM_AGENT_ID), with invocation $master on Codex and /master elsewhere; null without one. It changes no behavior: only the fresh-pane suggestion of aw resume reads it.",
     ],
   },
   async execute(args: ParsedArgs, ctx: CliContext): Promise<CommandResult> {

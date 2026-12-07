@@ -1,4 +1,6 @@
+import { changesFamily } from "../domain/command-family.js";
 import { coreDocumentLocations } from "../domain/docs-canon.js";
+import type { OrchestratorId } from "../domain/orchestrators.js";
 import type { EnvPort } from "../ports/env.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import type { GitPort } from "../ports/git.js";
@@ -16,6 +18,7 @@ import {
   planPresentation,
   specDetail,
 } from "./agent-workflow-index-service.js";
+import { runHarness } from "./dev-only-services.js";
 import { readHubBlock } from "./parsers/hub-block.js";
 import type { PathsService } from "./paths-service.js";
 
@@ -48,8 +51,12 @@ export interface ResumeProposal {
   progress: string;
   /** the next pending step, or what the work is waiting on */
   next: string;
-  /** The same typed route the status pipeline exposes. */
-  action: PipelineAction;
+  /**
+   * The same typed route the status pipeline exposes, plus — on `resume` only —
+   * the fresh-pane recommendation when the route changes family inside an
+   * orchestrator (spec 074). `command` never changes because of it.
+   */
+  action: PipelineAction & { fresh_pane?: FreshPane };
   /** Compatibility projection of `action`; `null` when the item is blocked. */
   command: string | null;
   /** A non-blocking compatibility caveat, shown only with `--detail`. */
@@ -70,6 +77,15 @@ export interface ResumeProposal {
    * behind is in the working trees, not in any record of the run.
    */
   uncommitted?: SourceChanges[];
+}
+
+/**
+ * Run the next command in a clean pane: the orchestrator detected and the same
+ * command with the `master` invocation appended, ready to paste.
+ */
+export interface FreshPane {
+  orchestrator: OrchestratorId;
+  command: string;
 }
 
 /** The working-tree state of one source of a plan being executed. */
@@ -121,7 +137,8 @@ export async function runResume(
   const outcome =
     input.target !== undefined ? resumeTarget(index, input.target) : resumePipeline(index);
 
-  const withChanges = await attachUncommitted(fs, paths, index, outcome, input.git);
+  const withPane = attachFreshPane(index, outcome, env);
+  const withChanges = await attachUncommitted(fs, paths, index, withPane, input.git);
   return {
     ...withChanges,
     ...(index.unreadable_sources !== undefined
@@ -295,6 +312,53 @@ function told(
     ...(detail.warning === undefined ? {} : { warning: detail.warning }),
     ...(detail.postponed === undefined ? {} : { postponed: detail.postponed }),
   };
+}
+
+/**
+ * Adds `fresh_pane` to every proposal whose route changes family, when an
+ * orchestrator is detected. Enriched here, after the shared derivation, so
+ * `status` and its JSON stay as they were.
+ */
+function attachFreshPane(
+  index: AgentWorkflowIndex,
+  outcome: ResumeOutcome,
+  env: EnvPort,
+): ResumeOutcome {
+  const orchestrator = runHarness((k) => env.get(k)).orchestrator;
+  if (orchestrator === null) return outcome;
+  const plans = new Map(index.plans.map((plan) => [plan.file, plan]));
+  const enrich = (proposal: ResumeProposal): ResumeProposal => {
+    const plan = plans.get(proposal.file);
+    const change = changesFamily({
+      command: proposal.command,
+      handoff: proposal.action.kind === "handoff" || proposal.kind === "plan-handoff",
+      planStarted:
+        plan !== undefined &&
+        (plan.declared_state === "in-progress" || plan.tasks_done > 0 || plan.phases_validated > 0),
+    });
+    if (!change || proposal.command === null) return proposal;
+    return {
+      ...proposal,
+      action: {
+        ...proposal.action,
+        fresh_pane: {
+          orchestrator: orchestrator.id,
+          command: `${proposal.command} ${orchestrator.invocation}`,
+        },
+      },
+    };
+  };
+  if (outcome.status === "proposal") {
+    return {
+      ...outcome,
+      proposal: enrich(outcome.proposal),
+      ...(outcome.candidates !== undefined ? { candidates: outcome.candidates.map(enrich) } : {}),
+    };
+  }
+  if (outcome.status === "candidates") {
+    return { ...outcome, candidates: outcome.candidates.map(enrich) };
+  }
+  return outcome;
 }
 
 /**

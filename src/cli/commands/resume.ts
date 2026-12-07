@@ -17,9 +17,9 @@ export const resumeCommand: CliCommand<ResumeOutcome> = {
     purpose: "Say what to resume next and the exact command that re-enters it.",
     args: `[<${DEFAULT_CORE_DOCS_CANON.spec}|${DEFAULT_CORE_DOCS_CANON.plan} path|number>]`,
     output:
-      "{status: proposal|candidates|idle, proposal? {kind, file, number, objective, progress, next, action, command, warning?, uncommitted[]?}, candidates[]?, action?, unreadable_sources[]?, unsorted_docs? {count, next}}.",
+      "{status: proposal|candidates|idle, proposal? {kind, file, number, objective, progress, next, action {..., fresh_pane? {orchestrator, command}}, command, warning?, uncommitted[]?}, candidates[]?, action?, unreadable_sources[]?, unsorted_docs? {count, next}}.",
     notes: [
-      "Read-only: it proposes the route and never runs it. Without a target it derives the priority from the document pipeline: each plan's state field, its boxes and its next step. A plan in-progress also lists the uncommitted changes of its sources. An unresolvable target fails with RESUME_TARGET_INVALID.",
+      "Read-only: it proposes the route and never runs it. Without a target it derives the priority from the document pipeline: each plan's state field, its boxes and its next step. A plan in-progress also lists the uncommitted changes of its sources. Inside an orchestrator (aw harness), a route that changes family (spec → plan, plan → execution, a handoff) carries action.fresh_pane: the same command with the master invocation, to run in a clean pane; command itself never changes. An unresolvable target fails with RESUME_TARGET_INVALID.",
     ],
   },
 
@@ -63,6 +63,12 @@ export const resumeCommand: CliCommand<ResumeOutcome> = {
   },
 };
 
+/** «Panel nuevo (<orquestador>): <comando con invocación>», when resume recommends one. */
+function freshPaneLine(proposal: ResumeProposal): string[] {
+  const pane = proposal.action.fresh_pane;
+  return pane === undefined ? [] : [`  Panel nuevo (${pane.orchestrator}): ${pane.command}`];
+}
+
 function renderProposal(proposal: ResumeProposal, detail: boolean): string {
   const command =
     proposal.command === null
@@ -73,6 +79,7 @@ function renderProposal(proposal: ResumeProposal, detail: boolean): string {
     `  Progreso   ${proposal.progress}`,
     `  Siguiente  ${proposal.next}`,
     `  Comando    ${command}`,
+    ...freshPaneLine(proposal),
   ];
   for (const source of proposal.uncommitted ?? []) {
     const state =

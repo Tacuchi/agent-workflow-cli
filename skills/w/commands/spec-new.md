@@ -27,7 +27,7 @@ Generates `docs/specs/NNN-spec-<slug>.md` in a single pass from the prompt in `$
 2. **Split gate** — before writing anything, judge whether the prompt bundles several **independent functional outcomes**. Borderline or thin evidence → **one spec, no question** (hypothesis to `## Assumptions`, doubt to `## Open questions`). Only clear signals earn the command's single structured-choice offer. Full rules: module `SPLIT-GATE`.
 3. **Slug and draft** — derive `<slug>` from the Requirement: short kebab-case, only `[a-z0-9-]`, ≤ ~5 words / ≤ 40 chars. Then frame `$ARGUMENTS` into the draft schema below; reconnaissance findings land **only** where the filling notes allow.
 4. **Publish it in one act** — `aw next-number docs/specs --publish spec-<slug>.md` with the finished draft on stdin: it assigns the correlative and writes the document atomically, and returns `published_path`. An interruption leaves neither file nor consumed number. On an accepted split: repeat 3-4 per part.
-5. **Report** the generated file(s) and the next step (`/w:spec-refine docs/specs/NNN-spec-<slug>.md`).
+5. **Report** the file(s) and next step from `aw resume <spec>`: `command`, any `fresh_pane.command`.
 
 Steps 1-2 run **only on a raw user prompt** (direct invocation, or the `plan-new` mode-3 handoff). The reuse entries at the end skip them: their context arrives already established, and adopting it is transcription, not investigation.
 

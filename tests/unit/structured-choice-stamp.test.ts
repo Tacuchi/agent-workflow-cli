@@ -148,6 +148,15 @@ describe("renderStructuredChoiceStamp — el mecanismo de ESTE host, no uno gen�
     expect(stamp).toContain("Harness binding matrix");
     expect(stamp).not.toMatch(/AskUserQuestion|request_user_input|ask_user/);
   });
+
+  it("`Panel nuevo` aparece solo condicionado a un orquestador (spec 074)", () => {
+    for (const spec of HARNESSES) {
+      const stamp = renderStructuredChoiceStamp(spec);
+      expect(stamp, spec.id).toContain(
+        "plus `Panel nuevo` only when `aw harness` reports an orchestrator",
+      );
+    }
+  });
 });
 
 // ————— la superficie realmente escrita en disco —————

@@ -9,6 +9,7 @@ import {
   sameCorrelative,
 } from "../domain/correlative.js";
 import { HARNESSES, type Harness, type HarnessId, harnessById } from "../domain/harnesses.js";
+import { type Orchestrator, detectOrchestrator } from "../domain/orchestrators.js";
 import {
   FOLDER_RESERVATION_MARKER,
   reservationMarker,
@@ -46,6 +47,12 @@ export interface HarnessOutput {
   detected_via: string;
   terminal_detected_via: string;
   known_harnesses: string[];
+  /**
+   * The terminal orchestrator this process runs inside (Herdr Core, Orca,
+   * Paradev, AgentsRoom), with the `master` invocation for the agent host, or
+   * null. Passive: only the fresh-pane suggestion reads it.
+   */
+  orchestrator: Orchestrator | null;
   /**
    * Set when `harness` is `unknown`. Env markers are the only signal this
    * function has, and several hosts export none to their subprocesses — so
@@ -85,7 +92,7 @@ export function runHarness(
     const spec = harnessById(boundHost);
     // `boundHost` is typed, but keep this fail-closed guard for JS/API callers.
     if (spec !== null) {
-      return outputFor(spec.id, `binding:${spec.id}`, terminal, knownHarnesses);
+      return outputFor(spec.id, `binding:${spec.id}`, terminal, knownHarnesses, envGet);
     }
   }
 
@@ -93,12 +100,12 @@ export function runHarness(
   for (const spec of HARNESSES.filter((host) => host.id !== "warp")) {
     for (const marker of spec.envMarkers) {
       if (envGet(marker)) {
-        return outputFor(spec.id, `env:${marker}`, terminal, knownHarnesses);
+        return outputFor(spec.id, `env:${marker}`, terminal, knownHarnesses, envGet);
       }
     }
   }
   if (terminal.host === "warp") {
-    return outputFor("warp", terminal.via, terminal, knownHarnesses);
+    return outputFor("warp", terminal.via, terminal, knownHarnesses, envGet);
   }
 
   // There used to be a filesystem fallback here: `~/.codex/` present → answer
@@ -119,6 +126,7 @@ export function runHarness(
     detected_via: "unknown",
     terminal_detected_via: terminal.via,
     known_harnesses: knownHarnesses,
+    orchestrator: detectOrchestrator(envGet, "unknown"),
     note: UNKNOWN_NOTE,
   };
 }
@@ -128,6 +136,7 @@ function outputFor(
   detectedVia: string,
   terminal: { host: Harness; via: string },
   knownHarnesses: string[],
+  envGet: (k: string) => string | undefined,
 ): HarnessOutput {
   const execution = harnessById(agentHost)?.execution;
   return {
@@ -142,6 +151,7 @@ function outputFor(
     detected_via: detectedVia,
     terminal_detected_via: terminal.via,
     known_harnesses: knownHarnesses,
+    orchestrator: detectOrchestrator(envGet, agentHost),
   };
 }
 
