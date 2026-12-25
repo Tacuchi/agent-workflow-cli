@@ -12,6 +12,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `### Migration` sigue como notas libres.
 - Las versiones hasta la 25.6.1 sólo traen la sección donde se registró una ruptura conocida, y ahí no pretende ser completa.
 
+## [36.1.1] — 2026-12-24
+
+**`aw` deja de responder con los datos de otro hub cuando dos proyectos comparten repositorio.**
+
+### Contrato
+
+Ninguno.
+
+### Fixed
+
+- Una carpeta sin hub ya no resuelve al hub de un proyecto hermano por compartir repositorio: ni lee sus datos ni escribe en él. Una fuente declarada cubre su carpeta y lo que hay debajo. Los worktrees de esa fuente siguen resolviendo a su hub, en la carpeta que le corresponde.
+- Un worktree de `~/.workflow/worktrees` resuelve solo al hub y a la fuente que lo crearon, también si el hub se movió después.
+- `--hub` y el aviso de migración pendiente usan la misma comprobación. Dos hubs que declaran la misma fuente siguen pidiendo `--hub`.
+
 ## [36.1.0] — 2026-12-06
 
 **`aw harness` informa el orquestador de terminal y `aw resume` recomienda un panel nuevo al cambiar de familia de flujo (spec 074).**
