@@ -1,6 +1,7 @@
 import { access, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
+  type DeclaringHub,
   declaringHubs,
   gitCommonDirectory,
   isEphemeralRoot,
@@ -11,6 +12,7 @@ import {
 import { legacyBlockFiles } from "../application/parsers/hub-block.js";
 import { PathsService } from "../application/paths-service.js";
 import { hubUnitPaths } from "../application/unit-membership.js";
+import { parseUnitPath } from "../domain/isolation-unit.js";
 import type { FileSystemPort } from "../ports/file-system.js";
 import { isAgentWorkflowRoot } from "./agent-workflow-marker.js";
 import type { AgentWorkflowDirectory } from "./namespace-resolver.js";
@@ -103,7 +105,7 @@ export async function resolveHubDirectory(
   )
     return { ...directory, root: await realpath(directory.root) };
   if (repo !== null && (await gitCommonDirectory(repo)) !== null) {
-    const resolved = await resolveDeclaredHub(fs, directory, home, repo);
+    const resolved = await resolveDeclaredHub(fs, directory, home, repo, cwd);
     if (resolved !== null) return resolved;
   }
   if (cwd === home)
@@ -170,7 +172,13 @@ async function resolveExplicitHub(
   const hubs =
     marked || (await repositoryRoot(root)) === null
       ? []
-      : await declaringHubs(fs, home, namespace, root);
+      : await matchingHubs(
+          fs,
+          await declaringHubs(fs, home, namespace, root),
+          home,
+          namespace,
+          root,
+        );
   const otherHubs = [...new Set(hubs.map((hub) => hub.root).filter((hub) => hub !== root))];
   if (otherHubs.length > 0) {
     throw new HubResolutionError(
@@ -198,25 +206,36 @@ async function resolveDeclaredHub(
   directory: AgentWorkflowDirectory,
   home: string,
   repo: string,
+  cwd: string,
 ): Promise<AgentWorkflowDirectory | null> {
   const namespace = directory.namespace;
-  const hubs = await declaringHubs(fs, home, namespace, repo);
+  const hubs = await matchingHubs(
+    fs,
+    await declaringHubs(fs, home, namespace, repo),
+    home,
+    namespace,
+    cwd,
+  );
   const first = hubs[0];
   if (hubs.length === 1 && first) return { ...directory, root: first.root, materialized: true };
   if (hubs.length > 1) {
     const roots = [...new Set(hubs.map((hub) => hub.root))];
     if (roots.length === 1 && roots[0]) return { ...directory, root: roots[0], materialized: true };
-    const owner = await resolveUnitOwner(fs, directory, home, repo, roots);
-    if (owner !== null) return owner;
     throw new HubResolutionError(
       "HUB_AMBIGUOUS",
       `El checkout es fuente de ${roots.join(", ")}; indica --hub <ruta>.`,
       roots,
     );
   }
-  const legacy = await legacyDeclaringHubs(fs, home, namespace, repo);
+  const legacy = await matchingHubs(
+    fs,
+    await legacyDeclaringHubs(fs, home, namespace, repo),
+    home,
+    namespace,
+    cwd,
+  );
   if (legacy[0] !== undefined)
-    throw hubMigrationRequired(legacy[0], await legacyBlockFiles(fs, legacy[0]));
+    throw hubMigrationRequired(legacy[0].root, await legacyBlockFiles(fs, legacy[0].root));
   if (directory.root === home || (await isAgentWorkflowRoot(fs, home, namespace)))
     throw new HubResolutionError(
       "HUB_UNRESOLVED",
@@ -225,25 +244,35 @@ async function resolveDeclaredHub(
   return null;
 }
 
-async function resolveUnitOwner(
+/** Shared Git identity supplies candidates; only a source path, its copy in a linked
+ * checkout or its own unit belongs. */
+async function matchingHubs(
   fs: FileSystemPort,
-  directory: AgentWorkflowDirectory,
+  hubs: DeclaringHub[],
   home: string,
-  repo: string,
-  roots: string[],
-): Promise<AgentWorkflowDirectory | null> {
-  const namespace = directory.namespace;
+  namespace: AgentWorkflowDirectory["namespace"],
+  from: string,
+): Promise<DeclaringHub[]> {
+  const cwd = await realpath(from);
   const units = join(home, `.${namespace}`, "worktrees");
   const unitsRoot = await realpath(units).catch(() => units);
-  const unitRepo = await realpath(repo).catch(() => repo);
-  if (contains(unitsRoot, unitRepo)) {
-    const owners: string[] = [];
-    for (const root of roots) {
-      const owns = await hubUnitPaths(fs, new PathsService(namespace, home, root), unitsRoot);
-      if (owns(unitRepo)) owners.push(root);
-    }
-    if (owners.length === 1 && owners[0])
-      return { ...directory, root: owners[0], materialized: true };
-  }
-  return null;
+  const unit = parseUnitPath(unitsRoot, cwd);
+  const matches = await Promise.all(
+    hubs.map(async (hub) => {
+      const source = await realpath(hub.path);
+      if (contains(source, cwd)) return true;
+      if (!contains(unitsRoot, cwd)) return await isLinkedCopy(source, cwd);
+      if (unit === null || unit.alias !== hub.alias) return false;
+      const owns = await hubUnitPaths(fs, new PathsService(namespace, home, hub.root), unitsRoot);
+      return owns(cwd);
+    }),
+  );
+  return hubs.filter((_, index) => matches[index]);
+}
+
+/** Whether `cwd` sits, in another checkout of the same repository, where `source` sits in its own. */
+async function isLinkedCopy(source: string, cwd: string): Promise<boolean> {
+  const [sourceTop, cwdTop] = await Promise.all([repositoryRoot(source), repositoryRoot(cwd)]);
+  if (sourceTop === null || cwdTop === null || sourceTop === cwdTop) return false;
+  return contains(join(cwdTop, relative(sourceTop, source)), cwd);
 }

@@ -337,9 +337,8 @@ export async function legacyDeclaringHubs(
   home: string,
   namespace: string,
   repo: string,
-): Promise<string[]> {
-  const hubs = await hubsDeclaring(home, namespace, repo, (root) => readLegacyBlock(fs, root));
-  return [...new Set(hubs.map((hub) => hub.root))];
+): Promise<DeclaringHub[]> {
+  return await hubsDeclaring(home, namespace, repo, (root) => readLegacyBlock(fs, root));
 }
 
 async function hubsDeclaring(
